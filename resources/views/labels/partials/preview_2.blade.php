@@ -116,8 +116,8 @@
 							<span class="nv-pri" style="display: block !important; font-size: {{ round($print['name_size']*$txt) }}px; line-height: 1.1; white-space: nowrap;">File under: <b>{{ $page_product->file_under }}</b></span>
 					@endif
 
-					{{-- Artist --}}
-					@if(!empty($page_product->artist))
+					{{-- Artist (skipped when File under already names the same artist: the extra line just made every line smaller) --}}
+					@if(!empty($page_product->artist) && strtolower(preg_replace('/[^a-z0-9]/i', '', $page_product->artist)) !== strtolower(preg_replace('/[^a-z0-9]/i', '', (string) ($page_product->file_under ?? ''))))
 						<span style="display: block !important; font-size: {{ round($print['name_size']*$txt) }}px">
 							Artist:<b>{{ $page_product->artist }}</b>
 						</span>
@@ -232,7 +232,7 @@
 
 <script>
 /* Shrink-to-fit: no text is ever cut off a 2"x1" / 2"x2" label (Sarah 11/23).
-   Per label, shrink the text first, then the barcode height first
+   Per label, shrink the barcode height first
    (to 80%), then text, then barcode again (to 55%, still scans), then the text again, until nothing pokes outside the label and no
    one-line field is ellipsised. The SKU under the barcode keeps its size. */
 (function () {
@@ -274,7 +274,8 @@
     var imgs = Array.prototype.map.call(label.querySelectorAll('img'), function (el) {
       return { el: el, h: el.getBoundingClientRect().height };
     });
-    // t = other text, p = File under (shrunk last), b = barcode height
+    // t = all text (File under included, so it can't stay huge while the title and
+    // price shrink to unreadable, 11/29), b = barcode height
     var t = 1, p = 1, b = 1;
     function apply() {
       texts.forEach(function (x) { x.el.style.setProperty('font-size', (x.px * (x.pri ? p : t)).toFixed(2) + 'px', 'important'); });
@@ -285,10 +286,9 @@
       if (b > 0.8) b -= 0.05;
       else if (t > 0.6) t -= 0.05;
       else if (b > 0.55) b -= 0.05;
-      else if (t > 0.4) t -= 0.03;
-      else if (p > 0.4) p -= 0.03;
       else if (t > 0.25) t -= 0.03;
       else break;
+      p = t;
       apply();
     }
   }
