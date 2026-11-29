@@ -96,7 +96,7 @@
                 $aoDead = \Illuminate\Support\Str::contains($aoStatus, ['cancel', 'refund']) || in_array($aoStatus, ['new order', 'payment pending', 'invoice sent'], true) || in_array($r['payment'] ?? '', ['failed', 'pending'], true);
               @endphp
               <td>@if($aoCancelled)<span class="ao-pill cancelled" style="margin-top:0;">{{ \Illuminate\Support\Str::contains($aoStatus, 'cancel') ? ucwords(str_replace('_', ' ', $r['status'])) : 'Cancelled' }}</span>@elseif($aoStatus === 'ready_for_pickup')<span class="ao-pill pickup" style="margin-top:0;">Ready for Pickup</span>@elseif($aoStatus === 'picked_up')<span class="ao-pill pickedup" style="margin-top:0;">Picked Up</span>@else{{ ucwords(str_replace('_', ' ', $r['status'] ?? '')) }}@endif</td>
-              <td>{{ $aoPickupStatus && strtolower($r['fulfillment'] ?? '') !== 'pickup' ? 'Pickup' : ucfirst($r['fulfillment'] ?? '') }}
+              <td>{{-- Ready for Pickup = sitting in the pickup bin (Sarah, 2026-11-29) --}}{{ $aoStatus === 'ready_for_pickup' && !$aoCancelled ? 'In bin - awaiting customer' : ($aoPickupStatus && strtolower($r['fulfillment'] ?? '') !== 'pickup' ? 'Pickup' : ucfirst($r['fulfillment'] ?? '')) }}
                 @if($aoCancelled)<div><span class="ao-pill cancelled">Cancelled</span></div>
                 @elseif($aoFm === 'shipping')
                   @if($aoShipped)<div><span class="ao-pill shipped">Shipped</span></div>
