@@ -66,8 +66,8 @@ jobs:
               }
             }
             [\$sql, \$b] = \$m('seller_phone');
-            foreach (DB::table('buy_customer_offers')->whereRaw(\$sql, \$b)->get(['id','buy_record_number','seller_name','seller_phone']) as \$o) {
-              echo "OFFER ".\$o->buy_record_number." [".\$o->seller_name."] seller_phone was ".\$o->seller_phone." -> null\n";
+            foreach (DB::table('buy_customer_offers')->whereRaw(\$sql, \$b)->get(['id','seller_name','seller_phone']) as \$o) {
+              echo "OFFER ".\$o->id." [".\$o->seller_name."] seller_phone was ".\$o->seller_phone." -> null\n";
               DB::table('buy_customer_offers')->where('id', \$o->id)->update(['seller_phone' => null]);
             }
             [\$sql, \$b] = \$m('mobile');
