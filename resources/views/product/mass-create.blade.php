@@ -4338,7 +4338,8 @@ a, b, c, d, e</textarea>
             + '<th>Lot</th><th class="text-right">Paid / unit</th><th class="text-right">Listed so far</th><th></th></tr></thead><tbody>';
         var individual = 0;
         buy.lots.forEach(function (l) {
-            html += '<tr><td>' + esc(lotName(l)) + (l.grade ? ' <small class="text-muted">' + esc(l.grade) + '</small>' : '') + '</td>'
+            html += '<tr><td>' + esc(lotName(l)) + (l.grade ? ' <small class="text-muted">' + esc(l.grade) + '</small>' : '')
+                + (l.added_by ? ' <small class="text-muted">· added by ' + esc(l.added_by) + ' (gets credit)</small>' : '') + '</td>'
                 + '<td class="text-right">' + money(l.unit_cost) + '</td>'
                 + '<td class="text-right">' + l.listed + ' of ' + Number(l.qty) + '</td>'
                 // Bulk lot: staff type its items into Bulk Entry, priced on the web.

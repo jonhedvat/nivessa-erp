@@ -4514,6 +4514,7 @@ class ProductController extends Controller
         // A row whose lot isn't on that buy is just left untagged.
         $buyOffer = null;
         $buyLotCosts = [];
+        $buyLotAddedBy = [];
         $canTagBuy = \Schema::hasColumn('products', 'buy_offer_line_id');
         $buyOfferId = \App\BuyCustomerOffer::idFromBuyRecordNumber($request->input('buy_offer_id'));
         if ($canTagBuy && $buyOfferId) {
@@ -4526,6 +4527,15 @@ class ProductController extends Controller
                 // Sarah 11/25: paid in store credit = no cash out, so $0 cost.
                 if ($buyOffer->payout_type === 'store_credit') {
                     $buyLotCosts = array_map(function () { return 0.0; }, $buyLotCosts);
+                }
+                // Lines someone else put on the draft before the buy's finisher
+                // took it over: products from those lines are theirs. Everything
+                // else keeps going to whoever is doing Mass Add, as before.
+                foreach ($buyOffer->lines as $bl) {
+                    $by = (int) ($bl->added_by ?? 0);
+                    if ($by && $by !== (int) $buyOffer->created_by) {
+                        $buyLotAddedBy[(int) $bl->id] = $by;
+                    }
                 }
             }
         }
@@ -4647,6 +4657,11 @@ class ProductController extends Controller
                     if ($buyOffer) {
                         $product->buy_offer_id = $buyOffer->id;
                         $product->buy_offer_line_id = $buyLotId;
+                        // Jon 11/29: a buy line added by one employee on a draft
+                        // that someone else finished = that employee's product.
+                        if ($buyLotId && !empty($buyLotAddedBy[$buyLotId])) {
+                            $product->created_by = $buyLotAddedBy[$buyLotId];
+                        }
                         $product->save();
                     }
                     // Record + sleeve grade from the row (Sarah, 2026-10-26)
@@ -5203,6 +5218,10 @@ class ProductController extends Controller
         $dupService = app(\App\Services\ProductDuplicateService::class);
         $scan = new \App\Services\BuyScanService();
 
+        $addedByIds = $offer->lines->pluck('added_by')->filter()->unique()->all();
+        $addedByNames = $addedByIds ? \App\User::whereIn('id', $addedByIds)->get()
+            ->mapWithKeys(function ($u) { return [(int) $u->id => trim($u->first_name . ' ' . $u->last_name)]; })->all() : [];
+
         $lots = [];
         $carriedCount = 0;
         foreach ($offer->lines as $line) {
@@ -5242,6 +5261,8 @@ class ProductController extends Controller
                 'qty' => (float) $line->quantity,
                 'unit_cost' => $costs[$line->id] ?? 0,
                 'listed' => (int) ($listed[$line->id] ?? 0),
+                'added_by' => !empty($line->added_by) && (int) $line->added_by !== (int) $offer->created_by
+                    ? ($addedByNames[(int) $line->added_by] ?? null) : null,
             ];
         }
 

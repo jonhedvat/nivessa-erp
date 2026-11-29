@@ -667,6 +667,10 @@ class BuyOfferCalculatorService
             if (strlen($upc) >= 8 && strlen($upc) <= 14) {
                 $row['upc'] = $upc;
             }
+            // Employee who added the line on a draft (buy form only; checked in saveOffer).
+            if (!empty($line['added_by']) && ctype_digit((string) $line['added_by'])) {
+                $row['added_by'] = (int) $line['added_by'];
+            }
             $normalized[] = $row;
         }
 

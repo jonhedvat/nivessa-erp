@@ -175,6 +175,9 @@ class BuyFromCustomerController extends Controller
                     'standard_multiplier' => $line->standard_multiplier,
                     'disposition' => $line->disposition,
                     'upc' => $line->upc ?? null,
+                    // Who typed this line in (Jon 11/29): kept so whoever
+                    // finishes the draft only gets credit for the lines they add.
+                    'added_by' => $line->added_by ?? null,
                 ];
             })->all();
 
@@ -285,6 +288,17 @@ class BuyFromCustomerController extends Controller
         // Reject hidden-input forms below also carry it — otherwise clicking
         // Save Draft after auto-save would spawn a second BFC record.
         $request->merge(['offer_id' => $saved->id]);
+        // Re-rendered rows keep who added them, so a later save by someone
+        // else on this same page doesn't take over these lines.
+        $reqLines = $request->input('lines', []);
+        if (is_array($reqLines)) {
+            foreach ($saved->lines as $sl) {
+                if (!empty($sl->added_by) && isset($reqLines[$sl->line_order]) && is_array($reqLines[$sl->line_order])) {
+                    $reqLines[$sl->line_order]['added_by'] = (int) $sl->added_by;
+                }
+            }
+            $request->merge(['lines' => $reqLines]);
+        }
 
         // "Leaving items with us": text the seller that their quote is ready.
         // Once per buy, so re-saving after an edit doesn't text them again.
@@ -1841,6 +1855,7 @@ class BuyFromCustomerController extends Controller
     {
         $this->ensureCollectionStorageAndDispositionColumns();
         $this->ensureOfferLineUpcColumn();
+        $this->ensureOfferLineAddedByColumn();
 
         $business_id = request()->session()->get('user.business_id');
         $user_id = request()->session()->get('user.id');
@@ -1957,10 +1972,32 @@ class BuyFromCustomerController extends Controller
         $offer->calculation_snapshot = json_encode($calculation['lines']);
         $offer->save();
 
+        // Jon 11/29: a draft started by one employee and finished by another —
+        // each line keeps whoever added it (the line's hidden added_by rides
+        // along on the form), new lines belong to whoever is saving now. Mass
+        // Add gives product credit per line from this.
+        $hasAddedBy = Schema::hasColumn('buy_customer_offer_lines', 'added_by');
+        $validAddedBy = [];
+        if ($hasAddedBy) {
+            $wanted = array_values(array_unique(array_filter(array_map(function ($l) {
+                return (int) ($l['added_by'] ?? 0);
+            }, $calculation['lines']))));
+            if ($wanted) {
+                $validAddedBy = \App\User::where('business_id', $business_id)->whereIn('id', $wanted)
+                    ->pluck('id')->map(function ($x) { return (int) $x; })->all();
+            }
+        }
+
         $offer->lines()->delete();
         foreach ($calculation['lines'] as $line) {
             // demand_* are Beta-only and have no columns (they live in the sidecar).
             unset($line['demand_multiplier'], $line['demand_level'], $line['demand_reason'], $line['demand_genre'], $line['demand_margin'], $line['demand_tier'], $line['demand_super_fast'], $line['demand_base_margin'], $line['demand_last_sold']);
+            if ($hasAddedBy) {
+                $by = (int) ($line['added_by'] ?? 0);
+                $line['added_by'] = in_array($by, $validAddedBy, true) ? $by : (int) $user_id;
+            } else {
+                unset($line['added_by']);
+            }
             $offer->lines()->create($line);
         }
 
@@ -2472,6 +2509,20 @@ class BuyFromCustomerController extends Controller
     // file 2026_05_07_120000_add_product_refs_to_buy_customer_offer_lines.php
     // for environments where artisan migrate hasn't been run yet.
     /** Scanned barcode per bought line (scan box, 11/23). Self-heals like the others. */
+    /**
+     * buy_customer_offer_lines.added_by: the employee who typed the line in.
+     * Existing lines are backfilled with their buy's creator (who saved it last).
+     */
+    protected function ensureOfferLineAddedByColumn()
+    {
+        if (Schema::hasTable('buy_customer_offer_lines') && !Schema::hasColumn('buy_customer_offer_lines', 'added_by')) {
+            Schema::table('buy_customer_offer_lines', function (Blueprint $table) {
+                $table->unsignedInteger('added_by')->nullable();
+            });
+            \DB::statement('UPDATE buy_customer_offer_lines l JOIN buy_customer_offers o ON o.id = l.offer_id SET l.added_by = o.created_by WHERE l.added_by IS NULL');
+        }
+    }
+
     protected function ensureOfferLineUpcColumn()
     {
         if (Schema::hasTable('buy_customer_offer_lines') && !Schema::hasColumn('buy_customer_offer_lines', 'upc')) {
