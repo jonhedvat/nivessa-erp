@@ -53,6 +53,7 @@ jobs:
             P="${{ github.event.inputs.phone }}"
             php artisan tinker --no-ansi <<PHP
             \$p = "$P"; \$l4 = substr(\$p,-4);
+            foreach ([64,28] as \$u) { \$x=\App\User::find(\$u); echo "USER \$u ".optional(\$x)->first_name." ".optional(\$x)->last_name." (".optional(\$x)->username.")\n"; }
             echo "--- contacts with this phone ---\n";
             foreach (\App\Contact::whereRaw("REGEXP_REPLACE(mobile,'[^0-9]','') LIKE ?", ['%'.\$p])->get() as \$c) {
               echo "CONTACT ".\$c->id." [".\$c->name."] first=".\$c->first_name." mobile=".\$c->mobile." email=".\$c->email." created=".\$c->created_at." by=".\$c->created_by."\n";
