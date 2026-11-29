@@ -7,7 +7,7 @@ on:
       phone:
         description: "Phone digits to trace"
         required: true
-        default: "9374093327"
+        default: ""
 
 concurrency:
   group: production-diag

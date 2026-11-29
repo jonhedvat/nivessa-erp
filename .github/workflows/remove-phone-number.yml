@@ -1,0 +1,78 @@
+# ONE-OFF WRITE (11/29): a customer asked to be removed. Clears that
+# number from every contact and buy offer that has it (contacts.mobile is NOT NULL ->
+# "0", the no-phone convention). Prints before/after. Old values stay in the job log.
+name: Remove phone number
+
+on:
+  workflow_dispatch:
+    inputs:
+      phone:
+        description: "Phone digits to remove (exact 10 digits)"
+        required: true
+        default: ""
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Remove (writes)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 300s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            P="${{ github.event.inputs.phone }}"
+            php artisan tinker --no-ansi <<PHP
+            \$p = preg_replace('/\D/', '', "$P");
+            if (strlen(\$p) !== 10) { echo "ABORT: need exactly 10 digits\n"; return; }
+            \$n = function (\$col) { return "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(\$col,''),' ',''),'-',''),'(',''),')',''),'.',''),'+','')"; };
+            \$m = function (\$col) use (\$n, \$p) { return [\$n(\$col) . ' IN (?, ?)', [\$p, '1' . \$p]]; };
+            foreach (['mobile' => '0', 'alternate_number' => null, 'landline' => null] as \$col => \$blank) {
+              [\$sql, \$b] = \$m(\$col);
+              foreach (DB::table('contacts')->whereRaw(\$sql, \$b)->get(['id','name',\$col]) as \$c) {
+                echo "CONTACT ".\$c->id." [".\$c->name."] \$col was ".\$c->\$col." -> ".var_export(\$blank, true)."\n";
+                DB::table('contacts')->where('id', \$c->id)->update([\$col => \$blank, 'updated_at' => now()]);
+              }
+            }
+            [\$sql, \$b] = \$m('seller_phone');
+            foreach (DB::table('buy_customer_offers')->whereRaw(\$sql, \$b)->get(['id','buy_record_number','seller_name','seller_phone']) as \$o) {
+              echo "OFFER ".\$o->buy_record_number." [".\$o->seller_name."] seller_phone was ".\$o->seller_phone." -> null\n";
+              DB::table('buy_customer_offers')->where('id', \$o->id)->update(['seller_phone' => null]);
+            }
+            [\$sql, \$b] = \$m('mobile');
+            echo "LEFT contacts=".DB::table('contacts')->whereRaw(\$sql, \$b)->count();
+            [\$sql, \$b] = \$m('seller_phone');
+            echo " offers=".DB::table('buy_customer_offers')->whereRaw(\$sql, \$b)->count()."\n";
+            PHP
+            echo "=== done ==="
