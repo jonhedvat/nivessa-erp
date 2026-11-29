@@ -54,6 +54,9 @@ jobs:
             php artisan tinker --no-ansi <<PHP
             \$p = "$P"; \$l4 = substr(\$p,-4);
             foreach ([64,28] as \$u) { \$x=\App\User::find(\$u); echo "USER \$u ".optional(\$x)->first_name." ".optional(\$x)->last_name." (".optional(\$x)->username.")\n"; }
+            echo "--- sell_quotes matching ---\n";
+            foreach (DB::table('sell_quotes')->where(function(\$q) use (\$l4){ \$q->whereIn('buy_offer_id',[1496,1511,1512])->orWhere('phone','like','%'.\$l4)->orWhere('name','like','%aatif%')->orWhere('name','like','%lance%')->orWhere('name','like','%barrett%')->orWhere('name','like','%henry%'); })->get() as \$q) { echo "QUOTE ".json_encode(\$q)."\n"; }
+            foreach ([1496,1511,1512] as \$oid) { \$o=\App\BuyCustomerOffer::find(\$oid); \$a=\$o->getAttributes(); unset(\$a['calculation_snapshot']); echo "OFFERFULL ".json_encode(\$a)."\n"; foreach (DB::table('buy_customer_offer_lines')->where('buy_customer_offer_id',\$oid)->limit(8)->get() as \$ln) echo "  LINE ".substr(json_encode(\$ln),0,300)."\n"; }
             echo "--- contacts with this phone ---\n";
             foreach (\App\Contact::whereRaw("REGEXP_REPLACE(mobile,'[^0-9]','') LIKE ?", ['%'.\$p])->get() as \$c) {
               echo "CONTACT ".\$c->id." [".\$c->name."] first=".\$c->first_name." mobile=".\$c->mobile." email=".\$c->email." created=".\$c->created_at." by=".\$c->created_by."\n";
