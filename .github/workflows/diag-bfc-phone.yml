@@ -1,0 +1,68 @@
+# READ-ONLY: which phone each recent buy texted, and where it came from (seller_phone vs contact).
+name: Diag BFC phone
+
+on:
+  workflow_dispatch:
+    inputs:
+      phone:
+        description: "Phone digits to trace"
+        required: true
+        default: "9374093327"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Inspect (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 300s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            P="${{ github.event.inputs.phone }}"
+            php artisan tinker --no-ansi <<PHP
+            \$p = "$P"; \$l4 = substr(\$p,-4);
+            echo "--- contacts with this phone ---\n";
+            foreach (\App\Contact::whereRaw("REGEXP_REPLACE(mobile,'[^0-9]','') LIKE ?", ['%'.\$p])->get() as \$c) {
+              echo "CONTACT ".\$c->id." [".\$c->name."] first=".\$c->first_name." mobile=".\$c->mobile." email=".\$c->email." created=".\$c->created_at." by=".\$c->created_by."\n";
+            }
+            echo "--- offers last 14 days ---\n";
+            foreach (\App\BuyCustomerOffer::where('created_at','>=',now()->subDays(14))->orderBy('id')->get() as \$o) {
+              \$c = \$o->contact; \$hit = (strpos(preg_replace('/\D/','',(string)\$o->seller_phone),\$l4)!==false || (\$c && strpos(preg_replace('/\D/','',(string)\$c->mobile),\$l4)!==false)) ? ' <<<' : '';
+              echo "OFFER ".\$o->id." ".\$o->buy_record_number." st=".\$o->status." mode=".(\$o->seller_mode ?? '-')." first=[".\$o->seller_first_name."] name=[".\$o->seller_name."] sphone=[".\$o->seller_phone."] semail=[".\$o->seller_email."] contact=".(\$o->contact_id ?? '-')." cname=[".optional(\$c)->name."] cmobile=[".optional(\$c)->mobile."] qtext=".(\$o->quote_ready_texted_at ?? '-')." drop=".(\$o->dropoff_texted_at ?? '-')." by=".\$o->created_by." loc=".\$o->location_id." created=".\$o->created_at.\$hit."\n";
+            }
+            PHP
+            echo "=== text log ==="
+            grep -h "BFC quote-ready text\|BFC drop-off text" storage/logs/laravel-2026-11-*.log storage/logs/laravel.log 2>/dev/null | tail -60 | cut -c1-400
+            echo "=== done ==="
