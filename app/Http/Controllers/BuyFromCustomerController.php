@@ -330,14 +330,27 @@ class BuyFromCustomerController extends Controller
             if (!empty($offer->quote_ready_texted_at)) {
                 return ['ok' => true, 'msg' => 'Already texted ' . \Carbon\Carbon::parse($offer->quote_ready_texted_at)->timezone('America/Los_Angeles')->format('g:i A') . '. Not texting again.'];
             }
-            $phone = trim((string) $offer->seller_phone) ?: trim((string) optional($offer->contact)->mobile);
-            $digits = preg_replace('/\D/', '', $phone);
-            if (strlen($digits) < 10) {
-                return ['ok' => false, 'msg' => 'No text sent: no valid phone number for this seller.'];
+            $offer->load(['lines', 'location', 'contact']);
+            [$phone, $email] = $this->dropoffReach($offer);
+            if ($phone === null && $email === null) {
+                return ['ok' => false, 'msg' => 'No text sent: no valid phone number or email for this seller.'];
+            }
+            if ($phone !== null && ($owner = $this->phoneOwnerMismatch($offer)) && $request->input('phone_owner_ok') !== '1') {
+                return ['ok' => false, 'msg' => 'Not texted: ' . $phone . ' belongs to ' . $owner . ' in our system, not ' . $offer->seller_first_name . '. Check the number with the customer.'];
+            }
+            $items = $request->input('quote_ready_items') === '1' ? $this->sellerReceiptData($offer, true)['items'] : [];
+
+            if ($phone === null) {
+                $sent = $this->dropoffEmail($offer, $email, 'ready', ['items' => $items]);
+                if ($sent === true) {
+                    DB::table('buy_customer_offers')->where('id', $offer->id)->update(['quote_ready_texted_at' => now()]);
+                }
+                \Log::info(sprintf('BFC quote-ready email for offer %s to %s by user %s: %s', $offer->id, $email, auth()->id(), $sent === true ? 'sent' : $sent));
+                return $sent === true
+                    ? ['ok' => true, 'msg' => 'Emailed ' . $email . ' that their quote is ready.']
+                    : ['ok' => false, 'msg' => 'Could not email ' . $email . ': ' . $sent];
             }
 
-            $offer->load(['lines', 'location']);
-            $items = $request->input('quote_ready_items') === '1' ? $this->sellerReceiptData($offer, true)['items'] : [];
             $message = $this->quoteReadyText($offer, $items);
             $result = (new \App\Services\OpenPhoneService())->sendFromStore(optional($offer->location)->name, $phone, $message);
 
@@ -410,9 +423,26 @@ class BuyFromCustomerController extends Controller
         }
 
         $offer->load(['contact', 'location']);
-        $phone = trim((string) $offer->seller_phone) ?: trim((string) optional($offer->contact)->mobile);
-        if (strlen(preg_replace('/\D/', '', $phone)) < 10) {
-            return response()->json(['success' => false, 'offer_id' => $offer->id, 'msg' => 'Enter the seller\'s phone number first.']);
+        [$phone, $email] = $this->dropoffReach($offer);
+        if ($phone === null && $email === null) {
+            return response()->json(['success' => false, 'offer_id' => $offer->id, 'msg' => 'Enter the seller\'s phone number (or their email) first.']);
+        }
+        if ($phone !== null && ($owner = $this->phoneOwnerMismatch($offer)) && $request->input('phone_owner_ok') !== '1') {
+            return response()->json(['success' => false, 'offer_id' => $offer->id, 'msg' => 'Not texted: ' . $phone . ' belongs to ' . $owner . ' in our system, not ' . $offer->seller_first_name . '. Check the number with the customer.']);
+        }
+        if ($phone === null) {
+            $sent = $this->dropoffEmail($offer, $email, 'wait', ['count' => $count, 'waitText' => self::DROPOFF_WAITS[$waitKey][1]]);
+            if ($sent === true) {
+                DB::table('buy_customer_offers')->where('id', $offer->id)->update([
+                    'dropoff_texted_at' => now(),
+                    'dropoff_item_count' => $count,
+                    'dropoff_wait' => $waitKey,
+                ]);
+            }
+            \Log::info(sprintf('BFC drop-off email for offer %s to %s (%d items, %s) by user %s: %s', $offer->id, $email, $count, $waitKey, auth()->id(), $sent === true ? 'sent' : $sent));
+            return response()->json($sent === true
+                ? ['success' => true, 'offer_id' => $offer->id, 'msg' => 'Emailed ' . $email . ': quote in ' . self::DROPOFF_WAITS[$waitKey][0] . '.']
+                : ['success' => false, 'offer_id' => $offer->id, 'msg' => 'Could not email ' . $email . ': ' . $sent]);
         }
 
         $first = trim((string) $offer->seller_first_name)
@@ -444,6 +474,78 @@ class BuyFromCustomerController extends Controller
         return response()->json(['success' => false, 'offer_id' => $offer->id, 'msg' => $uncertain
             ? 'The text to ' . $phone . ' may still go through. Check with the seller before texting again.'
             : 'Could not text ' . $phone . ': ' . ($result['msg'] ?? 'unknown error')]);
+    }
+
+    /**
+     * Where the drop-off messages go: [phone|null, email|null]. A phone wins
+     * when it is real (10+ digits, not 0000000000 / 0000000001 fillers);
+     * otherwise the seller's email (Sarah 11/29: sellers who won't give a
+     * phone can give an email instead).
+     */
+    protected function dropoffReach(BuyCustomerOffer $offer)
+    {
+        $phone = trim((string) $offer->seller_phone) ?: trim((string) optional($offer->contact)->mobile);
+        $digits = preg_replace('/\D/', '', $phone);
+        if (strlen($digits) < 10 || preg_match('/^0+1?$/', $digits)) {
+            $phone = null;
+        }
+        $email = trim((string) $offer->seller_email) ?: trim((string) optional($offer->contact)->email);
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $email = null;
+        }
+        return [$phone, $email];
+    }
+
+    /**
+     * Walk-in typed a phone that already belongs to a contact with a different
+     * name (11/28: one filler number was typed for 7 different sellers, so
+     * a stranger got their texts). Returns that contact's name, or null.
+     */
+    protected function phoneOwnerMismatch(BuyCustomerOffer $offer)
+    {
+        if ($offer->seller_mode !== 'phone' || !$offer->contact) {
+            return null;
+        }
+        $typed = mb_strtolower(trim((string) $offer->seller_first_name));
+        if ($typed === '') {
+            return null;
+        }
+        $c = $offer->contact;
+        $names = mb_strtolower(trim($c->first_name . ' ' . $c->last_name . ' ' . $c->name));
+        if ($names === '' || mb_strpos($names, $typed) !== false) {
+            return null;
+        }
+        return trim((string) $c->name) ?: 'another customer';
+    }
+
+    /** Drop-off email (no phone given). true when sent, else the reason. */
+    protected function dropoffEmail(BuyCustomerOffer $offer, $email, $kind, array $extra = [])
+    {
+        $first = trim((string) $offer->seller_first_name)
+            ?: trim(strtok((string) ($offer->seller_name ?: optional($offer->contact)->name), ' ') ?: '');
+        $items = [];
+        foreach (($extra['items'] ?? []) as $it) {
+            $q = (float) $it['quantity'];
+            $items[] = (fmod($q, 1.0) == 0.0 ? (int) $q : number_format($q, 2)) . 'x ' . $it['title'] . ($it['grade'] !== '' ? ' (' . $it['grade'] . ')' : '');
+        }
+        try {
+            $resp = \App\Services\WebsiteBridge::erp('POST', '/buy-dropoff/email', [
+                'to' => $email,
+                'kind' => $kind,
+                'firstName' => $first,
+                'store' => stripos((string) optional($offer->location)->name, 'pico') !== false ? 'pico' : 'hollywood',
+                'recordNo' => (string) $offer->buy_record_number,
+                'count' => (int) ($extra['count'] ?? 0),
+                'waitText' => (string) ($extra['waitText'] ?? ''),
+                'items' => $items,
+            ], 20);
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
+        if (!empty($resp['success'])) {
+            return true;
+        }
+        return trim((string) ($resp['message'] ?? '')) ?: 'unknown error';
     }
 
     protected function quoteReadyText(BuyCustomerOffer $offer, array $items)
@@ -1336,7 +1438,8 @@ class BuyFromCustomerController extends Controller
             'seller_name' => 'nullable|string|max:255',
             'seller_first_name' => 'nullable|string|max:120|required_if:seller_mode,phone',
             'seller_last_name' => 'nullable|string|max:120',
-            'seller_phone' => 'nullable|string|max:30|required_if:seller_mode,phone',
+            // Sarah 11/29: a walk-in who won't give a phone can give an email instead.
+            'seller_phone' => 'nullable|string|max:30' . ($request->input('seller_mode') === 'phone' ? '|required_without:seller_email' : ''),
             'seller_email' => 'nullable|email|max:191',
             'seller_id_type' => 'nullable|string|max:60',
             'seller_id_last_four' => 'nullable|regex:/^[0-9]{1,4}$/',
@@ -1368,7 +1471,7 @@ class BuyFromCustomerController extends Controller
         $request->validate($rules, [
             'contact_id.required_if' => 'Select the seller\'s existing account before getting a quote.',
             'seller_first_name.required_if' => 'Enter the seller\'s first name before getting a quote.',
-            'seller_phone.required_if' => 'Enter the seller\'s phone number before getting a quote.',
+            'seller_phone.required_without' => 'Enter the seller\'s phone number (or their email, if they won\'t give a phone) before getting a quote.',
         ]);
         $this->validateLineSanity($request);
 

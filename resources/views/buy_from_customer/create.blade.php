@@ -704,12 +704,13 @@ HTML;
                         <div class="col-md-3">
                             <div class="form-group">
                                 <label>Phone <span class="text-danger">*</span></label>
-                                {!! Form::text('seller_phone', $input['seller_phone'] ?? null, ['class' => 'form-control', 'placeholder' => 'Phone number']) !!}
+                                {!! Form::text('seller_phone', $input['seller_phone'] ?? null, ['class' => 'form-control', 'placeholder' => 'Their own phone number']) !!}
+                                <div class="bfc-step-help" style="margin-top:3px;">Won't give a phone? Leave it blank and take their email. Never type a made-up or someone else's number.</div>
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="form-group">
-                                <label>Email</label>
+                                <label>Email <small class="text-muted">(needed if no phone)</small></label>
                                 {!! Form::email('seller_email', $input['seller_email'] ?? null, ['class' => 'form-control']) !!}
                             </div>
                         </div>
@@ -767,10 +768,20 @@ HTML;
                         <input type="hidden" name="quote_ready_text" value="0">
                         <label class="bfc-leave-main">
                             <input type="checkbox" name="quote_ready_text" value="1" id="bfc_quote_ready_text" @if($qrOn) checked @endif>
-                            Customer is leaving their items with us. Text them when the quote is ready.
+                            Customer is leaving their items with us. Text (or email) them when the quote is ready.
                         </label>
                         <div class="bfc-leave-script" id="bfc_leave_script" @if(!$qrOn) style="display:none;" @endif>
-                            <strong>Tell the customer:</strong> "To get a quote, you'll need to leave your items with us. We'll text you at <span id="bfc_leave_phone">the number you gave us</span> as soon as your quote is ready."
+                            <strong>Tell the customer:</strong> "To get a quote, you'll need to leave your items with us. We'll <span id="bfc_leave_how">text</span> you at <span id="bfc_leave_phone">the number you gave us</span> as soon as your quote is ready."
+                            <div class="bfc-leave-check" id="bfc_leave_check" style="margin-top:6px; padding:6px 8px; background:#fff; border:1px solid #f0ad4e; border-radius:4px;">
+                                <i class="fa fa-exclamation-circle" style="color:#f0ad4e;"></i>
+                                <strong id="bfc_leave_who">This person</strong> will get these messages. Read the <span class="bfc-leave-kind">number</span> back to the customer and make sure it's <em>their own</em>.
+                            </div>
+                            <div id="bfc_phone_owner_warn" style="display:none; margin-top:6px; padding:6px 8px; background:#f2dede; border:1px solid #d9534f; border-radius:4px; color:#a94442;">
+                                <i class="fa fa-warning"></i> <span id="bfc_phone_owner_text"></span>
+                                <label style="display:block; font-weight:600; margin:4px 0 0;">
+                                    <input type="checkbox" name="phone_owner_ok" value="1" id="bfc_phone_owner_ok"> I checked with the customer. This is their number.
+                                </label>
+                            </div>
                             <div class="bfc-dropoff">
                                 <label for="bfc_dropoff_count" style="margin:0;">Rough count of their items</label>
                                 <input type="number" id="bfc_dropoff_count" class="form-control input-sm" min="1" step="1" placeholder="e.g. 120" value="{{ optional($qrDrop)->dropoff_item_count }}" @if($qrDrop) disabled @endif>
@@ -1283,17 +1294,77 @@ HTML;
             var on = $('#bfc_quote_ready_text').is(':checked');
             var texted = $('#bfc_quote_already_texted').val() === '1';
             $('#bfc_leave_script').toggle(on);
-            $('#bfc_save_continue_label').text(on && !texted ? 'Quote done, please text customer' : 'Save and continue');
-            var ph = $.trim($('input[name="seller_phone"]').val() || '');
-            if (!ph) {
-                var c = $.trim($('#bfc_seller_q').val() || '');
-                if (/\d{3}/.test(c)) { ph = c; }
-            }
-            $('#bfc_leave_phone').text(ph || 'the number you gave us');
+            $('#bfc_save_continue_label').text(on && !texted ? (bfcReach().kind === 'email' ? 'Quote done, please email customer' : 'Quote done, please text customer') : 'Save and continue');
+            var r = bfcReach();
+            $('#bfc_leave_how').text(r.kind === 'email' ? 'email' : 'text');
+            $('#bfc_leave_phone').text(r.to || 'the number you gave us');
+            $('.bfc-leave-kind').text(r.kind === 'email' ? 'email' : 'number');
+            $('#bfc_leave_who').text(r.to ? (r.to + (r.name ? ' (' + r.name + ')' : '')) : 'This person');
         }
+        // Who the drop-off messages go to: a real phone, else their email
+        // (Sarah 11/29). Mirrors BuyFromCustomerController::dropoffReach.
+        window.bfcReach = function () {
+            var walkin = $('#seller_mode').val() === 'phone';
+            var ph = walkin ? $.trim($('input[name="seller_phone"]').val() || '') : '';
+            var em = walkin ? $.trim($('input[name="seller_email"]').val() || '') : '';
+            var name = walkin ? $.trim($('input[name="seller_first_name"]').val() || '') : '';
+            if (!walkin) {
+                var c = $.trim($('#bfc_seller_picked_text').text() || $('#bfc_seller_q').val() || '');
+                var m = c.match(/\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
+                if (m) { ph = m[0]; }
+                name = $.trim(c.split(' — ')[0] || '');
+            }
+            var d = ph.replace(/\D/g, '');
+            if (d.length >= 10 && !/^0+1?$/.test(d)) return { kind: 'text', to: ph, name: name };
+            if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return { kind: 'email', to: em, name: name };
+            return { kind: 'text', to: '', name: name };
+        };
+        var bfcReach = window.bfcReach;
         $(document).on('change', '#bfc_quote_ready_text', bfcLeaveItemsSync);
-        $(document).on('input change', 'input[name="seller_phone"], #bfc_seller_q', bfcLeaveItemsSync);
+        $(document).on('input change', 'input[name="seller_phone"], input[name="seller_email"], input[name="seller_first_name"], #bfc_seller_q, #seller_mode', bfcLeaveItemsSync);
         bfcLeaveItemsSync();
+
+        // 11/28: one filler number was typed in for 7 different walk-ins, so a
+        // stranger got their texts. If the typed phone already belongs to a
+        // contact with another name, say so and make them confirm it.
+        var bfcOwnerTimer = null, bfcOwnerSeq = 0;
+        function bfcPhoneOwnerCheck() {
+            clearTimeout(bfcOwnerTimer);
+            var $w = $('#bfc_phone_owner_warn');
+            var ph = $.trim($('input[name="seller_phone"]').val() || '');
+            var d = ph.replace(/\D/g, '');
+            var first = $.trim($('input[name="seller_first_name"]').val() || '').toLowerCase();
+            if ($('#seller_mode').val() !== 'phone' || d.length < 10 || /^0+1?$/.test(d) || !first) { $w.hide(); $('#bfc_phone_owner_ok').prop('checked', false); return; }
+            bfcOwnerTimer = setTimeout(function () {
+                var seq = ++bfcOwnerSeq;
+                $.getJSON(@json(url('/buy-from-customer/seller-lookup')), { q: d.slice(-10) }).done(function (resp) {
+                    if (seq !== bfcOwnerSeq) return;
+                    var other = null;
+                    $.each((resp && resp.results) || [], function (i, r) {
+                        var nm = String(r.name || '');
+                        if (nm && nm.toLowerCase().indexOf(first) === -1) { other = nm; return false; }
+                    });
+                    if (other) {
+                        $('#bfc_phone_owner_text').text(ph + ' belongs to ' + other + ' in our system, not ' + $.trim($('input[name="seller_first_name"]').val()) + '. Texts to this number go to ' + other + '. Ask the customer for their own number, or take their email instead.');
+                        $w.show();
+                    } else { $w.hide(); $('#bfc_phone_owner_ok').prop('checked', false); }
+                });
+            }, 400);
+        }
+        $(document).on('input change', 'input[name="seller_phone"], input[name="seller_first_name"], #seller_mode', bfcPhoneOwnerCheck);
+        bfcPhoneOwnerCheck();
+
+        // Before any drop-off text/email goes out: who exactly gets it.
+        window.bfcConfirmRecipient = function (what) {
+            if ($('#bfc_phone_owner_warn').is(':visible') && !$('#bfc_phone_owner_ok').is(':checked')) {
+                window.alert('This phone number belongs to someone else in our system. Check it with the customer (or use their email), then tick "I checked with the customer".');
+                return false;
+            }
+            var r = bfcReach();
+            if (!r.to) return true; // server says what's missing
+            var who = r.name || 'the customer';
+            return window.confirm((r.kind === 'email' ? 'This will email ' : 'This will text ') + r.to + ' ' + what + '.\n\nIs this ' + who + '\'s own ' + (r.kind === 'email' ? 'email' : 'phone number') + '? Read it back to them before you press OK.');
+        };
 
         // Rough count -> suggested wait (associate can change it before sending).
         var bfcWaitTouched = false;
@@ -1307,6 +1378,7 @@ HTML;
             var $btn = $(this), $res = $('#bfc_dropoff_result');
             var n = parseInt($('#bfc_dropoff_count').val(), 10) || 0;
             if (n < 1) { $res.removeClass('is-ok').addClass('is-bad').text('Type a rough count of their items first.').show(); return; }
+            if (!window.bfcConfirmRecipient('the wait time for their quote')) return;
             $btn.prop('disabled', true);
             var send = function () {
                 if (window.bfcAutosaveCtl) window.bfcAutosaveCtl.pause(true);
@@ -1777,8 +1849,8 @@ HTML;
             if (!$.trim($('input[name="seller_first_name"]').val())) {
                 return { field: 'input[name="seller_first_name"]', msg: 'Enter the seller\'s first name before getting a quote.' };
             }
-            if (!$.trim($('input[name="seller_phone"]').val())) {
-                return { field: 'input[name="seller_phone"]', msg: 'Enter the seller\'s phone number before getting a quote.' };
+            if (!$.trim($('input[name="seller_phone"]').val()) && !$.trim($('input[name="seller_email"]').val())) {
+                return { field: 'input[name="seller_phone"]', msg: 'Enter the seller\'s phone number (or their email, if they won\'t give a phone) before getting a quote.' };
             }
             return null;
         }
@@ -1836,6 +1908,12 @@ HTML;
                 e.preventDefault();
                 $('#bfc_calc_error').html('<strong>Fix these lines first:</strong><br>' + sanity.map(function (m) { return $('<span>').text(m).html(); }).join('<br>')).show();
                 $('html, body').animate({ scrollTop: $('#bfc_calc_error').offset().top - 140 }, 200);
+                return false;
+            }
+            // Leaving items + not texted yet: confirm who gets the "quote ready" message.
+            if ($('#bfc_quote_ready_text').is(':checked') && $('#bfc_quote_already_texted').val() !== '1'
+                && !window.bfcConfirmRecipient('that their quote is ready')) {
+                e.preventDefault();
                 return false;
             }
             $('#bfc_calc_error').hide();
