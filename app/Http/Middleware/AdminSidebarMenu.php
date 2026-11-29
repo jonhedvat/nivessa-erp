@@ -482,7 +482,14 @@ class AdminSidebarMenu
                             $sub->url(
                                 route('consignment.index'),
                                 'Consignment',
-                                ['icon' => 'fa fas fa-handshake', 'active' => request()->segment(1) == 'consignment']
+                                ['icon' => 'fa fas fa-handshake', 'active' => request()->segment(1) == 'consignment' && request()->segment(2) != 'suppliers']
+                            );
+                        }
+                        if (auth()->user()->hasRole('Admin#' . session('user.business_id'))) {
+                            $sub->url(
+                                route('consignment.suppliers'),
+                                'Consignor logins',
+                                ['icon' => 'fa fas fa-user-tag', 'active' => request()->segment(1) == 'consignment' && request()->segment(2) == 'suppliers']
                             );
                         }
                         if (auth()->user()->can('product.opening_stock')) {

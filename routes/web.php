@@ -163,6 +163,13 @@ Route::middleware(['setData'])->group(function () {
     Route::get('/whatnot-seller/{token}/search', 'WhatnotSellerController@search')->where('token', '[a-f0-9]{48}')->middleware('throttle:120,1');
     Route::get('/whatnot-seller/{token}/statement', 'WhatnotSellerController@publicStatement')->where('token', '[a-f0-9]{48}');
     Route::post('/whatnot-seller/{token}/sell', 'WhatnotSellerController@sell')->where('token', '[a-f0-9]{48}')->middleware('throttle:20,1');
+
+    // Consignor portal (Sarah 2026-11-28): suppliers like Simon Guindi log in
+    // with their own username + password (not ERP users) to see what sold and
+    // what we owe them. Staff side is /consignment/suppliers.
+    Route::get('/consignor', 'ConsignorPortalController@page');
+    Route::post('/consignor/login', 'ConsignorPortalController@login')->middleware('throttle:10,1');
+    Route::post('/consignor/logout', 'ConsignorPortalController@logout');
 });
 
 //Routes for authenticated users only
@@ -1095,6 +1102,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/consignment', 'ConsignmentController@index')->name('consignment.index');
     Route::post('/consignment', 'ConsignmentController@store')->name('consignment.store');
     Route::post('/consignment/mark-paid', 'ConsignmentController@markPaid')->name('consignment.markPaid');
+    Route::get('/consignment/suppliers', 'ConsignorPortalController@admin')->name('consignment.suppliers');
+    Route::post('/consignment/suppliers', 'ConsignorPortalController@adminSave');
+    Route::post('/consignment/suppliers/payout', 'ConsignorPortalController@adminPayout');
 
     // Events / Listening Parties — ERP is the source of truth; data lives in
     // a JSON sidecar (storage/app/events-{business_id}.json), website reads it.

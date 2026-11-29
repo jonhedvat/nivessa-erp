@@ -1,0 +1,50 @@
+# Create/update a consignor portal login (/consignor). Writes only
+# storage/app/consignor-portal.json (snapshot kept in storage/app/admin-snapshots).
+name: Consignor login create
+
+on:
+  workflow_dispatch:
+    inputs:
+      username: { description: 'Login username', required: true }
+      password: { description: 'Login password', required: true }
+      contact_id: { description: 'Supplier contact id', required: true }
+      since: { description: 'Items taken in since YYYY-MM-DD', required: true }
+      tiers: { description: 'Sticker:payout pairs, e.g. 35:20,45:30', required: true }
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: consignor:create
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          CP_USER: ${{ github.event.inputs.username }}
+          CP_PASS: ${{ github.event.inputs.password }}
+          CP_CONTACT: ${{ github.event.inputs.contact_id }}
+          CP_SINCE: ${{ github.event.inputs.since }}
+          CP_TIERS: ${{ github.event.inputs.tiers }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: CP_USER,CP_PASS,CP_CONTACT,CP_SINCE,CP_TIERS
+          script_stop: false
+          command_timeout: 5m
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan consignor:create "$CP_USER" "$CP_PASS" "$CP_CONTACT" "$CP_SINCE" "$CP_TIERS"
+            # Web server must be able to write it too (payouts from the ERP page).
+            chown --reference=storage/app storage/app/consignor-portal.json 2>/dev/null || true
+            chmod 666 storage/app/consignor-portal.json 2>/dev/null || true
+            ls -l storage/app/consignor-portal.json
