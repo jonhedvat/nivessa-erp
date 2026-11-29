@@ -789,7 +789,9 @@ class WebsiteOrdersController extends Controller
         if (!array_key_exists($status, self::STATUSES)) {
             return redirect()->back()->with('error', 'Pick a valid order status.');
         }
-        if ($status === 'shipped' && $tracking === '') {
+        // Pickup / Ready for Pickup orders have nothing to track (Sarah, 2026-11-28).
+        $isPickup = $request->input('is_pickup') === '1';
+        if ($status === 'shipped' && $tracking === '' && !$isPickup) {
             return redirect()->back()->with('error', 'Enter a tracking number for shipped orders.');
         }
         if ($status === 'cancelled') {

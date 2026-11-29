@@ -84,7 +84,7 @@
 
   .wo-pill { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:12.5px; font-weight:600; white-space:nowrap; }
   .wo-pill.st-processing { background:#fef9c3; color:#854d0e; }
-  .wo-pill.st-ready_for_pickup { background:#fef3c7; color:#92400e; }
+  .wo-pill.st-ready_for_pickup { background:#ede9fe; color:#5b21b6; }
   .wo-pill.st-picked_up { background:#d1fae5; color:#065f46; }
   .wo-pill.st-shipped { background:#dbeafe; color:#1e40af; }
   .wo-pill.st-email_sent { background:#dcfce7; color:#166534; }
@@ -952,7 +952,7 @@
                 <td class="wo-actions-cell">
                   <div class="wo-row-actions">
                     <button type="button" class="wo-btn wo-btn-primary"
-                      onclick="woOpenStatus('{{ $o['_id'] }}', '{{ $status }}', '{{ $o['tracking_number'] ?? '' }}')">Update status</button>
+                      onclick="woOpenStatus('{{ $o['_id'] }}', '{{ $status }}', '{{ $o['tracking_number'] ?? '' }}', '{{ $o['fulfillment_method'] ?? '' }}')">Update status</button>
                     {{-- Toggles the details row right after this order's row (not by id:
                          two orders could end up with the same short id). --}}
                     <button type="button" class="wo-btn" onclick="woToggleDetails(this)">Details</button>
@@ -1543,8 +1543,12 @@
             <option value="{{ $key }}">{{ $label }}</option>
           @endforeach
         </select>
-        <label>Tracking number</label>
-        <input type="text" name="tracking_number" id="wo-status-tracking" placeholder="Required if Shipped">
+        {{-- Hidden for pickup / Ready for Pickup orders: nothing to track (Sarah, 2026-11-28) --}}
+        <div id="wo-status-tracking-wrap">
+          <label>Tracking number</label>
+          <input type="text" name="tracking_number" id="wo-status-tracking" placeholder="Required if Shipped">
+        </div>
+        <input type="hidden" name="is_pickup" id="wo-status-is-pickup" value="0">
         <label class="wo-dialog-checkline" style="text-transform:none;">
           <input type="checkbox" name="notify_customer" value="1" checked> Notify the customer by email
         </label>
@@ -1632,14 +1636,26 @@
         el.style.display = hidden ? 'table-row' : 'none';
         btn.textContent = hidden ? 'Hide' : 'Details';
       }
-      function woOpenStatus(orderId, currentStatus, currentTracking) {
+      function woOpenStatus(orderId, currentStatus, currentTracking, fulfillment) {
         var form = document.getElementById('wo-status-form');
         form.action = '{{ url("/website-orders") }}/' + orderId + '/status';
         form.dataset.orderId = orderId;
+        // Pickup orders, and any order already Ready for Pickup, never need tracking.
+        var isPickup = fulfillment === 'pickup' || currentStatus === 'ready_for_pickup' || currentStatus === 'picked_up';
+        form.dataset.pickup = isPickup ? '1' : '0';
+        document.getElementById('wo-status-is-pickup').value = isPickup ? '1' : '0';
         document.getElementById('wo-status-select').value = currentStatus || '';
         document.getElementById('wo-status-tracking').value = currentTracking || '';
+        woStatusTrackingVis();
         document.getElementById('wo-status-dialog').showModal();
       }
+      function woStatusTrackingVis() {
+        var form = document.getElementById('wo-status-form');
+        var sel = document.getElementById('wo-status-select').value;
+        var hide = form.dataset.pickup === '1' || ['ready_for_pickup', 'picked_up'].indexOf(sel) !== -1;
+        document.getElementById('wo-status-tracking-wrap').style.display = hide ? 'none' : '';
+      }
+      document.getElementById('wo-status-select').addEventListener('change', woStatusTrackingVis);
       // Picking "Cancelled" here hands off to the Cancel order dialog, which
       // asks for the reason and sends the refund + apology email. A plain
       // status change to cancelled told the customer nothing.
