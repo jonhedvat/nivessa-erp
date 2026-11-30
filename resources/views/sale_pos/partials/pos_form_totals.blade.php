@@ -449,6 +449,14 @@
     }
     .cash-prompt-body .cash-change.ready .cash-change-amt { color: #235530; }
     .cash-prompt-body .cash-change.owed  .cash-change-amt { color: #8A3A2E; font-size: 22px; }
+    .cash-prompt-body .keep-change-btn {
+        display: block; width: 100%; margin: 6px 0 0; padding: 10px 14px;
+        background: #fff; border: 1px solid #DFD2B3; border-radius: 8px;
+        font-size: 14px; font-weight: 600; color: #1F1B16; cursor: pointer;
+    }
+    .cash-prompt-body .keep-change-btn.on {
+        background: #E3F0FB; border-color: #6FA8DC; color: #1F4E79;
+    }
     .cash-prompt-body .cash-reminder {
         margin-top: 10px; padding: 10px 14px;
         background: #FFF8E1; border: 1px solid #F5E2A5;
@@ -500,6 +508,8 @@
 
 <div class="pos_form_totals">
     <input type="hidden" name="store_credit_used_amount" id="store_credit_used_amount" value="0">
+    {{-- Cash the customer told us to keep (store money, not a tip). Set by the cash popup. --}}
+    <input type="hidden" name="kept_change" id="kept_change" value="0">
 
     {{-- Hidden inputs pos.js reads when calculating discount / tax / shipping.
          These used to live in the old pos_details.blade.php, which the
@@ -1018,9 +1028,17 @@
                         return;
                     }
                     var change = Math.round((received - total) * 100) / 100;
+                    if (change > 0) {
+                        $('#keep_change_btn').show();
+                    } else {
+                        setKeepChange(false);
+                        $('#keep_change_btn').hide();
+                    }
                     if (change >= 0) {
-                        $amt.text(fmtMoney(change));
-                        $label.text('Change to give');
+                        var kept = $('#keep_change_btn').hasClass('on');
+                        $amt.text(fmtMoney(kept ? 0 : change));
+                        $label.text(kept ? 'Customer kept ' + fmtMoney(change) + ', no change to give' : 'Change to give');
+                        $('#kept_change').val(kept ? change.toFixed(2) : '0');
                         $block.addClass('ready').removeClass('owed');
                         $confirm.prop('disabled', false);
                     } else {
@@ -1030,6 +1048,22 @@
                         $confirm.prop('disabled', true);
                     }
                 }
+                // "Keep the change": the extra cash stays in the drawer as
+                // store money. Server logs it as drawer cash on this sale.
+                function setKeepChange(on) {
+                    $('#keep_change_btn').toggleClass('on', !!on)
+                        .text(on ? 'Customer kept the change (tap to undo)' : 'Customer said keep the change');
+                    $('#cash_prompt_reminder').toggle(!on);
+                    if (!on) { $('#kept_change').val('0'); }
+                }
+                $(document).on('click', '#keep_change_btn', function () {
+                    setKeepChange(!$(this).hasClass('on'));
+                    recalcChange();
+                });
+                // Any other way of paying clears it so it never carries over.
+                $(document).on('click', '#pos-finalize, #pos-split-cash-card, .pos-express-finalize[data-pay_method="card"], .pos-express-finalize[data-pay_method="other"], .pos-express-finalize[data-pay_method="store_credit"], .pos-express-finalize[data-pay_method="credit_sale"]', function () {
+                    $('#kept_change').val('0');
+                });
                 function openCashPrompt(btn) {
                     var total = readTotalDue();
                     $('#cash_prompt_total').text(fmtMoney(total));
@@ -1038,6 +1072,8 @@
                     $('#cash_change_label').text('Change to give');
                     $('#cash_change_block').removeClass('ready owed');
                     $('#cash_prompt_confirm').prop('disabled', true);
+                    setKeepChange(false);
+                    $('#keep_change_btn').hide();
                     buildQuickBills(total);
                     $('#cash_prompt_confirm').off('click.cashier').on('click.cashier', function () {
                         btn._cashierBypass = true;
@@ -1376,7 +1412,8 @@
                             <span class="cash-change-label" id="cash_change_label">Change to give</span>
                             <span class="cash-change-amt" id="cash_change_amt">$0.00</span>
                         </div>
-                        <div class="cash-reminder">Count the change out loud as you hand it back.</div>
+                        <button type="button" class="keep-change-btn" id="keep_change_btn" style="display:none;">Customer said keep the change</button>
+                        <div class="cash-reminder" id="cash_prompt_reminder">Count the change out loud as you hand it back.</div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-link" data-dismiss="modal">Cancel</button>

@@ -5217,6 +5217,45 @@ class SellPosController extends Controller
         }
     }
 
+    /**
+     * Customer paid cash and said "keep the change". The extra stays in the
+     * drawer as store money, so log it as cash on this sale's register
+     * (keeps the drawer count right at close) and note it on the sale.
+     * Sale total, tax and revenue are not changed. Never blocks the sale.
+     */
+    private function recordKeptChange($transaction, $payments, $kept_change)
+    {
+        try {
+            $amount = round((float) $this->transactionUtil->num_uf($kept_change ?? 0), 2);
+            if ($amount <= 0 || $amount > 100) {
+                return;
+            }
+            foreach ((array) $payments as $payment) {
+                if (!is_array($payment) || (isset($payment['is_return']) && $payment['is_return'] == 1)) {
+                    continue;
+                }
+                if ((float) $this->transactionUtil->num_uf($payment['amount'] ?? 0) != 0 && ($payment['method'] ?? '') !== 'cash') {
+                    return; // only an all-cash sale can have kept change
+                }
+            }
+            $register = $this->cashRegisterUtil->registerForCurrentUserPayments();
+            if (!empty($register)) {
+                $register->cash_register_transactions()->save(new \App\CashRegisterTransaction([
+                    'amount' => $amount,
+                    'pay_method' => 'cash',
+                    'type' => 'credit',
+                    'transaction_type' => 'sell',
+                    'transaction_id' => $transaction->id,
+                ]));
+            }
+            $note = 'Customer kept the change: $' . number_format($amount, 2) . ' (store money, in the drawer)';
+            $transaction->staff_note = trim(($transaction->staff_note ? $transaction->staff_note . ' | ' : '') . $note);
+            $transaction->save();
+        } catch (\Throwable $e) {
+            \Log::warning('kept change record failed: ' . $e->getMessage());
+        }
+    }
+
     public function store(Request $request)
     {
         if (!auth()->user()->can('sell.create') && !auth()->user()->can('direct_sell.access') && !auth()->user()->can('so.create') ) {
@@ -5727,6 +5766,7 @@ class SellPosController extends Controller
                     // Add payments to Cash Register
                     if (!$is_direct_sale && !$transaction->is_suspend && !empty($input['payment']) && !$is_credit_sale) {
                         $this->cashRegisterUtil->addSellPayments($transaction, $input['payment']);
+                        $this->recordKeptChange($transaction, $input['payment'], $request->input('kept_change'));
                     }
 
                     // Update payment status

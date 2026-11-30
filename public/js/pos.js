@@ -4381,6 +4381,7 @@ function isValidPosForm() {
 
 function reset_pos_form(){
     window.pos_submit_in_progress = false;
+    $('#kept_change').val('0');
     // New cart → new submit token (see pos_set_submit_token).
     if (typeof window.pos_set_submit_token === 'function') { window.pos_set_submit_token(); }
 
