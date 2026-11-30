@@ -28,6 +28,21 @@
     .bfc-dropoff { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }
     .bfc-dropoff #bfc_dropoff_count { width:100px; }
     .bfc-dropoff #bfc_dropoff_wait { width:auto; }
+    .bfc-screen { border:2px solid #3c8dbc; background:#f0f7fc; border-radius:6px; padding:12px 14px; margin:14px 0; }
+    .bfc-screen.bfc-screen-missing { border-color:#d9534f; background:#fdf3f3; }
+    .bfc-screen-title { font-size:17px; font-weight:700; margin-bottom:8px; color:#111; }
+    .bfc-screen-q { margin:8px 0; }
+    .bfc-screen-q label { font-weight:400; margin:2px 14px 2px 0; display:inline-flex; align-items:center; gap:5px; }
+    .bfc-screen-ask { font-weight:600; font-size:15px; margin-bottom:3px; }
+    .bfc-screen-money { display:inline-flex; align-items:center; gap:3px; font-weight:600; }
+    .bfc-screen-money input { width:110px; display:inline-block; }
+    .bfc-screen-other { display:inline-flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    .bfc-screen-other input[name=screen_other_where] { width:170px; display:inline-block; }
+    .bfc-screen-tip { margin-top:8px; padding:8px 10px; background:#fff8e1; border:1px solid #f0ad4e; border-radius:4px; font-size:14px; }
+    .bfc-screen-compare { margin:8px 0; padding:8px 12px; border-radius:4px; font-size:15px; font-weight:600; }
+    .bfc-screen-compare.is-ok { background:#dff0d8; border:1px solid #5cb85c; color:#2b542c; }
+    .bfc-screen-compare.is-mid { background:#fcf8e3; border:1px solid #f0ad4e; color:#8a6d3b; }
+    .bfc-screen-compare.is-bad { background:#f2dede; border:1px solid #d9534f; color:#a94442; }
     .bfc-leave-result.is-ok { color:#1f7a3a; }
     .bfc-leave-result.is-bad { color:#b03a2e; }
     .bfc-quote-check { background:#f7f9fc; border:1px solid #dde3ea; border-radius:6px; padding:10px 12px; margin:0 0 14px; }
@@ -749,6 +764,43 @@ HTML;
                         </div>
                     </details>
 
+                    {{-- Sarah 11/30: ask these before spending an hour pricing a collection
+                         someone is only shopping around. Answers save with the buy. --}}
+                    @php
+                        $scIntent = $input['screen_intent'] ?? '';
+                        $scOther = $input['screen_other_offer'] ?? '';
+                        $scFmt = function ($v) { return is_numeric($v) && (float) $v > 0 ? rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') : ''; };
+                    @endphp
+                    <div class="bfc-screen" id="bfc_screen">
+                        <div class="bfc-screen-title"><i class="fa fa-comments"></i> Before you start pricing, ask these 3 questions</div>
+                        <div class="bfc-screen-q">
+                            <div class="bfc-screen-ask">1. "Are you looking to sell today, or mostly want to know what it's worth?"</div>
+                            <label><input type="radio" name="screen_intent" value="selling" @if($scIntent === 'selling') checked @endif> Selling today</label>
+                            <label><input type="radio" name="screen_intent" value="unsure" @if($scIntent === 'unsure') checked @endif> Not sure yet</label>
+                            <label><input type="radio" name="screen_intent" value="curious" @if($scIntent === 'curious') checked @endif> Just wants to know what it's worth</label>
+                        </div>
+                        <div class="bfc-screen-q">
+                            <div class="bfc-screen-ask">2. "Have you had this looked at anywhere else, or gotten any offers yet?"</div>
+                            <label><input type="radio" name="screen_other_offer" value="none" @if($scOther === 'none') checked @endif> No</label>
+                            <label><input type="radio" name="screen_other_offer" value="yes" @if($scOther === 'yes') checked @endif> Yes</label>
+                            <span class="bfc-screen-other" @if($scOther !== 'yes') style="display:none;" @endif>
+                                <span class="bfc-screen-money">$<input type="text" inputmode="decimal" name="screen_other_amount" class="form-control input-sm" placeholder="offer" value="{{ $scFmt($input['screen_other_amount'] ?? null) }}" autocomplete="off"></span>
+                                <input type="text" name="screen_other_where" class="form-control input-sm" maxlength="80" placeholder="from which store?" value="{{ $input['screen_other_where'] ?? '' }}" autocomplete="off">
+                            </span>
+                        </div>
+                        <div class="bfc-screen-q">
+                            <div class="bfc-screen-ask">3. "Do you have a number in mind you're hoping to get?"</div>
+                            <span class="bfc-screen-money">$<input type="text" inputmode="decimal" name="screen_asking" id="bfc_screen_asking" class="form-control input-sm" placeholder="their number" value="{{ $scFmt($input['screen_asking'] ?? null) }}" autocomplete="off"></span>
+                            <span class="bfc-step-help" style="margin:0 0 0 6px;">Leave blank if they don't have one.</span>
+                        </div>
+                        <div class="bfc-screen-tip" id="bfc_screen_curious" @if($scIntent !== 'curious') style="display:none;" @endif>
+                            <strong>Don't do a full count.</strong> Take a 5–10 minute look and give a rough range: "Just from a quick look, collections like this usually land around $X–$Y." If they decide to sell, then price it all. They can also get a free quote online at <strong>nivessa.com/sell-your-stuff/quote</strong>.
+                        </div>
+                        <div class="bfc-screen-tip" id="bfc_screen_number" style="display:none;">
+                            <strong>Quick look first.</strong> They're hoping for <strong id="bfc_screen_number_amt"></strong>. Spend 5–10 minutes looking through it before the full count. If we can't get near that, tell them now: it saves you both an hour.
+                        </div>
+                    </div>
+
                     {{-- Sarah 11/26: customer leaves items, gets a Quo text when the quote is done. --}}
                     @php
                         $qrOfferId = $saved_offer_id ?? session('saved_offer_id') ?? ($input['offer_id'] ?? null);
@@ -979,6 +1031,30 @@ HTML;
                     <div class="bfc-max-warning">
                         Do not pay more than <span id="bfc_max_warn_cash">${{ number_format((float) ($offerFinalCash ?? 0), 2) }}</span> cash or <span id="bfc_max_warn_credit">${{ number_format((float) ($offerFinalCredit ?? 0), 2) }}</span> in store credit. Paying more needs your store manager's approval.
                     </div>
+                    @php
+                        $scWant = max((float) ($input['screen_asking'] ?? 0), (float) (($input['screen_other_offer'] ?? '') === 'yes' ? ($input['screen_other_amount'] ?? 0) : 0));
+                    @endphp
+                    @if(!empty($calc) && $scWant > 0 && $offerFinalCash !== null)
+                        @php
+                            $scOtherAmt = ($input['screen_other_offer'] ?? '') === 'yes' ? (float) ($input['screen_other_amount'] ?? 0) : 0;
+                            $scAsk = (float) ($input['screen_asking'] ?? 0);
+                            $scCash = (float) $offerFinalCash;
+                            $scCredit = (float) ($offerFinalCredit ?? 0);
+                            $scWhat = [];
+                            if ($scAsk > 0) { $scWhat[] = 'they want $' . number_format($scAsk, 0); }
+                            if ($scOtherAmt > 0) { $scWhat[] = 'another offer of $' . number_format($scOtherAmt, 0) . (!empty($input['screen_other_where']) ? ' from ' . $input['screen_other_where'] : ''); }
+                        @endphp
+                        <div class="bfc-screen-compare {{ $scCash >= $scWant ? 'is-ok' : ($scCredit >= $scWant ? 'is-mid' : 'is-bad') }}">
+                            Seller said: {{ implode(', ', $scWhat) }}.
+                            @if($scCash >= $scWant)
+                                Our max cash (${{ number_format($scCash, 2) }}) covers it. Still start at row 1.
+                            @elseif($scCredit >= $scWant)
+                                Our max cash is ${{ number_format($scCash, 2) }}, under their number. Store credit (${{ number_format($scCredit, 2) }}) beats it: offer credit.
+                            @else
+                                Our most is ${{ number_format($scCash, 2) }} cash / ${{ number_format($scCredit, 2) }} credit, under their number. Tell them now so nobody wastes more time.
+                            @endif
+                        </div>
+                    @endif
                     @if(!empty($calc))
                         <div id="bfc_lines_changed_note" class="alert alert-warning" style="display:none; margin:8px 0;">
                             You changed the items, so the offers above were updated. Click <strong>Save and continue</strong> before you accept.
@@ -1867,8 +1943,35 @@ HTML;
             return null;
         }
 
+        // Sarah 11/30: the 3 "before you price it" questions.
+        function bfcScreenUpdate() {
+            var intent = $('input[name=screen_intent]:checked').val() || '';
+            var other = $('input[name=screen_other_offer]:checked').val() || '';
+            $('.bfc-screen-other').toggle(other === 'yes');
+            $('#bfc_screen_curious').toggle(intent === 'curious');
+            var num = function (v) { v = parseFloat(String(v || '').replace(/[$,\s]/g, '')); return isFinite(v) && v > 0 ? v : 0; };
+            var want = Math.max(num($('#bfc_screen_asking').val()), other === 'yes' ? num($('input[name=screen_other_amount]').val()) : 0);
+            $('#bfc_screen_number_amt').text('$' + Math.round(want).toLocaleString());
+            $('#bfc_screen_number').toggle(want > 0 && intent !== 'curious');
+            if (intent && other) { $('#bfc_screen').removeClass('bfc-screen-missing'); }
+        }
+        $(document).on('change input', '#bfc_screen input', bfcScreenUpdate);
+        bfcScreenUpdate();
+        function bfcScreenGate() {
+            // Old drafts saved before these questions existed can still be re-quoted.
+            if ($('#bfc_offer_id').val()) { return false; }
+            return !$('input[name=screen_intent]:checked').length || !$('input[name=screen_other_offer]:checked').length;
+        }
+
         $('#buy_offer_form').on('submit', function (e) {
             var sellerErr = bfcSellerGate();
+            if (bfcScreenGate()) {
+                e.preventDefault();
+                $('#bfc_screen').addClass('bfc-screen-missing');
+                $('#bfc_calc_error').html('<strong>Ask the seller the 3 questions in the blue box first</strong> (selling today? any other offers?).').show();
+                $('html, body').animate({ scrollTop: $('#bfc_screen').offset().top - 120 }, 200);
+                return false;
+            }
             if (sellerErr) {
                 e.preventDefault();
                 $('#bfc_calc_error').html('<strong>' + sellerErr.msg + '</strong>').show();

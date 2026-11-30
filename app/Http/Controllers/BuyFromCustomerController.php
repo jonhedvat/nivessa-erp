@@ -198,6 +198,11 @@ class BuyFromCustomerController extends Controller
             'seller_email' => $offer->seller_email,
             'seller_id_type' => $offer->seller_id_type,
             'seller_id_last_four' => $offer->seller_id_last_four,
+            'screen_intent' => $offer->screen_intent ?? null,
+            'screen_other_offer' => $offer->screen_other_offer ?? null,
+            'screen_other_amount' => $offer->screen_other_amount ?? null,
+            'screen_other_where' => $offer->screen_other_where ?? null,
+            'screen_asking' => $offer->screen_asking ?? null,
             'notes' => $offer->notes,
             'lines' => $lines,
         ];
@@ -619,6 +624,19 @@ class BuyFromCustomerController extends Controller
         $out[] = 'Buy #' . $offer->buy_record_number;
 
         return implode("\n", $out);
+    }
+
+    protected function ensureScreeningColumns()
+    {
+        if (Schema::hasTable('buy_customer_offers') && !Schema::hasColumn('buy_customer_offers', 'screen_intent')) {
+            Schema::table('buy_customer_offers', function (Blueprint $table) {
+                $table->string('screen_intent', 16)->nullable();
+                $table->string('screen_other_offer', 8)->nullable();
+                $table->decimal('screen_other_amount', 10, 2)->nullable();
+                $table->string('screen_other_where', 80)->nullable();
+                $table->decimal('screen_asking', 10, 2)->nullable();
+            });
+        }
     }
 
     protected function ensureQuoteTextedColumn()
@@ -1940,6 +1958,22 @@ class BuyFromCustomerController extends Controller
         $offer->seller_email = $request->input('seller_email') ?: null;
         $offer->seller_id_type = $request->input('seller_id_type') ?: null;
         $offer->seller_id_last_four = $request->input('seller_id_last_four') ?: null;
+        // "Before you price it" answers (Sarah 11/30). Only written when the
+        // form sent them, so an older page or a stray post can't blank them.
+        if ($request->has('screen_intent')) {
+            $this->ensureScreeningColumns();
+            $intent = (string) $request->input('screen_intent');
+            $other = (string) $request->input('screen_other_offer');
+            $money = function ($v) {
+                $v = str_replace([',', '$', ' '], '', (string) $v);
+                return is_numeric($v) && (float) $v > 0 ? round(min((float) $v, 9999999), 2) : null;
+            };
+            $offer->screen_intent = in_array($intent, ['selling', 'curious', 'unsure'], true) ? $intent : null;
+            $offer->screen_other_offer = in_array($other, ['none', 'yes'], true) ? $other : null;
+            $offer->screen_other_amount = $other === 'yes' ? $money($request->input('screen_other_amount')) : null;
+            $offer->screen_other_where = $other === 'yes' ? (mb_substr(trim((string) $request->input('screen_other_where')), 0, 80) ?: null) : null;
+            $offer->screen_asking = $money($request->input('screen_asking'));
+        }
         $offer->status = $status;
         $offer->payout_type = $payment['payout_type'];
         $offer->payment_method = $payment['payment_method'];

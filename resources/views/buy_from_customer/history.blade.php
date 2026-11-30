@@ -106,6 +106,16 @@
                                 @if(!empty($offer->seller_phone))
                                     <br><small>{{ $offer->seller_phone }}</small>
                                 @endif
+                                @php
+                                    $scBits = [];
+                                    if (($offer->screen_intent ?? null) === 'curious') { $scBits[] = 'just curious'; }
+                                    if (($offer->screen_intent ?? null) === 'unsure') { $scBits[] = 'not sure about selling'; }
+                                    if (($offer->screen_other_offer ?? null) === 'yes') { $scBits[] = 'other offer' . (!empty($offer->screen_other_amount) ? ' $' . number_format((float) $offer->screen_other_amount, 0) : '') . (!empty($offer->screen_other_where) ? ' (' . $offer->screen_other_where . ')' : ''); }
+                                    if (!empty($offer->screen_asking)) { $scBits[] = 'wants $' . number_format((float) $offer->screen_asking, 0); }
+                                @endphp
+                                @if(!empty($scBits))
+                                    <br><small style="color:#8a6d3b;">{{ implode(' · ', $scBits) }}</small>
+                                @endif
                             </td>
                             <td>
                                 <span class="label bg-{{ $offer->status === 'accepted' ? 'green' : ($offer->status === 'rejected' ? 'red' : 'yellow') }}">{{ ucfirst($offer->status) }}</span>
