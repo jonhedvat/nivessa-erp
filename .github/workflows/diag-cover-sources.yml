@@ -1,0 +1,33 @@
+# READ-ONLY: log into AMS and list the cover-image URLs on a few product pages,
+# to learn where distributor cover art lives. No writes.
+name: Nivessa · diag distributor cover sources (read-only)
+on:
+  push:
+    branches: [diag-cover-sources]
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh; chmod 700 ~/.ssh
+          for a in 1 2 3; do ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1 && exit 0; sleep 3; done; exit 0
+      - name: Run over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          script: |
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7CiRhcHAgPSByZXF1aXJlICdib290c3RyYXAvYXBwLnBocCc7CiRhcHAtPm1ha2UoSWxsdW1pbmF0ZVxDb250cmFjdHNcQ29uc29sZVxLZXJuZWw6OmNsYXNzKS0+Ym9vdHN0cmFwKCk7CiRjID0gKG5ldyBcQXBwXFNlcnZpY2VzXFN1cHBsaWVyRmV0Y2hlcnNcQW1zRmV0Y2hlcigpKS0+cmVhZENyZWRlbnRpYWxzKCk7CiRqYXIgPSB0ZW1wbmFtKHN5c19nZXRfdGVtcF9kaXIoKSwgJ2Ftc2RpYWcnKTsKJGdldCA9IGZ1bmN0aW9uICgkbWV0aG9kLCAkdXJsLCAkYm9keSA9IG51bGwsICRoID0gW10pIHVzZSAoJGphcikgewogICRjaCA9IGN1cmxfaW5pdCgkdXJsKTsKICBjdXJsX3NldG9wdF9hcnJheSgkY2gsIFtDVVJMT1BUX1JFVFVSTlRSQU5TRkVSID0+IHRydWUsIENVUkxPUFRfRk9MTE9XTE9DQVRJT04gPT4gdHJ1ZSwgQ1VSTE9QVF9USU1FT1VUID0+IDYwLAogICAgQ1VSTE9QVF9VU0VSQUdFTlQgPT4gJ01vemlsbGEvNS4wIChNYWNpbnRvc2g7IEludGVsIE1hYyBPUyBYIDEwXzE1XzcpIEFwcGxlV2ViS2l0LzUzNy4zNiAoS0hUTUwsIGxpa2UgR2Vja28pIENocm9tZS8xMjQuMCBTYWZhcmkvNTM3LjM2JywKICAgIENVUkxPUFRfQ09PS0lFSkFSID0+ICRqYXIsIENVUkxPUFRfQ09PS0lFRklMRSA9PiAkamFyLCBDVVJMT1BUX0hUVFBIRUFERVIgPT4gJGhdKTsKICBpZiAoJG1ldGhvZCA9PT0gJ1BPU1QnKSB7IGN1cmxfc2V0b3B0KCRjaCwgQ1VSTE9QVF9QT1NULCB0cnVlKTsgY3VybF9zZXRvcHQoJGNoLCBDVVJMT1BUX1BPU1RGSUVMRFMsICRib2R5KTsgfQogICRyID0gY3VybF9leGVjKCRjaCk7ICRjb2RlID0gY3VybF9nZXRpbmZvKCRjaCwgQ1VSTElORk9fSFRUUF9DT0RFKTsgJGN0ID0gY3VybF9nZXRpbmZvKCRjaCwgQ1VSTElORk9fQ09OVEVOVF9UWVBFKTsgY3VybF9jbG9zZSgkY2gpOyByZXR1cm4gWyRjb2RlLCAkciwgJGN0XTsKfTsKJGIgPSAnaHR0cHM6Ly93d3cuYWxsbWVkaWFzdXBwbHkuY29tJzsKJGdldCgnR0VUJywgIiRiL0FjY291bnQvTG9nT24iKTsKJGdldCgnUE9TVCcsICIkYi9BY2NvdW50L0xvZ09uIiwgaHR0cF9idWlsZF9xdWVyeShbJ0FjY291bnROdW1iZXInID0+ICRjWydBTVNfUE9SVEFMX0FDQ09VTlQnXSwgJ1VzZXJOYW1lJyA9PiAkY1snQU1TX1BPUlRBTF9VU0VSJ10sICdQYXNzd29yZCcgPT4gJGNbJ0FNU19QT1JUQUxfUEFTUyddLCAnUmVtZW1iZXJNZScgPT4gJ2ZhbHNlJywgJ1JldHVyblVybCcgPT4gJyddKSwgWydDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL3gtd3d3LWZvcm0tdXJsZW5jb2RlZCddKTsKbGlzdCgsICRob21lKSA9ICRnZXQoJ0dFVCcsICIkYi8iKTsKZWNobyAiTE9HR0VEIElOOiAiIC4gKHN0cmlwb3MoJGhvbWUsICdTaWduIG91dCcpICE9PSBmYWxzZSA/ICd5ZXMnIDogJ25vJykgLiAiXG4iOwpmb3JlYWNoIChbJzA4ODEwNjExOTA5NTAnLCAnMDYwMzQ5NzgwMjQxOCcsICcwNjAyNDc4NzU2NDgxJywgJzAwOTM2MjQ4MjkzNzknXSBhcyAkZWFuKSB7CiAgbGlzdCgkY29kZSwgJGh0bWwpID0gJGdldCgnR0VUJywgIiRiL1Byb2R1Y3QveC94LyRlYW4iKTsKICBlY2hvICJcbj09ICRlYW4gSFRUUCAkY29kZSBsZW4gIiAuIHN0cmxlbigkaHRtbCkgLiAiXG4iOwogIHByZWdfbWF0Y2hfYWxsKCcjPGltZ1tePl0rc3JjPVsiXCddKFteIlwnXSspWyJcJ10jaScsICRodG1sLCAkbSk7CiAgZm9yZWFjaCAoYXJyYXlfdW5pcXVlKCRtWzFdKSBhcyAkcykgaWYgKCFwcmVnX21hdGNoKCcjaWNvbnxsb2dvfC9Db250ZW50L0ltYWdlcy9uZXctaG9tZSNpJywgJHMpKSBlY2hvICIgIElNRyAkc1xuIjsKICBwcmVnX21hdGNoX2FsbCgnIyhodHRwcz86KT8vL1teIlwnXHM+XSooamFja2V0fGNvdmVyfGltYWdlKVteIlwnXHM+XSojaScsICRodG1sLCAkbTIpOwogIGZvcmVhY2ggKGFycmF5X3NsaWNlKGFycmF5X3VuaXF1ZSgkbTJbMF0pLCAwLCA4KSBhcyAkcykgZWNobyAiICBVUkwgJHNcbiI7CiAgaWYgKHByZWdfbWF0Y2goJyM8aDFbXj5dKj4oLio/KTwvaDE+I2lzJywgJGh0bWwsICR0KSkgZWNobyAiICBIMSAiIC4gdHJpbShzdHJpcF90YWdzKCR0WzFdKSkgLiAiXG4iOwp9CkB1bmxpbmsoJGphcik7Cg==' | base64 -d > /tmp/diag_covers.php
+            php /tmp/diag_covers.php; rm -f /tmp/diag_covers.php
