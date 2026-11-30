@@ -705,12 +705,12 @@ HTML;
                             <div class="form-group">
                                 <label>Phone <span class="text-danger">*</span></label>
                                 {!! Form::text('seller_phone', $input['seller_phone'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off', 'placeholder' => 'Their own phone number']) !!}
-                                <div class="bfc-step-help" style="margin-top:3px;">Won't give a phone? Leave it blank and take their email. Never type a made-up or someone else's number.</div>
+                                <div class="bfc-step-help" style="margin-top:3px;">Ask the seller for their own number and type it in. Never pick a suggested number or type someone else's.</div>
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="form-group">
-                                <label>Email <small class="text-muted">(needed if no phone)</small></label>
+                                <label>Email <small class="text-muted">(optional)</small></label>
                                 {!! Form::email('seller_email', $input['seller_email'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
                             </div>
                         </div>
@@ -1352,6 +1352,17 @@ HTML;
             }, 400);
         }
         $(document).on('input change', 'input[name="seller_phone"], input[name="seller_first_name"], #seller_mode', bfcPhoneOwnerCheck);
+
+        // 11/30: the Pico browser kept suggesting one customer's number and it
+        // got picked for 13 walk-ins. A number filled in by the browser (not
+        // typed or pasted) is cleared so it has to be typed.
+        $(document).on('input', 'input[name="seller_phone"]', function (e) {
+            var t = e.originalEvent && e.originalEvent.inputType;
+            if (e.originalEvent && (!t || t === 'insertReplacementText')) {
+                $(this).val('');
+                window.alert('Please type the seller\'s own phone number. Don\'t pick a suggested one.');
+            }
+        });
         bfcPhoneOwnerCheck();
 
         // Before any drop-off text/email goes out: who exactly gets it.
@@ -1849,8 +1860,9 @@ HTML;
             if (!$.trim($('input[name="seller_first_name"]').val())) {
                 return { field: 'input[name="seller_first_name"]', msg: 'Enter the seller\'s first name before getting a quote.' };
             }
-            if (!$.trim($('input[name="seller_phone"]').val()) && !$.trim($('input[name="seller_email"]').val())) {
-                return { field: 'input[name="seller_phone"]', msg: 'Enter the seller\'s phone number (or their email, if they won\'t give a phone) before getting a quote.' };
+            var bfcPh = $.trim($('input[name="seller_phone"]').val()).replace(/\D/g, '');
+            if (bfcPh.length < 10 || /^0+1?$/.test(bfcPh)) {
+                return { field: 'input[name="seller_phone"]', msg: 'Ask the seller for their own phone number and type it in before getting a quote.' };
             }
             return null;
         }
