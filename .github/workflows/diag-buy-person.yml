@@ -46,8 +46,10 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             export N
-            whoami; id
-            sudo -n true 2>&1 && echo SUDO_OK || echo NO_SUDO
-            ls -la /var/lib/mysql 2>&1 | grep -i "binlog\|denied" | tail -5
-            which mysqlbinlog
+            php artisan tinker --no-ansi <<'PHP'
+            echo json_encode(\DB::table('contacts')->whereIn('id',[17326,17327,17328])->get(['id','name','mobile','type','created_at'])) . "\n";
+            echo json_encode(\DB::table('buy_customer_offers')->where('id','>=',1522)->get(['id','status','seller_mode','contact_id','seller_name','seller_phone','final_offer_cash','created_by','created_at','updated_at'])) . "\n";
+            echo json_encode(\DB::select("SELECT COLUMN_NAME, ORDINAL_POSITION FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME='buy_customer_offer_lines' ORDER BY ORDINAL_POSITION")) . "\n";
+            echo 'db=' . \DB::getDatabaseName() . "\n";
+            PHP
             exit 0
