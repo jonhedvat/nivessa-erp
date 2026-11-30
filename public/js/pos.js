@@ -98,6 +98,8 @@ window.pos_submit_busy = function() {
     if (!window.pos_submit_in_progress) { return false; }
     if (Date.now() - (window.pos_submit_started_at || 0) > 45000) {
         window.pos_submit_in_progress = false;
+        // Also turn Cash/Card back on, or the register stays stuck (Manolo 11/25).
+        if (typeof enable_pos_form_actions === 'function') { enable_pos_form_actions(); }
         return false;
     }
     return true;
@@ -1918,8 +1920,16 @@ $(document).ready(function() {
                         }
                         // Same cart still saving from the first click — its own
                         // response will finish the sale; leave the register busy.
+                        // If the first request died instead (500 / timeout), nothing
+                        // else unlocks the register, so turn Cash/Card back on after
+                        // a few seconds. The server token still blocks a duplicate
+                        // sale, so a retry is safe (Manolo 11/25: Card did nothing).
                         if (result && result.already_saving) {
                             toastr.info(result.msg);
+                            setTimeout(function() {
+                                window.pos_submit_in_progress = false;
+                                enable_pos_form_actions();
+                            }, 5000);
                             return;
                         }
                         if (result && result.duplicate_confirm) {
@@ -1938,6 +1948,7 @@ $(document).ready(function() {
                             }
                             $('#modal_payment').modal('hide');
                             toastr.success(result.msg);
+                            try {
 
                             // Clear the cart IMMEDIATELY so the register is ready for
                             // the next customer. This used to be deferred inside
@@ -1990,6 +2001,12 @@ $(document).ready(function() {
                             if (selected_customer_id_before_submit && credit_deducted > 0) {
                                 refresh_customer_credit_after_sale(selected_customer_id_before_submit, credit_deducted);
                             }
+                            } catch (afterSaleErr) {
+                                // The sale is saved; a reset/print error must never leave
+                                // Cash/Card disabled for the next customer.
+                                if (window.console) { console.error('After-sale step failed', afterSaleErr); }
+                            }
+                            window.pos_submit_in_progress = false;
                         } else {
                             toastr.error(result.msg);
                             window.pos_submit_in_progress = false;
@@ -2000,6 +2017,7 @@ $(document).ready(function() {
                     error: function() {
                         window.pos_submit_in_progress = false;
                         enable_pos_form_actions();
+                        toastr.error('The sale did not save. Please press Cash or Card again.');
                     }
                 });
                 };

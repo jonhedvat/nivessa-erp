@@ -5923,7 +5923,7 @@ class SellPosController extends Controller
                     'msg' => trans("messages.something_went_wrong")
                 ];
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
             if ($pos_submit_token_claimed !== null) {
                 \App\Services\PosSubmitGuard::release($pos_submit_token_claimed);
