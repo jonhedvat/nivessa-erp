@@ -46,20 +46,8 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             export N
-            php artisan tinker --no-ansi <<'PHP'
-            $n = '%' . trim((string) getenv('N')) . '%';
-            echo "== contacts (incl. deleted) ==\n";
-            foreach (\DB::table('contacts')->where(fn($w)=>$w->where('name','like',$n)->orWhere('last_name','like',$n)->orWhere('supplier_business_name','like',$n))->get(['id','name','type','mobile','email','deleted_at','created_at','updated_at','contact_status']) as $c) echo json_encode($c) . "\n";
-            echo "== buy offers matching seller name or contact ==\n";
-            $cids = \DB::table('contacts')->where(fn($w)=>$w->where('name','like',$n)->orWhere('last_name','like',$n))->pluck('id')->all();
-            $offs = \DB::table('buy_customer_offers as o')->leftJoin('users as u','u.id','=','o.created_by')->where(fn($w)=>$w->where('o.seller_name','like',$n)->orWhere('o.seller_last_name','like',$n)->orWhere('o.notes','like',$n)->orWhereIn('o.contact_id',$cids ?: [0]))->orderBy('o.id')->get(['o.id','o.status','o.contact_id','o.seller_name','o.seller_phone','o.created_by','u.first_name','o.created_at','o.updated_at','o.accepted_at','o.final_offer_cash','o.location_id']);
-            foreach ($offs as $o) echo json_encode($o) . ' lines=' . \DB::table('buy_customer_offer_lines')->where('offer_id',$o->id)->count() . "\n";
-            echo "== same phone, other buys ==\n";
-            $phones = \DB::table('contacts')->whereIn('id',$cids ?: [0])->pluck('mobile')->filter()->merge($offs->pluck('seller_phone')->filter())->unique()->values()->all();
-            foreach (\DB::table('buy_customer_offers')->whereIn('seller_phone',$phones ?: ['x'])->whereNotIn('id',$offs->pluck('id')->all() ?: [0])->get(['id','status','seller_name','contact_id','created_by','created_at','updated_at']) as $o) echo json_encode($o) . "\n";
-            foreach (['log_bin','binlog_format','log_bin_basename','binlog_expire_logs_seconds'] as $v) echo $v . '=' . json_encode(\DB::select("SHOW VARIABLES LIKE '$v'")) . "\n";
-            try { echo json_encode(\DB::select('SHOW BINARY LOGS')) . "\n"; } catch (\Throwable $e) { echo 'binlogs: ' . $e->getMessage() . "\n"; }
-            PHP
-            ls -la /var/lib/mysql/ 2>/dev/null | grep -i bin | tail -5
-            ls -la /root/backups /var/backups/mysql /home/*/backups 2>/dev/null | tail -10
+            whoami; id
+            sudo -n true 2>&1 && echo SUDO_OK || echo NO_SUDO
+            ls -la /var/lib/mysql 2>&1 | grep -i "binlog\|denied" | tail -5
+            which mysqlbinlog
             exit 0
