@@ -1,0 +1,105 @@
+# READ-ONLY (Sarah, 2026-11-30): who has worked Customer Pickups & Holds
+# recently, and any staff task/checklist items mentioning holds/pickup +
+# their completions. No writes.
+name: Diag holds/pickups activity
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Look-back days"
+        required: false
+        default: "21"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Read activity (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_DAYS: ${{ github.event.inputs.days }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          envs: DIAG_DAYS
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DIAG_DAYS
+            php artisan tinker --no-ansi <<'PHP'
+            $since = now()->subDays((int) (getenv('DIAG_DAYS') ?: 21));
+            $uname = function ($id) { if (!$id) return '-'; $u = \DB::table('users')->where('id', $id)->first(['first_name', 'last_name']); return $u ? trim($u->first_name . ' ' . $u->last_name) : ('user' . $id); };
+            $loc = function ($id) { return $id ? (\DB::table('business_locations')->where('id', $id)->value('name') ?: $id) : '-'; };
+
+            echo "\n=== CUSTOMER PICKUPS touched since $since ===\n";
+            $rows = \DB::table('customer_pickups as cp')->leftJoin('contacts as c', 'c.id', '=', 'cp.contact_id')->leftJoin('products as p', 'p.id', '=', 'cp.product_id')
+              ->where(fn ($q) => $q->where('cp.created_at', '>=', $since)->orWhere('cp.updated_at', '>=', $since)->orWhere('cp.picked_up_at', '>=', $since))
+              ->orderBy('cp.updated_at')->get(['cp.*', 'c.name as cname', 'p.artist', 'p.name as pname']);
+            foreach ($rows as $r) echo json_encode(['id' => $r->id, 'loc' => $loc($r->location_id), 'status' => $r->status, 'customer' => $r->cname, 'item' => trim($r->artist . ' - ' . $r->pname), 'created' => $r->created_at, 'created_by' => $uname($r->created_by), 'updated' => $r->updated_at, 'picked_up_at' => $r->picked_up_at, 'picked_up_by' => $r->picked_up_by_name ?: $uname($r->picked_up_by_user_id)]) . "\n";
+            echo "count=" . count($rows) . "\n";
+            echo "open (ready) pickups now: " . \DB::table('customer_pickups')->where('status', 'ready')->count() . "\n";
+
+            echo "\n=== PRODUCT HOLDS touched since $since ===\n";
+            $rows = \DB::table('product_holds as h')->leftJoin('products as p', 'p.id', '=', 'h.product_id')
+              ->where(fn ($q) => $q->where('h.created_at', '>=', $since)->orWhere('h.updated_at', '>=', $since)->orWhere('h.released_at', '>=', $since))
+              ->orderBy('h.updated_at')->get(['h.*', 'p.artist', 'p.name as pname']);
+            foreach ($rows as $r) echo json_encode(['id' => $r->id, 'loc' => $loc($r->location_id), 'status' => $r->status, 'for' => $r->held_for_name, 'item' => trim($r->artist . ' - ' . $r->pname), 'hold_until' => $r->hold_until, 'created' => $r->created_at, 'created_by' => $uname($r->created_by), 'released_at' => $r->released_at, 'released_by' => $uname($r->released_by), 'note' => $r->release_note]) . "\n";
+            echo "count=" . count($rows) . "\n";
+            echo "active holds now: " . \DB::table('product_holds')->where('status', 'active')->count() . " (past hold_until: " . \DB::table('product_holds')->where('status', 'active')->where('hold_until', '<', now()->toDateString())->count() . ")\n";
+
+            echo "\n=== TASK / CHECKLIST items mentioning hold or pickup ===\n";
+            $db = \DB::getDatabaseName();
+            $tables = collect(\DB::select("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = ? AND (table_name LIKE '%task%' OR table_name LIKE '%checklist%')", [$db]))->pluck('t');
+            foreach ($tables as $t) {
+              $cols = collect(\DB::select("SELECT column_name AS c, data_type AS d FROM information_schema.columns WHERE table_schema = ? AND table_name = ?", [$db, $t]));
+              $text = $cols->filter(fn ($c) => in_array($c->d, ['varchar', 'text', 'mediumtext', 'longtext']))->pluck('c')->all();
+              $colNames = $cols->pluck('c')->all();
+              echo "-- table $t (" . implode(',', $colNames) . ")\n";
+              if (!$text) continue;
+              $hits = \DB::table($t)->where(function ($q) use ($text) { foreach ($text as $c) { $q->orWhere($c, 'like', '%hold%')->orWhere($c, 'like', '%pick%up%')->orWhere($c, 'like', '%pickup%'); } })->limit(60)->get();
+              foreach ($hits as $h) echo "   HIT " . substr(json_encode($h), 0, 600) . "\n";
+            }
+
+            echo "\n=== COMPLETIONS of those items since $since ===\n";
+            foreach ($tables as $t) {
+              $cols = \Schema::getColumnListing($t);
+              if (!preg_match('/complet|log|done|check/i', $t)) continue;
+              $fk = collect($cols)->first(fn ($c) => preg_match('/(task|item|checklist).*_id$/', $c));
+              $tsCol = collect(['completed_at', 'created_at', 'done_at', 'checked_at'])->first(fn ($c) => in_array($c, $cols));
+              if (!$fk || !$tsCol) { echo "-- $t: skip (fk=" . ($fk ?: '-') . ", ts=" . ($tsCol ?: '-') . ")\n"; continue; }
+              echo "-- $t via $fk / $tsCol\n";
+              $rows = \DB::table($t)->where($tsCol, '>=', $since)->orderBy($tsCol)->get();
+              foreach ($rows as $r) {
+                $parentId = $r->$fk;
+                $parentTitle = null;
+                foreach ($tables as $pt) {
+                  if ($pt === $t) continue;
+                  $pc = \Schema::getColumnListing($pt);
+                  $titleCol = collect(['title', 'name', 'label', 'task', 'item', 'description'])->first(fn ($c) => in_array($c, $pc));
+                  if (!$titleCol || !in_array('id', $pc)) continue;
+                  if (!preg_match('/' . preg_replace('/_id$/', '', $fk) . '/i', $pt)) continue;
+                  $parentTitle = \DB::table($pt)->where('id', $parentId)->value($titleCol);
+                  if ($parentTitle) break;
+                }
+                if ($parentTitle && preg_match('/hold|pick ?up/i', $parentTitle)) {
+                  $who = $r->completed_by ?? $r->user_id ?? $r->created_by ?? null;
+                  echo "   DONE [$parentTitle] at " . $r->$tsCol . " by " . $uname($who) . " " . substr(json_encode($r), 0, 300) . "\n";
+                }
+              }
+            }
+            PHP
