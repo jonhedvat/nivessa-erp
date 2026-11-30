@@ -457,8 +457,8 @@ section.content.cp-page { background: transparent !important; padding: 20px 24px
         <div class="modal-dialog" role="document"><div class="modal-content">
             <div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4 class="modal-title">Add a note</h4></div>
             <div class="modal-body">
-                <div class="form-group"><label for="cp_note_heading">Title</label><input type="text" id="cp_note_heading" class="form-control" maxlength="190" autocomplete="off"></div>
-                <div class="form-group"><label for="cp_note_text">Note</label><textarea id="cp_note_text" class="form-control" rows="4"></textarea></div>
+                <div class="form-group"><label for="cp_note_heading" style="font-size:13px;font-weight:600;">Title</label><input type="text" id="cp_note_heading" class="form-control" maxlength="190" autocomplete="off"></div>
+                <div class="form-group"><label for="cp_note_text" style="font-size:13px;font-weight:600;">Note</label><textarea id="cp_note_text" class="form-control" rows="4"></textarea></div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="cp_note_save">Save note</button></div>
         </div></div>
