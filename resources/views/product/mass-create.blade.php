@@ -2259,6 +2259,48 @@ a, b, c, d, e</textarea>
         }, MASS_ADD_SLOW_MS);
         return function done() { clearTimeout(timer); if ($t) toastr.clear($t); };
     };
+    // ---- Pricing time estimate (Sarah 2026-11-30) --------------------------
+    // Server: eBay/Discogs lookups for up to 25s (web mode only), then the AI
+    // prices 25 lines per call, one call after another. Each finished run
+    // nudges a per-mode correction factor (this browser only), so the
+    // estimate tracks how fast it really is.
+    const mapEtaKey = function (skipWeb) { return 'massAddPriceEta_' + (skipWeb ? 'quick' : 'web'); };
+    const mapEtaBase = function (n, skipWeb) {
+        const batches = Math.ceil(n / 25);
+        return skipWeb ? 3 + batches * 12 : 4 + Math.min(n * 1.2, 25) + batches * 15;
+    };
+    const mapEtaFactor = function (skipWeb) {
+        try { const f = parseFloat(localStorage.getItem(mapEtaKey(skipWeb))); return f > 0.2 && f < 5 ? f : 1; } catch (e) { return 1; }
+    };
+    window.massAddPriceEta = function (n, skipWeb) { return Math.max(5, Math.round(mapEtaBase(n, skipWeb) * mapEtaFactor(skipWeb))); };
+    window.massAddPriceEtaLearn = function (n, skipWeb, secs) {
+        const ratio = secs / mapEtaBase(n, skipWeb);
+        if (!(ratio > 0.2 && ratio < 5)) return;
+        try { localStorage.setItem(mapEtaKey(skipWeb), String(mapEtaFactor(skipWeb) * 0.6 + ratio * 0.4)); } catch (e) {}
+    };
+    window.massAddFmtSecs = function (s) {
+        s = Math.max(0, Math.round(s));
+        if (s < 60) return s + ' sec';
+        s = Math.round(s / 5) * 5;
+        const m = Math.floor(s / 60), r = s % 60;
+        return m + ' min' + (r ? ' ' + r + ' sec' : '');
+    };
+    // Live countdown into $el. Returns stop() which gives elapsed seconds.
+    window.massAddEtaCountdown = function ($el, n, skipWeb, prefixHtml) {
+        const eta = window.massAddPriceEta(n, skipWeb), start = Date.now();
+        const render = function () {
+            const el = (Date.now() - start) / 1000, left = eta - el;
+            const pct = Math.min(95, Math.round(el / eta * 100));
+            $el.html((prefixHtml || '') + '<div style="margin-top:6px;"><i class="fa fa-clock-o"></i> Pricing ' + n + ' item' + (n === 1 ? '' : 's')
+                + ' takes about <strong>' + window.massAddFmtSecs(eta) + '</strong>. '
+                + (left > 0 ? '<span class="text-muted">Roughly ' + Math.min(n - 1, Math.floor(n * pct / 100)) + ' of ' + n + ' done, about ' + window.massAddFmtSecs(left) + ' left.</span>' : '<span class="text-muted">Almost done&hellip;</span>')
+                + '<div style="height:6px; background:#e5e7eb; border-radius:3px; margin-top:4px; max-width:360px;"><div style="height:6px; width:' + pct + '%; background:#2563eb; border-radius:3px; transition:width 1s linear;"></div></div></div>');
+        };
+        render();
+        const iv = setInterval(render, 1000);
+        return function stop() { clearInterval(iv); return (Date.now() - start) / 1000; };
+    };
+
     window.massAddTooSlowMsg = function (n) {
         return 'That took too long' + (n > 1 ? ' for ' + n + ' items' : '') + '. Try a smaller batch'
             + (n > MASS_ADD_BIG_BATCH ? ' (' + MASS_ADD_BIG_BATCH + ' or fewer at a time)' : '') + '.';
@@ -3217,8 +3259,7 @@ a, b, c, d, e</textarea>
         const n = items.split('\n').filter(l => l.trim()).length;
         $('#ai_price_bulk_text, #ai_price_quick').prop('disabled', true);
         $btn.html('<i class="fa fa-spinner fa-spin"></i> Pricing ' + n + ' item' + (n === 1 ? '' : 's') + '...');
-        $('#bulk_parse_status').html((skipWeb ? 'Skipping eBay/Discogs.' : 'This can take up to a minute for long lists.')
-            + (n > MASS_ADD_BIG_BATCH ? ' <strong>' + n + ' items is a big batch; ' + MASS_ADD_BIG_BATCH + ' or fewer at a time is much faster.</strong>' : ''));
+        const stopEta = window.massAddEtaCountdown($('#bulk_parse_status'), n, skipWeb, skipWeb ? 'Skipping eBay/Discogs.' : '');
         const doneSlow = window.massAddSlowWatch(skipWeb ? 'pricing' : 'pricing on eBay and the web', n, skipWeb ? '' : ' Or use <strong>Price from ERP history</strong> to skip eBay/Discogs.');
         $.ajax({
             url: "{{ route('product.massCreate.aiPrice') }}",
@@ -3227,10 +3268,12 @@ a, b, c, d, e</textarea>
             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
             timeout: 120000
         }).done(function(res) {
+            const secs = stopEta();
             if (!res || !res.ok) {
                 $('#bulk_parse_status').html('<span class="text-danger">' + $('<div>').text((res && res.error) || 'Something went wrong.').html() + '</span>' + aiPriceFallbackHint);
                 return;
             }
+            window.massAddPriceEtaLearn(n, skipWeb, secs);
             const esc = t => $('<div>').text(String(t)).html();
             const money = v => '$' + Number(v).toFixed(2);
             // Cards to check first (Sarah 2026-11-19).
@@ -3278,6 +3321,7 @@ a, b, c, d, e</textarea>
             $('#bulk_preview_container').hide();
             $('#parse_bulk_text').data('skipConfirm', true).data('aiOrig', res.ai_prices || null).trigger('click');
         }).fail(function(xhr, status) {
+            stopEta();
             const tooSlow = status === 'timeout' || (xhr && (xhr.status === 504 || xhr.status === 502));
             $('#bulk_parse_status').html('<span class="text-danger">' + (tooSlow ? window.massAddTooSlowMsg(n) : 'Couldn\'t reach the server.') + '</span>'
                 + (skipWeb ? ' Try again, or <a href="#" class="open-chatgpt-way">use ChatGPT instead</a>.' : aiPriceFallbackHint));
