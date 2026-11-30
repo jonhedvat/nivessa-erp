@@ -378,6 +378,13 @@ class Kernel extends ConsoleKernel
 
         // Card prices for the website buy quote (Sarah 11/17): Pokemon /
         // Magic / Yu-Gi-Oh! from free public price lists, Monday 4 AM.
+        // Missing product photos -> distributor cover by barcode (Sarah 11/30/26).
+        // 4:10 AM, before the website's 4:30 product sync picks up new images.
+        $schedule->command('products:distributor-covers')
+            ->dailyAt('04:10')
+            ->timezone('America/Los_Angeles')
+            ->withoutOverlapping(60);
+
         $schedule->command('collectibles:import')
             ->weeklyOn(1, '04:00')
             ->timezone('America/Los_Angeles')

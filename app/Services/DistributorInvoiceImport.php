@@ -622,6 +622,9 @@ class DistributorInvoiceImport
             'applied_by' => $user_id,
         ], JSON_PRETTY_PRINT));
 
+        // New titles get the distributor's cover right away (Sarah 11/30/26).
+        if ($created) \App\Services\DistributorCovers::forNewProducts($created);
+
         return ['transaction' => $transaction, 'created_products' => $created, 'lines' => count($clean), 'total' => $total, 'attached' => $attached, 'new_purchase' => $newPurchase];
     }
 
