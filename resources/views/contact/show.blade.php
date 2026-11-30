@@ -842,7 +842,7 @@ $(document).ready(function(){
         $.ajax({
             method: 'POST', dataType: 'json', url: @json(url('/note-documents')),
             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-            data: { notable_id: {{ (int) $contact->id }}, notable_type: 'App\\Contact', heading: heading || 'Note', description: $('<div>').text(text).html().replace(/\n/g, '<br>') },
+            data: { notable_id: {{ (int) $contact->id }}, notable_type: 'App\\Contact', is_private: 0, heading: heading || 'Note', description: $('<div>').text(text).html().replace(/\n/g, '<br>') },
             success: function(r){
                 if (r && r.success) { toastr.success('Note saved.'); $('#cp_note_modal').modal('hide'); location.reload(); }
                 else { toastr.error((r && r.msg) || 'Could not save the note.'); }
