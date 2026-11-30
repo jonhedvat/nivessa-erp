@@ -692,26 +692,26 @@ HTML;
                         <div class="col-md-3">
                             <div class="form-group">
                                 <label>Seller first name <span class="text-danger">*</span></label>
-                                {!! Form::text('seller_first_name', $input['seller_first_name'] ?? null, ['class' => 'form-control']) !!}
+                                {!! Form::text('seller_first_name', $input['seller_first_name'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="form-group">
                                 <label>Seller last name</label>
-                                {!! Form::text('seller_last_name', $input['seller_last_name'] ?? null, ['class' => 'form-control']) !!}
+                                {!! Form::text('seller_last_name', $input['seller_last_name'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="form-group">
                                 <label>Phone <span class="text-danger">*</span></label>
-                                {!! Form::text('seller_phone', $input['seller_phone'] ?? null, ['class' => 'form-control', 'placeholder' => 'Their own phone number']) !!}
+                                {!! Form::text('seller_phone', $input['seller_phone'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off', 'placeholder' => 'Their own phone number']) !!}
                                 <div class="bfc-step-help" style="margin-top:3px;">Won't give a phone? Leave it blank and take their email. Never type a made-up or someone else's number.</div>
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="form-group">
                                 <label>Email <small class="text-muted">(needed if no phone)</small></label>
-                                {!! Form::email('seller_email', $input['seller_email'] ?? null, ['class' => 'form-control']) !!}
+                                {!! Form::email('seller_email', $input['seller_email'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
                             </div>
                         </div>
                     </div>
@@ -722,7 +722,7 @@ HTML;
                                 <div class="col-md-6">
                                     <div class="form-group">
                                         <label>Legacy single name <span class="text-muted">(only if you can't split into first / last)</span></label>
-                                        {!! Form::text('seller_name', $input['seller_name'] ?? null, ['class' => 'form-control']) !!}
+                                        {!! Form::text('seller_name', $input['seller_name'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
                                     </div>
                                 </div>
                             </div>
@@ -743,7 +743,7 @@ HTML;
                             <div class="col-md-3">
                                 <div class="form-group">
                                     <label>Last 4 of ID # <span class="text-muted">(optional)</span></label>
-                                    {!! Form::text('seller_id_last_four', $input['seller_id_last_four'] ?? null, ['class' => 'form-control', 'maxlength' => 4, 'pattern' => '[0-9]*', 'inputmode' => 'numeric', 'placeholder' => '1234']) !!}
+                                    {!! Form::text('seller_id_last_four', $input['seller_id_last_four'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off', 'maxlength' => 4, 'pattern' => '[0-9]*', 'inputmode' => 'numeric', 'placeholder' => '1234']) !!}
                                 </div>
                             </div>
                         </div>
