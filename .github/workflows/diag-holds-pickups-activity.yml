@@ -50,6 +50,10 @@ jobs:
             echo "users: " . json_encode(\DB::table('users')->where('first_name', 'like', '%pHqghUme%')->orWhere('last_name', 'like', '%pHqghUme%')->orWhere('username', 'like', '%pHqghUme%')->orWhere('email', 'like', '%pHqghUme%')->get(['id', 'username', 'email', 'first_name', 'last_name', 'status', 'created_at', 'updated_at'])) . "\n";
             echo "pickup creators: " . json_encode(\DB::table('customer_pickups')->where('created_at', '>=', '2026-11-15')->select('created_by', 'location_id', \DB::raw('count(*) n'), \DB::raw('min(created_at) first'), \DB::raw('max(created_at) last'))->groupBy('created_by', 'location_id')->get()) . "\n";
             echo "locations: " . json_encode(\DB::table('business_locations')->get(['id', 'name', 'location_id', 'updated_at'])) . "\n";
+            echo "user60 business: " . json_encode(\DB::table('users')->where('id', 60)->value('business_id')) . " | businesses: " . json_encode(\DB::table('business')->get(['id', 'name', 'owner_id', 'created_at'])) . "\n";
+            echo "pickups by business/status: " . json_encode(\DB::table('customer_pickups')->select('business_id', 'status', \DB::raw('count(*) n'), \DB::raw('max(updated_at) last'))->groupBy('business_id', 'status')->get()) . "\n";
+            echo "holds by business/status: " . json_encode(\DB::table('product_holds')->select('business_id', 'status', 'created_by', 'created_at', 'released_at')->get()) . "\n";
+            echo "biz1 pickups detail: " . json_encode(\DB::table('customer_pickups as cp')->leftJoin('users as u', 'u.id', '=', 'cp.created_by')->leftJoin('contacts as c', 'c.id', '=', 'cp.contact_id')->where('cp.business_id', 1)->get(['cp.id', 'cp.status', 'cp.location_id', 'c.name', 'u.first_name', 'cp.created_at', 'cp.updated_at', 'cp.picked_up_by_name'])) . "\n";
             echo "contacts w/ marker: " . \DB::table('contacts')->where('name', 'like', '%pHqghUme%')->orWhere('first_name', 'like', '%pHqghUme%')->count() . "\n";
             echo "products w/ marker: " . \DB::table('products')->where('name', 'like', '%pHqghUme%')->count() . "\n";
             echo "\n=== CUSTOMER PICKUPS touched since $since ===\n";
