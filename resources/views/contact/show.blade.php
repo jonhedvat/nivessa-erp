@@ -453,6 +453,17 @@ section.content.cp-page { background: transparent !important; padding: 20px 24px
 {{-- ========== RIGHT COLUMN ========== --}}
 <div class="col-md-4">
 
+    <div class="modal fade" id="cp_note_modal" tabindex="-1" role="dialog">
+        <div class="modal-dialog" role="document"><div class="modal-content">
+            <div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4 class="modal-title">Add a note</h4></div>
+            <div class="modal-body">
+                <div class="form-group"><label for="cp_note_heading">Title</label><input type="text" id="cp_note_heading" class="form-control" maxlength="190" autocomplete="off"></div>
+                <div class="form-group"><label for="cp_note_text">Note</label><textarea id="cp_note_text" class="form-control" rows="4"></textarea></div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="cp_note_save">Save note</button></div>
+        </div></div>
+    </div>
+
     {{-- Customer Notes --}}
     <div class="cp-card">
         <div class="cp-card-header">
@@ -815,10 +826,30 @@ $(document).ready(function(){
     });
 
     // --- Add Note ---
+    // 11/30: this used to click a button in the old Documents & Notes tab,
+    // which the redesigned page no longer has, so it only ever said
+    // "Notes system loading...". Now it opens its own small note box.
     $(document).on('click', '.cp-add-note-btn', function(e){
         e.preventDefault();
-        var $btn = $('.document_note_body').find('.add_note_btn, a[data-href*="note-documents/create"]').first();
-        if ($btn.length) { $btn.trigger('click'); } else { toastr.info('Notes system loading...'); }
+        $('#cp_note_heading').val(''); $('#cp_note_text').val('');
+        $('#cp_note_modal').modal('show');
+        setTimeout(function(){ $('#cp_note_heading').focus(); }, 300);
+    });
+    $(document).on('click', '#cp_note_save', function(){
+        var heading = $.trim($('#cp_note_heading').val()), text = $.trim($('#cp_note_text').val());
+        if (!heading && !text) { toastr.error('Type a note first.'); return; }
+        var $b = $(this).prop('disabled', true);
+        $.ajax({
+            method: 'POST', dataType: 'json', url: @json(url('/note-documents')),
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+            data: { notable_id: {{ (int) $contact->id }}, notable_type: 'App\\Contact', heading: heading || 'Note', description: $('<div>').text(text).html().replace(/\n/g, '<br>') },
+            success: function(r){
+                if (r && r.success) { toastr.success('Note saved.'); $('#cp_note_modal').modal('hide'); location.reload(); }
+                else { toastr.error((r && r.msg) || 'Could not save the note.'); }
+            },
+            error: function(){ toastr.error('Could not save the note.'); },
+            complete: function(){ $b.prop('disabled', false); }
+        });
     });
 
     // --- Add Store Credit --- (shared amount + reason dialog; reason required,
