@@ -1,0 +1,37 @@
+# Read-only: every AMS / Monostereo / Alliance feed row matching an artist/title
+# regex, with cost, format, UPC and in-stock flag. Reads feed JSON only.
+
+name: Diag distributor prices by artist (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      artist:
+        description: 'Artist/title regex'
+        default: 'pharcyde'
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Run diag
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          command_timeout: 30m
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7CiRhcHAgPSByZXF1aXJlICdib290c3RyYXAvYXBwLnBocCc7CiRhcHAtPm1ha2UoSWxsdW1pbmF0ZVxDb250cmFjdHNcQ29uc29sZVxLZXJuZWw6OmNsYXNzKS0+Ym9vdHN0cmFwKCk7CmluaV9zZXQoJ21lbW9yeV9saW1pdCcsICcyMDQ4TScpOyBzZXRfdGltZV9saW1pdCgwKTsKJHBhdCA9IGdldGVudignQVJUSVNUJykgPzogJ3BoYXJjeWRlJzsKJGljcyA9IGFwcChcQXBwXFNlcnZpY2VzXEludmVudG9yeUNoZWNrU2VydmljZTo6Y2xhc3MpOwoka2V5cyA9IFsnYWxsaWFuY2UnID0+ICdBbGxpYW5jZScsICdhbXMnID0+ICdBTVMnLCAnbW9ub3N0ZXJlbycgPT4gJ01vbm9zdGVyZW8nXTsKZm9yZWFjaCAoJGtleXMgYXMgJGsgPT4gJGwpIHsKICAkZmVlZCA9ICRpY3MtPmxvYWRTdXBwbGllckZlZWQoMSwgJGspOyAkcm93cyA9ICRmZWVkWydyb3dzJ10gPz8gW107CiAgJGhpdHMgPSBhcnJheV9maWx0ZXIoJHJvd3MsIGZuKCRyKSA9PiBpc19hcnJheSgkcikgJiYgcHJlZ19tYXRjaCgiLyRwYXQvaSIsICgkclsnYXJ0aXN0J10gPz8gJycpIC4gJyAnIC4gKCRyWyd0aXRsZSddID8/ICcnKSkpOwogIHVzb3J0KCRoaXRzLCBmbigkYSwgJGIpID0+IHN0cmNtcCgoJGFbJ3RpdGxlJ10gPz8gJycpIC4gKCRhWydmb3JtYXQnXSA/PyAnJyksICgkYlsndGl0bGUnXSA/PyAnJykgLiAoJGJbJ2Zvcm1hdCddID8/ICcnKSkpOwogIHByaW50ZigiXG49PT0gJXMgKGZlZWQgaW1wb3J0ZWQgJXMsICVkIHJvd3MpIDogJWQgbWF0Y2hlc1xuIiwgJGwsICRmZWVkWydpbXBvcnRlZF9hdCddID8/ICc/JywgY291bnQoJHJvd3MpLCBjb3VudCgkaGl0cykpOwogIGZvcmVhY2ggKCRoaXRzIGFzICRoKSBwcmludGYoIiAgJCU3LjJmIHwgJS02cyB8ICUtMTRzIHwgJXMgLSAlcyVzXG4iLCAoZmxvYXQpICgkaFsnY29zdCddID8/IDApLCBtYl9zdWJzdHIoKHN0cmluZykgKCRoWydmb3JtYXQnXSA/PyAnJyksIDAsIDYpLCAkaFsndXBjJ10gPz8gJycsICRoWydhcnRpc3QnXSA/PyAnJywgbWJfc3Vic3RyKChzdHJpbmcpICgkaFsndGl0bGUnXSA/PyAnJyksIDAsIDgwKSwgYXJyYXlfa2V5X2V4aXN0cygnaW5fc3RvY2snLCAkaCkgJiYgJGhbJ2luX3N0b2NrJ10gPT09IGZhbHNlID8gJyB8IE9VVCcgOiAnJyk7Cn0K' | base64 -d > /tmp/diag_dist_artist.php
+            ARTIST='${{ inputs.artist }}' php /tmp/diag_dist_artist.php
+            rm -f /tmp/diag_dist_artist.php
