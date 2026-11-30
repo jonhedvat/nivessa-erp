@@ -113,6 +113,9 @@ class OpenPhoneService
         if (!$to) {
             return ['success' => false, 'msg' => 'Invalid phone number: ' . $toPhone, 'uncertain' => false];
         }
+        if (self::isDoNotText($to)) {
+            return ['success' => false, 'msg' => $toPhone . ' asked us not to text them. Not sent.', 'uncertain' => false];
+        }
 
         try {
             $ch = curl_init(self::API_BASE . '/messages');
@@ -179,6 +182,18 @@ class OpenPhoneService
         $channel = stripos((string) $locationName, 'pico') !== false ? 'phone_1' : 'phone_2';
         $line = array_search($channel, \App\Communication::QUO_NUMBERS, true);
         return $line === false ? null : (string) $line;
+    }
+
+    /** Numbers that asked us to stop texting (sms_do_not_text). Never throws. */
+    public static function isDoNotText(string $phone): bool
+    {
+        $d = substr(preg_replace('/\D+/', '', $phone), -10);
+        if (strlen($d) < 10) return false;
+        try {
+            return \DB::table('sms_do_not_text')->where('phone_digits', $d)->exists();
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     /** Send from the store's own Quo line (see storeLine()). Never throws. */

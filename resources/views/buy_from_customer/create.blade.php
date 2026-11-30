@@ -1337,7 +1337,7 @@ HTML;
             if ($('#seller_mode').val() !== 'phone' || d.length < 10 || /^0+1?$/.test(d) || !first) { $w.hide(); $('#bfc_phone_owner_ok').prop('checked', false); return; }
             bfcOwnerTimer = setTimeout(function () {
                 var seq = ++bfcOwnerSeq;
-                $.getJSON(@json(url('/buy-from-customer/seller-lookup')), { q: d.slice(-10) }).done(function (resp) {
+                $.getJSON(@json(url('/buy-from-customer/seller-lookup')), { q: d.slice(-10), owner_check: 1, offer_id: $('input[name="offer_id"]').first().val() || '' }).done(function (resp) {
                     if (seq !== bfcOwnerSeq) return;
                     var other = null;
                     $.each((resp && resp.results) || [], function (i, r) {

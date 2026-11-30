@@ -517,11 +517,23 @@ class BuyFromCustomerController extends Controller
      */
     protected function phoneOwnerMismatch(BuyCustomerOffer $offer)
     {
-        if ($offer->seller_mode !== 'phone' || !$offer->contact) {
+        if ($offer->seller_mode !== 'phone') {
             return null;
         }
         $typed = mb_strtolower(trim((string) $offer->seller_first_name));
         if ($typed === '') {
+            return null;
+        }
+        // 11/29: one wrong number was typed for aatifa and then lance, and the
+        // stranger got both quote texts. Also catch a number already used on
+        // another seller's buy, not only one saved on a contact.
+        $digits = substr(preg_replace('/\D+/', '', (string) $offer->seller_phone), -10);
+        foreach ($this->otherBuyNamesForPhone($offer->business_id, $digits, $offer->id) as $nm) {
+            if (mb_strpos(mb_strtolower($nm), $typed) === false) {
+                return $nm . ' (another buy)';
+            }
+        }
+        if (!$offer->contact) {
             return null;
         }
         $c = $offer->contact;
@@ -530,6 +542,27 @@ class BuyFromCustomerController extends Controller
             return null;
         }
         return trim((string) $c->name) ?: 'another customer';
+    }
+
+    /** Seller names on other buys that used this phone (last 10 digits). */
+    protected function otherBuyNamesForPhone($business_id, $digits, $excludeOfferId = null)
+    {
+        if (strlen((string) $digits) < 10) {
+            return [];
+        }
+        try {
+            $norm = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(seller_phone,''),' ',''),'-',''),'(',''),')',''),'.',''),'+','')";
+            return BuyCustomerOffer::where('business_id', $business_id)
+                ->when($excludeOfferId, function ($q) use ($excludeOfferId) { $q->where('id', '!=', $excludeOfferId); })
+                ->whereRaw($norm . ' LIKE ?', ['%' . $digits])
+                ->whereNotNull('seller_first_name')->where('seller_first_name', '!=', '')
+                ->orderByDesc('id')->limit(20)
+                ->get(['seller_first_name', 'seller_last_name'])
+                ->map(function ($o) { return trim($o->seller_first_name . ' ' . $o->seller_last_name); })
+                ->unique()->values()->all();
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     /** Drop-off email (no phone given). true when sent, else the reason. */
@@ -805,6 +838,14 @@ class BuyFromCustomerController extends Controller
             if (!empty($c->contact_id)) $text .= ' (' . $c->contact_id . ')';
             return ['id' => $c->id, 'text' => $text, 'name' => $c->name];
         })->values();
+
+        // Phone-owner check on the buy form also wants names from past buys
+        // that used this number (walk-ins without a contact). Not for the picker.
+        if ($request->input('owner_check') && !$nameMode && strlen($digits) >= 10) {
+            foreach ($this->otherBuyNamesForPhone($business_id, substr($digits, -10), $request->input('offer_id') ?: null) as $nm) {
+                $results->push(['id' => null, 'text' => $nm, 'name' => $nm]);
+            }
+        }
 
         return response()->json(['results' => $results]);
     }
