@@ -193,6 +193,9 @@
     <button type="button" class="pos-quick-tile pos-quick-preset" data-preset-name="Keychain (unpriced)" data-preset-price="3.00" data-preset-category="Accessories &amp; Supplies">
         <span style="font-size:26px; line-height:1; display:block; margin-bottom:4px;">🔑</span> Keychain <span class="pos-quick-price">$3.00</span>
     </button>
+    <button type="button" class="pos-quick-tile pos-quick-preset" data-preset-name="45 Adapter" data-preset-price="2.00" data-preset-category="Accessories &amp; Supplies">
+        <span style="font-size:26px; line-height:1; display:block; margin-bottom:4px;">🎶</span> 45 Adapter <span class="pos-quick-price">$2.00</span>
+    </button>
 </div>
 
 {{-- Sarah 2026-08-11: Shipping quick-adds at fixed prices ($7 domestic /
