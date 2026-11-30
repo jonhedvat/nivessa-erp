@@ -1,0 +1,67 @@
+name: Diag buy person lookup
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Name fragment to search on buys/drafts/contacts (e.g. singleton)"
+        required: true
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: Buys + contacts for a name (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          N: ${{ inputs.name }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: N
+          script_stop: false
+          command_timeout: 60s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export N
+            php artisan tinker --no-ansi <<'PHP'
+            $n = '%' . trim((string) getenv('N')) . '%';
+            echo "== contacts (incl. deleted) ==\n";
+            foreach (\DB::table('contacts')->where(fn($w)=>$w->where('name','like',$n)->orWhere('last_name','like',$n)->orWhere('supplier_business_name','like',$n))->get(['id','name','type','mobile','email','deleted_at','created_at','updated_at','contact_status']) as $c) echo json_encode($c) . "\n";
+            echo "== buy offers matching seller name or contact ==\n";
+            $cids = \DB::table('contacts')->where(fn($w)=>$w->where('name','like',$n)->orWhere('last_name','like',$n))->pluck('id')->all();
+            $offs = \DB::table('buy_customer_offers as o')->leftJoin('users as u','u.id','=','o.created_by')
+              ->where(fn($w)=>$w->where('o.seller_name','like',$n)->orWhere('o.seller_last_name','like',$n)->orWhere('o.notes','like',$n)->orWhereIn('o.contact_id',$cids ?: [0]))
+              ->orderBy('o.id')->get(['o.id','o.status','o.contact_id','o.seller_name','o.seller_first_name','o.seller_last_name','o.seller_phone','o.created_by','u.first_name','o.created_at','o.updated_at','o.accepted_at','o.final_offer_cash','o.location_id']);
+            foreach ($offs as $o) {
+              $lines = \DB::table('buy_customer_offer_lines')->where('offer_id',$o->id)->count();
+              echo json_encode($o) . " lines=$lines\n";
+            }
+            echo "== buys created after those, same phone ==\n";
+            $phones = $offs->pluck('seller_phone')->filter()->unique()->all();
+            if ($phones) foreach (\DB::table('buy_customer_offers')->whereIn('seller_phone',$phones)->whereNotIn('id',$offs->pluck('id')->all())->get(['id','status','seller_name','contact_id','created_by','updated_at']) as $o) echo json_encode($o) . "\n";
+            echo "== activity_log mentioning name (last 30) ==\n";
+            if (\Schema::hasTable('activity_log')) foreach (\DB::table('activity_log')->where('properties','like',$n)->orWhere('description','like',$n)->orderByDesc('id')->limit(30)->get(['id','log_name','description','subject_type','subject_id','causer_id','created_at']) as $a) echo json_encode($a) . "\n";
+            PHP
