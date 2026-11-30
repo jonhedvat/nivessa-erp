@@ -1,0 +1,81 @@
+# READ-ONLY (2026-11-30): every shift a person worked since a date (time clock
+# punches, Sling schedule, cash registers they opened). No writes.
+name: Diag person shifts
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Employee first name contains"
+        required: true
+        default: "quenton"
+      since:
+        description: "Since date YYYY-MM-DD"
+        required: true
+        default: "2026-11-16"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Inspect (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_NAME: ${{ github.event.inputs.name }}
+          DIAG_SINCE: ${{ github.event.inputs.since }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          envs: DIAG_NAME,DIAG_SINCE
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DIAG_NAME DIAG_SINCE
+            php artisan tinker --no-ansi <<'PHP'
+            $n = '%' . trim((string) getenv('DIAG_NAME')) . '%';
+            $since = trim((string) getenv('DIAG_SINCE')) . ' 00:00:00';
+            $users = \DB::table('users')->where(fn($q) => $q->where('first_name', 'like', $n)->orWhere('last_name', 'like', $n)->orWhere('username', 'like', $n)->orWhere('email', 'like', $n))->get(['id', 'first_name', 'last_name', 'username', 'email']);
+            echo 'USERS ' . json_encode($users) . "\n";
+            $ids = $users->pluck('id')->all();
+            $locs = \DB::table('business_locations')->pluck('name', 'id');
+            echo 'LOCS ' . json_encode($locs) . "\n";
+            foreach (\DB::table('time_clock_punches')->whereIn('user_id', $ids)->where('clock_in_at', '>=', $since)->orderBy('clock_in_at')->get() as $p) {
+              echo 'PUNCH user=' . $p->user_id . ' loc=' . ($locs[$p->location_id] ?? $p->location_id) . ' in=' . $p->clock_in_at . ' out=' . $p->clock_out_at . ' in_verify=' . $p->in_verify . "\n";
+            }
+            foreach (\DB::table('sling_shifts')->where('dtstart', '>=', $since)->where(fn($q) => $q->where('user_name', 'like', $n)->orWhere('user_email', 'like', $n)->orWhereIn('erp_user_id', $ids))->orderBy('dtstart')->get() as $s) {
+              echo 'SLING user=' . $s->user_name . ' loc=' . $s->location_name . ' type=' . $s->event_type . ' start=' . $s->dtstart . ' end=' . $s->dtend . ' hrs=' . $s->hours . "\n";
+            }
+            foreach (\DB::table('cash_registers')->whereIn('user_id', $ids)->where('created_at', '>=', $since)->orderBy('created_at')->get() as $r) {
+              echo 'REGISTER user=' . $r->user_id . ' loc=' . ($locs[$r->location_id] ?? $r->location_id) . ' opened=' . $r->created_at . ' closed=' . ($r->closed_at ?? '') . ' status=' . $r->status . "\n";
+            }
+            echo 'SLING_LAST_SYNC ' . \DB::table('sling_shifts')->max('last_synced_at') . "\n";
+            PHP
+            echo "=== done ==="
