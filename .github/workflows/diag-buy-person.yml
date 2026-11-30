@@ -57,10 +57,14 @@ jobs:
             echo "== same phone, other buys ==\n";
             $phones = \DB::table('contacts')->whereIn('id',$cids ?: [0])->pluck('mobile')->filter()->merge($offs->pluck('seller_phone')->filter())->unique()->values()->all();
             foreach (\DB::table('buy_customer_offers')->whereIn('seller_phone',$phones ?: ['x'])->whereNotIn('id',$offs->pluck('id')->all() ?: [0])->get(['id','status','seller_name','contact_id','created_by','created_at','updated_at']) as $o) echo json_encode($o) . "\n";
-            echo "== drafts updated today ==\n";
-            foreach (\DB::table('buy_customer_offers as o')->leftJoin('users as u','u.id','=','o.created_by')->where('o.updated_at','>=',now()->subDay())->orderBy('o.updated_at')->get(['o.id','o.status','o.contact_id','o.seller_name','o.seller_phone','u.first_name','o.created_at','o.updated_at']) as $o) echo json_encode($o) . ' lines=' . \DB::table('buy_customer_offer_lines')->where('offer_id',$o->id)->count() . "\n";
-            echo "== contacts updated at 15:46:13 today ==\n";
-            echo \DB::table('contacts')->where('updated_at','2026-11-29 15:46:13')->count() . "\n";
-            echo "== activity_log on these contacts ==\n";
-            foreach (\DB::table('activity_log')->where('subject_type','like','%Contact%')->whereIn('subject_id',$cids ?: [0])->orderByDesc('id')->limit(20)->get(['id','description','subject_id','causer_id','properties','created_at']) as $a) echo json_encode($a) . "\n";
+            echo "== added_by col: " . (\Schema::hasColumn('buy_customer_offer_lines','added_by') ? 'yes' : 'no') . "\n";
+            foreach (\DB::table('buy_customer_offers')->whereIn('id',[1522,1523,1524,1525,1526])->get() as $o) { echo "-- offer {$o->id} contact={$o->contact_id} notes=" . json_encode($o->notes) . " dropoff=" . json_encode($o->dropoff_texted_at ?? null) . " quote_ready=" . json_encode($o->quote_ready_texted_at ?? null) . " storage=" . json_encode($o->storage_location ?? null) . "\n snapshot=" . substr((string)$o->calculation_snapshot,0,1500) . "\n summary=" . substr((string)$o->collection_summary_json,0,300) . "\n"; }
+            echo "== contact 16269 ==\n" . json_encode(\DB::table('contacts')->where('id',16269)->first(['id','name','mobile','created_at'])) . "\n";
+            foreach (\DB::table('buy_customer_offer_lines')->where('offer_id',1522)->get(['id','item_type','title','quantity','line_cash_total','created_at']) as $l) echo json_encode($l) . "\n";
+            echo "== contact 17326 activity ==\n";
+            foreach (\DB::table('activity_log')->where('subject_id',17326)->where('subject_type','like','%Contact%')->get(['description','causer_id','created_at']) as $a) echo json_encode($a) . "\n";
+            echo "== users 28/90 ==\n" . json_encode(\DB::table('users')->whereIn('id',[28,90])->get(['id','first_name','last_name'])) . "\n";
             PHP
+            echo "== laravel log BFC lines today =="
+            grep -h "2026-11-29 1[4-6]" storage/logs/laravel*.log 2>/dev/null | grep -i "bfc\|buy_customer\|added_by\|BuyFromCustomer" | cut -c1-400 | tail -40
+            ls storage/beta-offers* storage/app/*beta* 2>/dev/null
