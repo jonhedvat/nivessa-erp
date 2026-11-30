@@ -47,17 +47,18 @@ jobs:
             $loc = function ($id) { return $id ? (\DB::table('business_locations')->where('id', $id)->value('name') ?: $id) : '-'; };
 
             echo "\n=== CUSTOMER PICKUPS touched since $since ===\n";
-            $rows = \DB::table('customer_pickups as cp')->leftJoin('contacts as c', 'c.id', '=', 'cp.contact_id')->leftJoin('products as p', 'p.id', '=', 'cp.product_id')
-              ->where(fn ($q) => $q->where('cp.created_at', '>=', $since)->orWhere('cp.updated_at', '>=', $since)->orWhere('cp.picked_up_at', '>=', $since))
-              ->orderBy('cp.updated_at')->get(['cp.*', 'c.name as cname', 'p.artist', 'p.name as pname']);
+            $rows = \DB::table('customer_pickups as cp')->leftJoin('contacts as c', 'c.id', '=', 'cp.contact_id')->leftJoin('products as p', 'p.id', '=', 'cp.product_id')->where(fn ($q) => $q->where('cp.created_at', '>=', $since)->orWhere('cp.updated_at', '>=', $since)->orWhere('cp.picked_up_at', '>=', $since))->orderBy('cp.updated_at')->get(['cp.*', 'c.name as cname', 'p.artist', 'p.name as pname']);
             foreach ($rows as $r) echo json_encode(['id' => $r->id, 'loc' => $loc($r->location_id), 'status' => $r->status, 'customer' => $r->cname, 'item' => trim($r->artist . ' - ' . $r->pname), 'created' => $r->created_at, 'created_by' => $uname($r->created_by), 'updated' => $r->updated_at, 'picked_up_at' => $r->picked_up_at, 'picked_up_by' => $r->picked_up_by_name ?: $uname($r->picked_up_by_user_id)]) . "\n";
             echo "count=" . count($rows) . "\n";
             echo "open (ready) pickups now: " . \DB::table('customer_pickups')->where('status', 'ready')->count() . "\n";
 
             echo "\n=== PRODUCT HOLDS touched since $since ===\n";
-            $rows = \DB::table('product_holds as h')->leftJoin('products as p', 'p.id', '=', 'h.product_id')
-              ->where(fn ($q) => $q->where('h.created_at', '>=', $since)->orWhere('h.updated_at', '>=', $since)->orWhere('h.released_at', '>=', $since))
-              ->orderBy('h.updated_at')->get(['h.*', 'p.artist', 'p.name as pname']);
+            $rows = \DB::table('product_holds as h')->leftJoin('products as p', 'p.id', '=', 'h.product_id')->where(fn ($q) => $q->where('h.created_at', '>=', $since)->orWhere('h.updated_at', '>=', $since)->orWhere('h.released_at', '>=', $since))->orderBy('h.updated_at')->get(['h.*', 'p.artist', 'p.name as pname']);
+            echo "product_holds all-time rows: " . \DB::table('product_holds')->count() . ", last created: " . \DB::table('product_holds')->max('created_at') . "\n";
+            echo "customer_pickups by status: " . json_encode(\DB::table('customer_pickups')->select('status', \DB::raw('count(*) n'), \DB::raw('max(updated_at) last'))->groupBy('status')->get()) . "\n";
+            echo "pickups marked picked_up/cancelled/put_back per user since: " . json_encode(\DB::table('customer_pickups')->where('updated_at', '>=', $since)->where('status', '!=', 'ready')->select('status', 'picked_up_by_user_id', 'picked_up_by_name', \DB::raw('count(*) n'))->groupBy('status', 'picked_up_by_user_id', 'picked_up_by_name')->get()) . "\n";
+            echo "pickups created per user since: " . json_encode(\DB::table('customer_pickups as cp')->leftJoin('users as u', 'u.id', '=', 'cp.created_by')->where('cp.created_at', '>=', $since)->select(\DB::raw("concat(u.first_name,' ',coalesce(u.last_name,'')) who"), \DB::raw('count(*) n'), \DB::raw('max(cp.created_at) last'))->groupBy('who')->get()) . "\n";
+            echo "oldest ready pickups: " . json_encode(\DB::table('customer_pickups')->where('status', 'ready')->orderBy('hold_date')->limit(3)->get(['id', 'hold_date', 'created_at'])) . "\n";
             foreach ($rows as $r) echo json_encode(['id' => $r->id, 'loc' => $loc($r->location_id), 'status' => $r->status, 'for' => $r->held_for_name, 'item' => trim($r->artist . ' - ' . $r->pname), 'hold_until' => $r->hold_until, 'created' => $r->created_at, 'created_by' => $uname($r->created_by), 'released_at' => $r->released_at, 'released_by' => $uname($r->released_by), 'note' => $r->release_note]) . "\n";
             echo "count=" . count($rows) . "\n";
             echo "active holds now: " . \DB::table('product_holds')->where('status', 'active')->count() . " (past hold_until: " . \DB::table('product_holds')->where('status', 'active')->where('hold_until', '<', now()->toDateString())->count() . ")\n";
