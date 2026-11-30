@@ -2479,9 +2479,9 @@ class WebsiteOrdersController extends Controller
      * the Manager Dashboard. Null when the website can't be reached.
      * ['people' => [name => [web_orders, web_items, discogs_orders, discogs_items]], 'unnamed' => [...]]
      */
-    public function shippedByEmployee(string $since): ?array
+    public function shippedByEmployee(string $since, ?string $until = null): ?array
     {
-        $resp = $this->websiteApi('GET', '/erp/shipped-by?since=' . urlencode($since), null, 20);
+        $resp = $this->websiteApi('GET', '/erp/shipped-by?since=' . urlencode($since) . ($until ? '&until=' . urlencode($until) : ''), null, 20);
         if ($resp === null || ($resp['success'] ?? false) !== true) {
             return null;
         }

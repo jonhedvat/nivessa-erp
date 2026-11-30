@@ -24,6 +24,12 @@ class StoreManagerDashboardController extends Controller
 {
     const STORES = ['pico' => 'Pico', 'hollywood' => 'Hollywood'];
     const DAY_CHOICES = [7, 14, 30, 90];
+    /** Window pills: key => label. Numbers are "last N days" ending today. */
+    const RANGE_CHOICES = [
+        'today' => 'Today', 'yesterday' => 'Yesterday', '7' => 'Last 7 days', '14' => 'Last 2 weeks',
+        '21' => 'Last 3 weeks', '30' => 'Last 30 days', '90' => 'Last 90 days',
+    ];
+    const MAX_RANGE_DAYS = 400;
     const LATE_MIN = 10;          // opened the ERP more than this many minutes after shift start
     const LOW_WEEKS = 8;          // under this many weeks of stock = low
     const LOW_MIN_SOLD = 13;      // needs ~1 sale a week over 90 days to be flagged
@@ -72,13 +78,64 @@ class StoreManagerDashboardController extends Controller
         }
         $canSwitch = $locked === null;
 
-        $days = (int) $request->query('days', 14);
-        if (!in_array($days, self::DAY_CHOICES, true)) {
-            $days = 14;
-        }
+        // Window: a preset (?range=today|yesterday|7|14|21|30|90) or a custom
+        // ?from=YYYY-MM-DD&to=YYYY-MM-DD. Old ?days=N links still work.
         $today = Carbon::today();
-        $from = $today->copy()->subDays($days - 1);
+        $range = (string) $request->query('range', '');
+        if ($range === '' && $request->query('days')) {
+            $range = (string) (int) $request->query('days');
+        }
+        $parse = function ($v) {
+            $v = (string) $v;
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
+                return null;
+            }
+            try {
+                return Carbon::createFromFormat('Y-m-d', $v)->startOfDay();
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
+        $cFrom = $parse($request->query('from'));
+        $cTo = $parse($request->query('to'));
+        if (($range === 'custom' || $range === '') && ($cFrom || $cTo)) {
+            $range = 'custom';
+            $to = $cTo ?: $today->copy();
+            $from = $cFrom ?: $to->copy();
+            if ($to->gt($today)) {
+                $to = $today->copy();
+            }
+            if ($from->gt($to)) {
+                list($from, $to) = [$to->copy(), $from->copy()];
+            }
+            if ($from->diffInDays($to) >= self::MAX_RANGE_DAYS) {
+                $from = $to->copy()->subDays(self::MAX_RANGE_DAYS - 1);
+            }
+        } else {
+            if (!isset(self::RANGE_CHOICES[$range])) {
+                $range = '14';
+            }
+            if ($range === 'today') {
+                $from = $today->copy();
+                $to = $today->copy();
+            } elseif ($range === 'yesterday') {
+                $from = $today->copy()->subDay();
+                $to = $from->copy();
+            } else {
+                $to = $today->copy();
+                $from = $today->copy()->subDays((int) $range - 1);
+            }
+        }
+        $days = $from->diffInDays($to) + 1;
         $fromStr = $from->format('Y-m-d') . ' 00:00:00';
+        // Exclusive end: midnight after the last day.
+        $toStr = $to->copy()->addDay()->format('Y-m-d') . ' 00:00:00';
+        if ($range === 'custom') {
+            $rangeLabel = $from->eq($to) ? $from->format('M j, Y')
+                : $from->format('M j') . ($from->year !== $to->year ? ', ' . $from->year : '') . ' to ' . $to->format('M j, Y');
+        } else {
+            $rangeLabel = strtolower(self::RANGE_CHOICES[$range]);
+        }
 
         $location = null;
         foreach (DB::table('business_locations')->where('business_id', $business_id)->get() as $l) {
@@ -103,8 +160,9 @@ class StoreManagerDashboardController extends Controller
             }
         };
 
-        $roster = $safe('roster', function () use ($business_id, $store, $loc, $days) {
-            return $this->roster($business_id, $store, $loc, max(60, $days));
+        $lookback = max(60, $from->diffInDays($today) + 1);
+        $roster = $safe('roster', function () use ($business_id, $store, $loc, $lookback) {
+            return $this->roster($business_id, $store, $loc, $lookback);
         }, []);
         $ids = array_keys($roster);
 
@@ -145,23 +203,23 @@ class StoreManagerDashboardController extends Controller
         }, []);
 
         // 2 + 3. Shifts: length, priced and signups in each.
-        $shiftData = $safe('shifts', function () use ($business_id, $loc, $roster, $fromStr) {
-            return $this->shifts($business_id, $loc, $roster, $fromStr);
+        $shiftData = $safe('shifts', function () use ($business_id, $loc, $roster, $fromStr, $toStr) {
+            return $this->shifts($business_id, $loc, $roster, $fromStr, $toStr);
         }, ['rows' => [], 'by_user' => []]);
 
         // 4. Tasks done / in progress.
-        $tasks = $safe('tasks', function () use ($business_id, $store, $roster, $from) {
-            return $this->tasks($business_id, $store, $roster, $from);
+        $tasks = $safe('tasks', function () use ($business_id, $store, $roster, $from, $to) {
+            return $this->tasks($business_id, $store, $roster, $from, $to);
         }, ['by_user' => [], 'done' => 0, 'in_progress' => 0, 'not_started' => 0, 'in_progress_list' => []]);
 
         // 5. Opened the ERP late.
-        $late = $safe('late', function () use ($store, $roster, $from) {
-            return $this->lateOpens($store, $roster, $from);
+        $late = $safe('late', function () use ($store, $roster, $from, $toStr) {
+            return $this->lateOpens($store, $roster, $from, $toStr);
         }, ['by_user' => [], 'rows' => []]);
 
         // 6. "I did it" vs "I didn't do it" at register close.
-        $checkins = $safe('checkins', function () use ($business_id, $loc, $ids, $fromStr) {
-            return $this->checkins($business_id, $loc, $ids, $fromStr);
+        $checkins = $safe('checkins', function () use ($business_id, $loc, $ids, $fromStr, $toStr) {
+            return $this->checkins($business_id, $loc, $ids, $fromStr, $toStr);
         }, ['by_user' => [], 'not_done' => []]);
 
         // 7. Website orders not shipped.
@@ -177,9 +235,15 @@ class StoreManagerDashboardController extends Controller
         });
 
         // 8. Items priced at the store each day.
-        $daily = $safe('daily', function () use ($business_id, $loc, $roster, $from, $today) {
-            return $this->dailyPriced($business_id, $loc, $roster, $from, $today);
+        $daily = $safe('daily', function () use ($business_id, $loc, $roster, $from, $to) {
+            return $this->dailyPriced($business_id, $loc, $roster, $from, $to);
         }, []);
+
+        // The "priced today" card is always today, whatever window is picked.
+        $pricedToday = isset($daily[$today->format('Y-m-d')]) ? (int) $daily[$today->format('Y-m-d')]['total']
+            : (int) ($safe('daily_today', function () use ($business_id, $loc, $roster, $today) {
+                return $this->dailyPriced($business_id, $loc, $roster, $today, $today);
+            }, [])[$today->format('Y-m-d')]['total'] ?? 0);
 
         // 9. Categories running low.
         $low = $safe('low', function () use ($ck, $ttl, $business_id, $loc) {
@@ -189,31 +253,32 @@ class StoreManagerDashboardController extends Controller
         }, []);
 
         // 9b. Value listed (sale price x qty) in the window, per person.
-        $valueListed = $safe('value', function () use ($business_id, $loc, $roster, $fromStr) {
-            return $this->valueListed($business_id, $loc, $roster, $fromStr);
+        $valueListed = $safe('value', function () use ($business_id, $loc, $roster, $fromStr, $toStr) {
+            return $this->valueListed($business_id, $loc, $roster, $fromStr, $toStr);
         }, []);
 
-        $mediansWindow = $safe('medians_window', function () use ($business_id, $loc, $roster, $fromStr) {
-            return $this->medianPrices($business_id, $loc, $roster, $fromStr);
+        $mediansWindow = $safe('medians_window', function () use ($business_id, $loc, $roster, $fromStr, $toStr) {
+            return $this->medianPrices($business_id, $loc, $roster, $fromStr, $toStr);
         }, ['people' => [], 'team' => []]);
 
         // 9c. What the items they priced in the window have sold for so far.
-        $revenue = $safe('revenue', function () use ($business_id, $loc, $roster, $fromStr) {
-            return $this->revenueFromPriced($business_id, $loc, $roster, $fromStr);
+        $revenue = $safe('revenue', function () use ($business_id, $loc, $roster, $fromStr, $toStr) {
+            return $this->revenueFromPriced($business_id, $loc, $roster, $fromStr, $toStr);
         }, null);
 
         // 10. Items whose stock a shelf count changed, per person.
-        $shelf = $safe('shelf', function () use ($business_id, $location, $roster, $fromStr) {
-            return $this->shelfCountChanges($business_id, $location, $roster, $fromStr);
+        $shelf = $safe('shelf', function () use ($business_id, $location, $roster, $fromStr, $toStr) {
+            return $this->shelfCountChanges($business_id, $location, $roster, $fromStr, $toStr);
         }, []);
 
         // 11. Website + Discogs items shipped, per person.
-        $shipped = $safe('shipped', function () use ($roster, $from) {
-            $all = Cache::remember('mgr_dash:shipped_by:' . $from->format('Y-m-d'), 300, function () use ($from) {
-                return app(WebsiteOrdersController::class)->shippedByEmployee($from->format('Y-m-d'));
+        $shipped = $safe('shipped', function () use ($roster, $from, $to) {
+            $sk = 'mgr_dash:shipped_by:' . $from->format('Y-m-d') . ':' . $to->format('Y-m-d');
+            $all = Cache::remember($sk, 300, function () use ($from, $to) {
+                return app(WebsiteOrdersController::class)->shippedByEmployee($from->format('Y-m-d'), $to->format('Y-m-d'));
             });
             if ($all === null) {
-                Cache::forget('mgr_dash:shipped_by:' . $from->format('Y-m-d'));
+                Cache::forget($sk);
                 return null;
             }
             $byName = [];
@@ -278,8 +343,11 @@ class StoreManagerDashboardController extends Controller
             'stores' => self::STORES,
             'canSwitch' => $canSwitch,
             'days' => $days,
-            'dayChoices' => self::DAY_CHOICES,
+            'range' => $range,
+            'rangeChoices' => self::RANGE_CHOICES,
+            'rangeLabel' => $rangeLabel,
             'from' => $from,
+            'to' => $to,
             'today' => $today,
             'roster' => $roster,
             'employeeId' => $employeeId,
@@ -294,6 +362,7 @@ class StoreManagerDashboardController extends Controller
             'checkins' => $checkins,
             'web' => $web,
             'daily' => $daily,
+            'pricedToday' => $pricedToday,
             'low' => $low,
             'shippedOk' => $shipped !== null,
             'errors' => $errors,
@@ -306,7 +375,7 @@ class StoreManagerDashboardController extends Controller
      * [user_id => dollars]: what the items each person priced at this store
      * since $fromStr sell for (current sale price inc. tax x quantity).
      */
-    private function valueListed($business_id, $loc, array $roster, $fromStr)
+    private function valueListed($business_id, $loc, array $roster, $fromStr, $toStr)
     {
         if (!$roster) {
             return [];
@@ -315,7 +384,7 @@ class StoreManagerDashboardController extends Controller
         $rows = $this->pricedBase($business_id, $loc)
             ->leftJoin('variations as va', 'va.id', '=', 'pl.variation_id')
             ->whereIn('t.created_by', array_keys($roster))
-            ->whereRaw('COALESCE(pl.created_at, t.created_at) >= ?', [$fromStr])
+            ->whereRaw('COALESCE(pl.created_at, t.created_at) >= ? AND COALESCE(pl.created_at, t.created_at) < ?', [$fromStr, $toStr])
             ->groupBy('t.created_by')
             ->select('t.created_by', DB::raw('SUM(pl.quantity * COALESCE(va.sell_price_inc_tax, 0)) as value'), DB::raw('SUM(pl.quantity) as qty'))
             ->get();
@@ -330,7 +399,7 @@ class StoreManagerDashboardController extends Controller
      * person priced at this store since $fromStr have actually sold for
      * (final sales, any store, returns taken off, price paid inc. tax).
      */
-    private function revenueFromPriced($business_id, $loc, array $roster, $fromStr)
+    private function revenueFromPriced($business_id, $loc, array $roster, $fromStr, $toStr)
     {
         if (!$roster) {
             return [];
@@ -345,7 +414,7 @@ class StoreManagerDashboardController extends Controller
             ->whereIn('t.type', ['purchase', 'opening_stock'])
             ->where('t.location_id', $loc)
             ->whereIn('t.created_by', array_keys($roster))
-            ->whereRaw('COALESCE(pl.created_at, t.created_at) >= ?', [$fromStr])
+            ->whereRaw('COALESCE(pl.created_at, t.created_at) >= ? AND COALESCE(pl.created_at, t.created_at) < ?', [$fromStr, $toStr])
             ->where('sale.type', 'sell')
             ->where('sale.status', 'final')
             ->groupBy('t.created_by')
@@ -366,7 +435,7 @@ class StoreManagerDashboardController extends Controller
      * changed by a shelf / reorder count (ReorderService::applyCountToErp logs
      * "stock_changed" with "bin count: <store>: before -> after").
      */
-    private function shelfCountChanges($business_id, $location, $roster, $fromStr)
+    private function shelfCountChanges($business_id, $location, $roster, $fromStr, $toStr)
     {
         if (!$roster) {
             return [];
@@ -375,7 +444,7 @@ class StoreManagerDashboardController extends Controller
         $rows = DB::table('activity_log')
             ->where('business_id', $business_id)
             ->where('description', 'stock_changed')
-            ->where('created_at', '>=', $fromStr)
+            ->where('created_at', '>=', $fromStr)->where('created_at', '<', $toStr)
             ->whereIn('causer_id', array_keys($roster))
             ->where('properties', 'like', '%bin count: ' . str_replace(['%', '_'], ['\\%', '\\_'], $location->name) . ':%')
             ->groupBy('causer_id')
@@ -475,7 +544,7 @@ class StoreManagerDashboardController extends Controller
      * once, so a 10-copy line weighs 10. $0 items are left out.
      * ['people' => [uid => [category => median]], 'team' => [category => median]]
      */
-    private function medianPrices($business_id, $loc, array $roster, $fromStr)
+    private function medianPrices($business_id, $loc, array $roster, $fromStr, $toStr = null)
     {
         $out = ['people' => [], 'team' => []];
         if (!$roster) {
@@ -488,7 +557,7 @@ class StoreManagerDashboardController extends Controller
             ->where('va.sell_price_inc_tax', '>', 0)
             ->where('pl.quantity', '>', 0);
         if ($fromStr !== null) {
-            $q->whereRaw('COALESCE(pl.created_at, t.created_at) >= ?', [$fromStr]);
+            $q->whereRaw('COALESCE(pl.created_at, t.created_at) >= ? AND COALESCE(pl.created_at, t.created_at) < ?', [$fromStr, $toStr]);
         }
         $rows = $q->groupBy('t.created_by', 'c.name', 'va.sell_price_inc_tax')
             ->select('t.created_by', DB::raw("COALESCE(NULLIF(c.name, ''), 'Uncategorized') as format"),
@@ -632,7 +701,7 @@ class StoreManagerDashboardController extends Controller
     /* ---------- 2 + 3. shifts ---------- */
 
     /** Each clock-in at this store in the window, with what was priced and signed up during it. */
-    private function shifts($business_id, $loc, array $roster, $fromStr)
+    private function shifts($business_id, $loc, array $roster, $fromStr, $toStr)
     {
         $out = ['rows' => [], 'by_user' => []];
         if (!$roster || !Schema::hasTable('time_clock_punches')) {
@@ -642,7 +711,7 @@ class StoreManagerDashboardController extends Controller
         $punches = DB::table('time_clock_punches')
             ->where('business_id', $business_id)->where('location_id', $loc)
             ->whereNull('voided_at')->whereIn('user_id', $ids)
-            ->where('clock_in_at', '>=', $fromStr)
+            ->where('clock_in_at', '>=', $fromStr)->where('clock_in_at', '<', $toStr)
             ->orderBy('clock_in_at', 'desc')
             ->select('id', 'user_id', 'clock_in_at', 'clock_out_at')
             ->get();
@@ -657,7 +726,7 @@ class StoreManagerDashboardController extends Controller
             ->where('t.business_id', $business_id)
             ->whereIn('t.type', ['purchase', 'opening_stock'])
             ->whereIn('t.created_by', $ids)
-            ->whereRaw('COALESCE(pl.created_at, t.created_at) >= ?', [$fromStr])
+            ->whereRaw('COALESCE(pl.created_at, t.created_at) >= ? AND COALESCE(pl.created_at, t.created_at) < ?', [$fromStr, $toStr])
             ->select('t.created_by', DB::raw('COALESCE(pl.created_at, t.created_at) as at'), 'pl.quantity')
             ->get();
         foreach ($pl as $r) {
@@ -719,7 +788,7 @@ class StoreManagerDashboardController extends Controller
 
     /* ---------- 4. tasks ---------- */
 
-    private function tasks($business_id, $store, array $roster, Carbon $from)
+    private function tasks($business_id, $store, array $roster, Carbon $from, Carbon $to)
     {
         $out = ['by_user' => [], 'done' => 0, 'in_progress' => 0, 'not_started' => 0, 'in_progress_list' => []];
         if (!Schema::hasTable('weekly_tasks')) {
@@ -748,13 +817,14 @@ class StoreManagerDashboardController extends Controller
             }
         }
         $fromStr = $from->format('Y-m-d') . ' 00:00:00';
+        $toStr = $to->copy()->addDay()->format('Y-m-d') . ' 00:00:00';
         foreach ($tasks as $t) {
             $who = $assignees[(int) $t->id] ?? [];
             // Company-wide tasks only count here when someone on this store's team is on them.
             $storeTask = $t->store === $store;
             $teamOn = (bool) array_filter($who, function ($u) use ($roster) { return isset($roster[$u]); });
             if ($t->status === 'complete') {
-                if ($t->completed_at && $t->completed_at >= $fromStr) {
+                if ($t->completed_at && $t->completed_at >= $fromStr && $t->completed_at < $toStr) {
                     if ($storeTask || isset($roster[(int) $t->completed_by])) {
                         $out['done']++;
                     }
@@ -781,7 +851,7 @@ class StoreManagerDashboardController extends Controller
         // Past days of daily repeats.
         if (Schema::hasTable('task_completion_logs')) {
             $logs = DB::table('task_completion_logs')->where('business_id', $business_id)->where($scope)
-                ->where('status', 'complete')->whereDate('log_date', '>=', $from->format('Y-m-d'))
+                ->where('status', 'complete')->whereDate('log_date', '>=', $from->format('Y-m-d'))->whereDate('log_date', '<=', $to->format('Y-m-d'))
                 ->select('store', 'completed_by')->get();
             foreach ($logs as $l) {
                 if ($l->store === $store || isset($roster[(int) $l->completed_by])) {
@@ -801,7 +871,7 @@ class StoreManagerDashboardController extends Controller
      * shift start. More than LATE_MIN minutes after = late. Days with no ERP
      * record at all are left out rather than guessed.
      */
-    private function lateOpens($store, array $roster, Carbon $from)
+    private function lateOpens($store, array $roster, Carbon $from, $toStr)
     {
         $out = ['by_user' => [], 'rows' => []];
         if (!$roster || !Schema::hasTable('sling_shifts')) {
@@ -809,13 +879,13 @@ class StoreManagerDashboardController extends Controller
         }
         $ids = array_keys($roster);
         $fromStr = $from->format('Y-m-d') . ' 00:00:00';
-        $nowStr = Carbon::now()->format('Y-m-d H:i:s');
+        $nowStr = min(Carbon::now()->format('Y-m-d H:i:s'), $toStr);
 
         $shifts = DB::table('sling_shifts')
             ->where('event_type', 'shift')->where('published', 1)
             ->whereIn('erp_user_id', $ids)
             ->where('location_name', 'like', '%' . $store . '%')
-            ->where('dtstart', '>=', $fromStr)->where('dtstart', '<=', $nowStr)
+            ->where('dtstart', '>=', $fromStr)->where('dtstart', '<', $nowStr)
             ->select('erp_user_id', 'dtstart')->get();
         $starts = []; // uid|date => first shift start
         foreach ($shifts as $s) {
@@ -900,7 +970,7 @@ class StoreManagerDashboardController extends Controller
 
     /* ---------- 6. register-close answers ---------- */
 
-    private function checkins($business_id, $loc, array $ids, $fromStr)
+    private function checkins($business_id, $loc, array $ids, $fromStr, $toStr)
     {
         $out = ['by_user' => [], 'not_done' => []];
         if (!$ids || !Schema::hasTable('task_shift_checkins')) {
@@ -913,7 +983,7 @@ class StoreManagerDashboardController extends Controller
             ->where('k.business_id', $business_id)
             ->where('k.phase', 'end')
             ->whereIn('k.user_id', $ids)
-            ->where('k.created_at', '>=', $fromStr)
+            ->where('k.created_at', '>=', $fromStr)->where('k.created_at', '<', $toStr)
             ->where(function ($q) use ($loc) {
                 $q->where('cr.location_id', $loc)->orWhereNull('k.cash_register_id');
             })
@@ -943,15 +1013,16 @@ class StoreManagerDashboardController extends Controller
 
     /* ---------- 8. priced per day ---------- */
 
-    private function dailyPriced($business_id, $loc, array $roster, Carbon $from, Carbon $today)
+    private function dailyPriced($business_id, $loc, array $roster, Carbon $from, Carbon $to)
     {
         $rows = $this->pricedBase($business_id, $loc)
-            ->whereRaw('COALESCE(pl.created_at, t.created_at) >= ?', [$from->format('Y-m-d') . ' 00:00:00'])
+            ->whereRaw('COALESCE(pl.created_at, t.created_at) >= ? AND COALESCE(pl.created_at, t.created_at) < ?',
+                [$from->format('Y-m-d') . ' 00:00:00', $to->copy()->addDay()->format('Y-m-d') . ' 00:00:00'])
             ->groupBy(DB::raw('DATE(COALESCE(pl.created_at, t.created_at))'), 't.created_by')
             ->select(DB::raw('DATE(COALESCE(pl.created_at, t.created_at)) as d'), 't.created_by', DB::raw('SUM(pl.quantity) as qty'))
             ->get();
         $out = [];
-        for ($d = $today->copy(); $d->gte($from); $d->subDay()) {
+        for ($d = $to->copy(); $d->gte($from); $d->subDay()) {
             $out[$d->format('Y-m-d')] = ['total' => 0, 'who' => []];
         }
         foreach ($rows as $r) {

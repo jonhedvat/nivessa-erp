@@ -3,14 +3,16 @@
 
 @section('content')
 @php
-    $qs = function (array $over) use ($store, $days, $employeeId, $canSwitch) {
-        $p = array_merge(['store' => $canSwitch ? $store : null, 'days' => $days, 'employee' => $employeeId ?: null], $over);
+    $win = $range === 'custom' ? ['range' => 'custom', 'from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')] : ['range' => $range];
+    $qs = function (array $over) use ($store, $win, $employeeId, $canSwitch) {
+        if (isset($over['range'])) {
+            $win = ['range' => $over['range']];
+        }
+        $p = array_merge(['store' => $canSwitch ? $store : null], $win, ['employee' => $employeeId ?: null], $over);
         return url('/manager-dashboard') . '?' . http_build_query(array_filter($p, function ($v) { return $v !== null && $v !== ''; }));
     };
     $num = function ($n) { return number_format((float) $n); };
     $hrs = function ($h) { return $h === null ? '-' : number_format((float) $h, 1) . 'h'; };
-    $todayKey = $today->format('Y-m-d');
-    $pricedToday = $daily[$todayKey]['total'] ?? 0;
     // [category => median] in the same order as the store's biggest categories.
     $medOrder = array_keys($priced['formats'] ?? []);
     $medSort = function ($m) use ($medOrder) {
@@ -58,6 +60,10 @@
 .md-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
 .md-two .md-box { margin-bottom: 0; }
 .md-two { margin-bottom: 18px; }
+.md-dates { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 18px; }
+.md-dates.on { background: #1e1f21; }
+.md-dates.on .md-dim { color: #ccc; }
+.md-dates button.md-pill { cursor: pointer; }
 .md-sel { padding: 4px 8px; border: 1px solid #dcd9d7; border-radius: 6px; font-size: 13px; }
 </style>
 
@@ -65,7 +71,7 @@
 <div class="md-wrap">
 
     <h1 class="md-title">Manager Dashboard: {{ $storeLabel }}</h1>
-    <div class="md-sub">Your team and your store, {{ $from->format('M j') }} to {{ $today->format('M j') }}. All-time numbers are marked.</div>
+    <div class="md-sub">Your team and your store, {{ $from->eq($to) ? $from->format('D M j') : $from->format('M j') . ' to ' . $to->format('M j') }}. All-time numbers are marked.</div>
 
     <div class="md-bar">
         @if($canSwitch)
@@ -74,9 +80,18 @@
             @endforeach
             <span class="md-gap"></span>
         @endif
-        @foreach($dayChoices as $dc)
-            <a class="md-pill {{ $dc === $days ? 'on' : '' }}" href="{{ $qs(['days' => $dc]) }}">Last {{ $dc }} days</a>
+        @foreach($rangeChoices as $rk => $rl)
+            <a class="md-pill {{ (string) $rk === $range ? 'on' : '' }}" href="{{ $qs(['range' => $rk]) }}">{{ $rl }}</a>
         @endforeach
+        <form method="get" action="{{ url('/manager-dashboard') }}" class="md-dates {{ $range === 'custom' ? 'on' : '' }}">
+            @if($canSwitch)<input type="hidden" name="store" value="{{ $store }}">@endif
+            @if($employeeId)<input type="hidden" name="employee" value="{{ $employeeId }}">@endif
+            <input type="hidden" name="range" value="custom">
+            <input type="date" name="from" class="md-sel" value="{{ $from->format('Y-m-d') }}" max="{{ $today->format('Y-m-d') }}" aria-label="From">
+            <span class="md-dim">to</span>
+            <input type="date" name="to" class="md-sel" value="{{ $to->format('Y-m-d') }}" max="{{ $today->format('Y-m-d') }}" aria-label="To">
+            <button type="submit" class="md-pill">Go</button>
+        </form>
         <span class="md-gap"></span>
         <a class="md-pill" href="{{ url('/manager-checkins') . '?store=' . ($store === 'hollywood' ? 'hw' : 'pico') }}">Manager check-ins &rarr;</a>
     </div>
@@ -97,7 +112,7 @@
         </div>
         <div class="md-card">
             <div class="n">{{ $num($tasks['done']) }}</div>
-            <div class="l">Tasks done in the last {{ $days }} days ({{ $num($tasks['in_progress']) }} in progress, {{ $num($tasks['not_started']) }} not started)</div>
+            <div class="l">Tasks done, {{ $rangeLabel }} ({{ $num($tasks['in_progress']) }} in progress, {{ $num($tasks['not_started']) }} not started)</div>
         </div>
         <div class="md-card {{ count($low) ? 'warn' : '' }}">
             <div class="n">{{ count($lowWhole) + count($lowGenres) }}</div>
@@ -107,7 +122,7 @@
 
     {{-- Team, in the picked window --}}
     <div class="md-box">
-        <div class="md-h">Your team, last {{ $days }} days</div>
+        <div class="md-h">Your team, {{ $rangeLabel }}</div>
         <div class="md-note">Shifts are clock-ins at {{ $storeLabel }}. Late = opened the ERP more than {{ $lateMin }} minutes after their scheduled start. Priced = items they put into stock here in this window, clocked in or not. Value listed = what those items sell for. Sold so far = what the items they priced here in this window have actually sold for (final sales, returns taken off). Median price / item = the middle sale price of what they priced in this window, per category. Fixed by shelf count = items whose stock here a shelf count changed. Shipped = items in website and Discogs orders they marked shipped in the ERP; Discogs orders shipped on Discogs.com count for Nick.@if(!$shippedOk) Shipped counts couldn't load from the website.@endif</div>
         <div class="md-scroll">
         <table class="md-t">
@@ -262,7 +277,7 @@
             Of what was priced at {{ $storeLabel }}, how much has sold and how many days it took on average.
             <form method="get" action="{{ url('/manager-dashboard') }}" style="display:inline-block; margin-left:8px;">
                 @if($canSwitch)<input type="hidden" name="store" value="{{ $store }}">@endif
-                <input type="hidden" name="days" value="{{ $days }}">
+                @foreach($win as $wk => $wv)<input type="hidden" name="{{ $wk }}" value="{{ $wv }}">@endforeach
                 <select name="employee" class="md-sel" onchange="this.form.submit()">
                     <option value="">Whole store</option>
                     @foreach($roster as $rid => $rname)
@@ -354,7 +369,7 @@
 
     {{-- 2 + 3. Shifts --}}
     <div class="md-box">
-        <div class="md-h">Shifts at {{ $storeLabel }}, last {{ $days }} days</div>
+        <div class="md-h">Shifts at {{ $storeLabel }}, {{ $rangeLabel }}</div>
         <div class="md-note">How long each shift was, and what was priced and how many customers were signed up during it.</div>
         @if(!empty($errors['shifts']))
             {!! $fail !!}
@@ -399,7 +414,7 @@
             @if(!empty($errors['late']))
                 {!! $fail !!}
             @elseif(empty($late['rows']))
-                <div class="md-empty">No late starts in the last {{ $days }} days.</div>
+                <div class="md-empty">No late starts, {{ $rangeLabel }}.</div>
             @else
             <div class="md-scroll" style="max-height:400px; overflow-y:auto;">
             <table class="md-t">
@@ -427,7 +442,7 @@
             @if(!empty($errors['checkins']))
                 {!! $fail !!}
             @elseif(empty($checkins['not_done']))
-                <div class="md-empty">No "I didn't do it" answers in the last {{ $days }} days.</div>
+                <div class="md-empty">No "I didn't do it" answers, {{ $rangeLabel }}.</div>
             @else
             <div class="md-scroll" style="max-height:400px; overflow-y:auto;">
             <table class="md-t">
