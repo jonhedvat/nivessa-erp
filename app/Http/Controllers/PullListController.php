@@ -90,7 +90,7 @@ class PullListController extends Controller
         $stock = [];
         foreach ($stockRows as $s) {
             if ((float) $s->qty <= 0) continue;
-            $stock[$s->product_id][] = ($locNames[$s->location_id] ?? 'Store') . ' ' . (int) $s->qty;
+            $stock[$s->product_id] = ($stock[$s->product_id] ?? 0) + (int) $s->qty;
         }
 
         // Store per product from live stock (location names hold Hollywood / Pico).
@@ -154,7 +154,7 @@ class PullListController extends Controller
                 'our_price' => $pr ? (float) $pr->price : ($web && isset($web['price']) ? (float) $web['price'] : null),
                 'replaces' => (string) ($r['replaces'] ?? ''),
                 'cost' => $pr ? (float) $pr->cost : null,
-                'in_stock' => $p ? implode(', ', $stock[$p->id] ?? []) : (($web && (int) ($web['quantity'] ?? 0) > 0) ? 'Discogs warehouse ' . (int) $web['quantity'] : ''),
+                'in_stock' => $p ? (int) ($stock[$p->id] ?? 0) : ($web ? max(0, (int) ($web['quantity'] ?? 0)) : 0),
                 'status' => in_array($st['status'] ?? '', ['picked', 'cant_find'], true) ? $st['status'] : (!empty($st['pulled']) ? 'picked' : ''),
                 'note' => (string) ($st['note'] ?? ''),
                 'by' => (string) ($st['by'] ?? ''),
@@ -167,7 +167,7 @@ class PullListController extends Controller
             $rows[] = $row;
         }
 
-        $order = ['Hollywood Warehouse' => 0, 'Hollywood Warehouse' => 1, 'Hollywood' => 2, 'Pico (bring to Hollywood)' => 3];
+        $order = ['Hollywood Warehouse' => 0, 'Hollywood' => 1, 'Pico (bring to Hollywood)' => 2];
         // Within each store, walk the bins in order (FL62, FL65, FL338A...), then artist. Sarah 12/1/26.
         usort($rows, function ($a, $b) use ($order) {
             return (($order[$a['where']] ?? 9) <=> ($order[$b['where']] ?? 9))

@@ -90,9 +90,7 @@
             <td class="pl-r">{{ $money($r['our_price']) }}</td>
             <td class="pl-r">{{ $money($r['client_price']) }}</td>
             @if($canSeeCost)<td class="pl-r">{{ $money($r['cost']) }}</td>@endif
-            <td class="pl-stock">@if($r['in_stock'] !== ''){{ $r['in_stock'] }}
-                @if($r['product_id'])<br><button type="button" class="btn btn-xs btn-default pl-zero" data-id="{{ $r['product_id'] }}">Not here: set stock to 0</button>@endif
-                @elseif(!$r['product_id'] && strpos($r['sku'], 'DISCOGS-') === 0)Discogs warehouse @else<span class="pl-warn">0 in ERP</span>@endif</td>
+            <td class="pl-stock pl-r" style="font-size:16px;font-weight:700">@if($r['in_stock'] > 0){{ $r['in_stock'] }}@else<span class="pl-warn">0</span>@endif</td>
             <td class="pl-sku">{{ $r['sku'] }}</td>
             <td><textarea class="pl-note" rows="2" placeholder="Missing? Swapped? Write it here">{{ $r['note'] }}</textarea>
                 <div class="pl-who">@if($r['by'] !== ''){{ $r['by'] }}, {{ $r['at'] }}@endif</div></td>
@@ -148,28 +146,6 @@
             if (ta.value === last) return; last = ta.value;
             var tr = ta.closest('tr'); tr.dataset.note = ta.value.trim() ? 1 : 0;
             save(tr, { note: ta.value });
-        });
-    });
-    // Two taps so a stray tap can't zero stock (no confirm() popups).
-    document.querySelectorAll('.pl-zero').forEach(function (b) {
-        b.addEventListener('click', function () {
-            if (!b.dataset.armed) {
-                b.dataset.armed = 1; b.textContent = 'Tap again to set stock to 0'; b.classList.add('btn-danger');
-                setTimeout(function () { if (b.dataset.armed === '1') { delete b.dataset.armed; b.textContent = 'Not here: set stock to 0'; b.classList.remove('btn-danger'); } }, 4000);
-                return;
-            }
-            b.dataset.armed = 'busy'; b.disabled = true; b.textContent = 'Saving...';
-            var tr = b.closest('tr');
-            $.post('/products/' + b.dataset.id + '/zero-stock', { _token: CSRF }).done(function (r) {
-                if (r && r.success === false) { toastr.error(r.msg || 'Could not set stock to 0.'); b.disabled = false; b.textContent = 'Not here: set stock to 0'; delete b.dataset.armed; return; }
-                tr.querySelector('.pl-stock').innerHTML = '<span class="pl-warn">0 in ERP, needs a replacement</span>';
-                var ta = tr.querySelector('.pl-note');
-                if (ta && ta.value.indexOf('Not found') === -1) { ta.value = (ta.value ? ta.value + ' ' : '') + 'Not found, stock set to 0.'; save(tr, { note: ta.value }); tr.dataset.note = 1; }
-                toastr.success('Stock set to 0 in the ERP and on nivessa.com.');
-            }).fail(function (x) {
-                toastr.error(x.status === 403 ? 'Your login cannot change stock. Ask a manager.' : 'Could not set stock to 0.');
-                b.disabled = false; b.textContent = 'Not here: set stock to 0'; delete b.dataset.armed;
-            });
         });
     });
     // Click any column header to sort that section; click again to reverse.
