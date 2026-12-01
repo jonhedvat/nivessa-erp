@@ -718,14 +718,14 @@ HTML;
                         </div>
                         <div class="col-md-3">
                             <div class="form-group">
-                                <label>Phone <span class="text-danger">*</span></label>
+                                <label>Phone <small class="text-muted">(or email)</small></label>
                                 {!! Form::text('seller_phone', $input['seller_phone'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off', 'placeholder' => 'Their own phone number']) !!}
-                                <div class="bfc-step-help" style="margin-top:3px;">Ask the seller for their own number and type it in. Never pick a suggested number or type someone else's.</div>
+                                <div class="bfc-step-help" style="margin-top:3px;">Ask the seller for their own number and type it in. No phone? Leave it blank and take their email. Never pick a suggested number or type someone else's.</div>
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="form-group">
-                                <label>Email <small class="text-muted">(optional)</small></label>
+                                <label>Email <small class="text-muted">(needed if no phone)</small></label>
                                 {!! Form::email('seller_email', $input['seller_email'] ?? null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
                             </div>
                         </div>
@@ -1936,9 +1936,15 @@ HTML;
             if (!$.trim($('input[name="seller_first_name"]').val())) {
                 return { field: 'input[name="seller_first_name"]', msg: 'Enter the seller\'s first name before getting a quote.' };
             }
-            var bfcPh = $.trim($('input[name="seller_phone"]').val()).replace(/\D/g, '');
-            if (bfcPh.length < 10 || /^0+1?$/.test(bfcPh)) {
-                return { field: 'input[name="seller_phone"]', msg: 'Ask the seller for their own phone number and type it in before getting a quote.' };
+            // Own 10-digit phone, or (no phone) an email. Sarah 11/30 pm.
+            var bfcPhRaw = $.trim($('input[name="seller_phone"]').val());
+            var bfcPh = bfcPhRaw.replace(/\D/g, '');
+            var bfcEm = $.trim($('input[name="seller_email"]').val());
+            if (bfcPhRaw !== '' && (bfcPh.length < 10 || /^0+1?$/.test(bfcPh))) {
+                return { field: 'input[name="seller_phone"]', msg: 'Enter the seller\'s own full 10-digit phone number (or leave it blank and take their email).' };
+            }
+            if (bfcPhRaw === '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bfcEm)) {
+                return { field: 'input[name="seller_email"]', msg: 'Type the seller\'s own phone number, or their email if they don\'t have a phone.' };
             }
             return null;
         }

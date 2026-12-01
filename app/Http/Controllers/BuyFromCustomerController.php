@@ -1512,7 +1512,9 @@ class BuyFromCustomerController extends Controller
             'seller_first_name' => 'nullable|string|max:120|required_if:seller_mode,phone',
             'seller_last_name' => 'nullable|string|max:120',
             // Sarah 11/30: walk-ins must give their own phone (email is optional).
-            'seller_phone' => 'nullable|string|max:30' . ($request->input('seller_mode') === 'phone' ? '|required|regex:/\d{3}\D*\d{3}\D*\d{4}/' : ''),
+            // Sarah 11/30 pm: not everyone has a phone. Walk-ins give their own
+            // 10-digit phone OR an email (the account is then found by email).
+            'seller_phone' => 'nullable|string|max:30' . ($request->input('seller_mode') === 'phone' ? '|required_without:seller_email|regex:/\d{3}\D*\d{3}\D*\d{4}/' : ''),
             'seller_email' => 'nullable|email|max:191',
             'seller_id_type' => 'nullable|string|max:60',
             'seller_id_last_four' => 'nullable|regex:/^[0-9]{1,4}$/',
@@ -1544,7 +1546,7 @@ class BuyFromCustomerController extends Controller
         $request->validate($rules, [
             'contact_id.required_if' => 'Select the seller\'s existing account before getting a quote.',
             'seller_first_name.required_if' => 'Enter the seller\'s first name before getting a quote.',
-            'seller_phone.required' => 'Ask the seller for their own phone number and type it in before getting a quote.',
+            'seller_phone.required_without' => 'Type the seller\'s own phone number, or their email if they don\'t have a phone, before getting a quote.',
             'seller_phone.regex' => 'Enter the seller\'s full 10-digit phone number.',
         ]);
         $this->validateLineSanity($request);
