@@ -23,6 +23,14 @@
         <select name="location_id" onchange="this.form.submit()">@foreach ($locations as $id => $nm)<option value="{{ $id }}" {{ $id == $loc ? 'selected' : '' }}>{{ ucfirst($nm) }}</option>@endforeach</select>
         <a class="sh-small" href="/reports/shelf-count?location_id={{ $loc }}&kind=all">See every shelf and its last count</a>
     </form>
+    <div style="background:#fff;border:1px solid #E6DCCF;border-radius:12px;padding:12px 14px;margin:0 0 12px">
+        <b style="font-size:17px;display:block;margin-bottom:6px">Who counted here in the last {{ $dueDays }} days</b>
+        @forelse ($who as $nm => $w)
+            <div style="font-size:14px;padding:3px 0;border-top:1px solid #F1EADF"><b style="display:inline-block;min-width:120px">{{ $nm }}</b> {{ number_format($w['n']) }} {{ $w['n'] == 1 ? 'title' : 'titles' }}, last count {{ \Carbon\Carbon::parse($w['last'])->format('m/d/y') }}</div>
+        @empty
+            <div style="font-size:14px;color:#8E1B1B;font-weight:700">Nobody has counted at this store in the last {{ $dueDays }} days.</div>
+        @endforelse
+    </div>
     @if (!empty($yearEnd))
     <div style="background:#EAF3FB;border:2px solid #2B6CB0;border-radius:12px;padding:12px 14px;margin:0 0 12px">
         <b style="font-size:17px;display:block;margin-bottom:2px">Year-end count: do sealed first</b>
@@ -46,7 +54,7 @@
             <a class="sh-tile" href="/reports/shelf-count?location_id={{ $loc }}&kind={{ $t['kind'] }}">
                 <b>{{ $t['name'] }}</b>
                 <div class="sh-bar"><span style="width:{{ $pct }}%"></span></div>
-                <span class="sh-small">{{ $t['done'] ?? 0 }}/{{ $t['shelves'] }} shelves{{ !empty($t['last']) ? ', last ' . \Carbon\Carbon::parse($t['last'])->format('m/d/y') : ', never' }}</span>
+                <span class="sh-small">{{ $t['done'] ?? 0 }}/{{ $t['shelves'] }} shelves{{ !empty($t['last']) ? ', last ' . \Carbon\Carbon::parse($t['last'])->format('m/d/y') . (!empty($t['last_by']) ? ' by ' . $t['last_by'] : '') : ', never' }}</span>
                 @if (!empty($t['priority']))<br><span class="sh-small" style="color:#8E1B1B;font-weight:700">{{ $t['priority'] }} high priority {{ $t['priority'] == 1 ? 'shelf' : 'shelves' }}</span>@endif
             </a>
         @endforeach

@@ -187,7 +187,7 @@ class ShelfCountController extends Controller
             $c = $counted[$r->id] ?? null;
             if ($c) $b['counted'] = ($b['counted'] ?? 0) + 1;
             if ($c && $c['at'] >= $cut) $b['recent'] = ($b['recent'] ?? 0) + 1;
-            if ($c && (!isset($b['last']) || $c['at'] > $b['last'])) $b['last'] = $c['at'];
+            if ($c && (!isset($b['last']) || $c['at'] > $b['last'])) { $b['last'] = $c['at']; $b['last_by'] = self::firstName($c['by'] ?? ''); }
             self::addWeb($b, $web[$r->id] ?? null, $c);
             unset($b);
         }
@@ -248,7 +248,7 @@ class ShelfCountController extends Controller
             $b['name'] = ($kinds[$kind] ?? $cat) . ' / ' . ($r->sub ?: 'No sub-category');
             $b['titles'] = ($b['titles'] ?? 0) + 1;
             $c = $counted[$r->id] ?? null;
-            if ($c) { $b['counted'] = ($b['counted'] ?? 0) + 1; if (!isset($b['last']) || $c['at'] > $b['last']) $b['last'] = $c['at']; }
+            if ($c) { $b['counted'] = ($b['counted'] ?? 0) + 1; if (!isset($b['last']) || $c['at'] > $b['last']) { $b['last'] = $c['at']; $b['last_by'] = self::firstName($c['by'] ?? ''); } }
             if ($c && $c['at'] >= $cut) $b['recent'] = ($b['recent'] ?? 0) + 1;
             if ($c && $c['at'] >= self::YEAR_END_FROM) $b['ye'] = ($b['ye'] ?? 0) + 1;
             self::addWeb($b, $web[$r->id] ?? null, $c);
@@ -271,7 +271,7 @@ class ShelfCountController extends Controller
             $t['shelves'] = ($t['shelves'] ?? 0) + 1; $t['titles'] = ($t['titles'] ?? 0) + $b['titles'];
             if (!empty($b['last']) && $b['last'] >= $cut) $t['done'] = ($t['done'] ?? 0) + 1;
             if (!empty($b['priority'])) $t['priority'] = ($t['priority'] ?? 0) + 1;
-            if (!empty($b['last']) && (!isset($t['last']) || $b['last'] > $t['last'])) $t['last'] = $b['last'];
+            if (!empty($b['last']) && (!isset($t['last']) || $b['last'] > $t['last'])) { $t['last'] = $b['last']; $t['last_by'] = $b['last_by'] ?? ''; }
             unset($t);
         }
         // Comics and magazines are counted by series on their own page, so
@@ -303,8 +303,21 @@ class ShelfCountController extends Controller
             $yo = ['vinyl-new' => 0, 'cd-new' => 1];
             uasort($yearEnd, function ($a, $b) use ($yo) { return ($yo[$a['kind']] ?? 2) <=> ($yo[$b['kind']] ?? 2); });
         }
+        // Who is counting (Sarah 12/1 "show in future who does all the counting"):
+        // titles each person counted at this store in the last DUE_DAYS, with their last count date.
+        $who = [];
+        $addWho = function ($c) use (&$who, $cut) {
+            if (empty($c['at']) || $c['at'] < $cut) return;
+            $n = self::firstName($c['by'] ?? '') ?: 'Someone';
+            $w = &$who[$n]; $w['n'] = ($w['n'] ?? 0) + 1;
+            if (!isset($w['last']) || $c['at'] > $w['last']) $w['last'] = $c['at'];
+            unset($w);
+        };
+        foreach ($counted as $c) $addWho($c);
+        foreach ($fam as $c) $addWho($c);
+        uasort($who, function ($a, $b) { return $b['n'] <=> $a['n']; });
         return view('report.shelf_count_home', ['locations' => $locations, 'loc' => $loc, 'tiles' => array_values($tiles),
-            'shelves' => count($bins), 'done' => $allDone, 'dueDays' => self::DUE_DAYS, 'yearEnd' => array_values($yearEnd),
+            'shelves' => count($bins), 'done' => $allDone, 'dueDays' => self::DUE_DAYS, 'yearEnd' => array_values($yearEnd), 'who' => $who,
             'comics' => ['series' => count(\App\Services\ReorderService::COMIC_FAMILIES) + count(\App\Services\ReorderService::MAGAZINE_FAMILIES), 'recent' => $famRecent, 'last' => $famLast]]);
     }
 
@@ -330,6 +343,14 @@ class ShelfCountController extends Controller
             }
         }
         return $out;
+    }
+
+    /** "Clarissa Smith" -> "Clarissa"; automated counts keep their label. */
+    protected static function firstName(string $by): string
+    {
+        $by = trim($by);
+        if ($by === '' || stripos($by, 'auto') === 0) return $by;
+        return explode(' ', $by)[0];
     }
 
     protected static function prevCount(?array $c): ?array
