@@ -21,7 +21,8 @@ class PullListController extends Controller
     private function spec(string $slug): array
     {
         if (!preg_match('/^[a-z0-9-]{3,60}$/', $slug)) abort(404);
-        $path = resource_path('pull-lists/' . $slug . '.json');
+        $path = storage_path('app/pull-lists/' . $slug . '.json');
+        if (!is_file($path)) $path = resource_path('pull-lists/' . $slug . '.json');
         if (!is_file($path)) abort(404);
         $spec = json_decode(file_get_contents($path), true);
         if (!is_array($spec) || empty($spec['rows'])) abort(404);
@@ -110,7 +111,9 @@ class PullListController extends Controller
             $sku = (string) $r['sku'];
             $p = $products[$sku] ?? null;
             $pr = $p ? ($prices[$p->id] ?? null) : null;
-            $img = ($p && $p->image) ? asset('/uploads/img/' . rawurlencode($p->image)) : ($r['image'] ?? null);
+            // Website cover first (matched by SKU); some ERP photos are of the wrong album.
+            $img = $r['image'] ?? null;
+            if (!$img && $p && $p->image) $img = asset('/uploads/img/' . rawurlencode($p->image));
             $web = (!$p && strpos($sku, 'DISCOGS-') === 0) ? $this->website($sku) : null;
             if ($p) {
                 $store = $storeOf[$p->id] ?? null;
@@ -175,8 +178,77 @@ class PullListController extends Controller
             'tot' => $tot,
             'canSeeCost' => auth()->user()->can('view_purchase_price'),
             // Money totals are for the owners only (Sarah 8, Jon 1), Sarah 12/1/26.
-            'isOwner' => in_array((int) auth()->id(), [1, 8], true),
+            'isOwner' => $this->isOwner(),
         ]);
+    }
+
+
+    private function isOwner(): bool
+    {
+        return in_array((int) auth()->id(), [1, 8], true);
+    }
+
+    /** All pull lists, newest first, plus the form to start a new one (owners). */
+    public function index()
+    {
+        $lists = [];
+        foreach (array_merge(glob(resource_path('pull-lists/*.json')) ?: [], glob(storage_path('app/pull-lists/*.json')) ?: []) as $f) {
+            if (substr($f, -11) === '-state.json') continue;
+            $d = json_decode(@file_get_contents($f), true);
+            if (!is_array($d) || empty($d['slug'])) continue;
+            $state = $this->loadState($d['slug']);
+            $picked = 0;
+            foreach ($state as $st) if (($st['status'] ?? '') === 'picked' || !empty($st['pulled'])) $picked++;
+            $lists[$d['slug']] = ['slug' => $d['slug'], 'title' => $d['title'] ?? $d['slug'], 'due' => $d['due'] ?? '', 'count' => count($d['rows'] ?? []), 'picked' => $picked, 'created' => $d['created'] ?? ''];
+        }
+        uasort($lists, fn ($a, $b) => strcmp($b['created'], $a['created']));
+        return view('pull_lists.index', ['lists' => array_values($lists), 'isOwner' => $this->isOwner()]);
+    }
+
+    /**
+     * New pull list from pasted lines (owners only). Each line: ERP product id
+     * or SKU, then the customer's price, separated by a comma or tab.
+     */
+    public function store(Request $request)
+    {
+        if (!$this->isOwner()) abort(403);
+        $business_id = $request->session()->get('user.business_id');
+        $title = trim((string) $request->input('title'));
+        $customer = trim((string) $request->input('customer'));
+        if ($title === '' || $customer === '') return back()->with('status', ['success' => 0, 'msg' => 'Add a name and the customer.']);
+        $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($title)), '-');
+        $slug = substr($slug ?: 'list', 0, 50);
+        $base = $slug; $i = 2;
+        while (is_file(storage_path('app/pull-lists/' . $slug . '.json')) || is_file(resource_path('pull-lists/' . $slug . '.json'))) $slug = $base . '-' . $i++;
+
+        $rows = []; $missing = [];
+        foreach (preg_split('/\r\n|\r|\n/', (string) $request->input('lines')) as $line) {
+            $line = trim($line);
+            if ($line === '') continue;
+            $parts = preg_split('/\s*[,\t]\s*/', $line);
+            $key = trim($parts[0] ?? '');
+            $price = (float) preg_replace('/[^0-9.]/', '', $parts[1] ?? '0');
+            $q = DB::table('products')->where('business_id', $business_id);
+            $p = ctype_digit($key) ? (clone $q)->where('id', (int) $key)->first(['id', 'sku', 'name']) : null;
+            if (!$p) $p = (clone $q)->where('sku', $key)->first(['id', 'sku', 'name']);
+            if (!$p && preg_match('/^POS-(\d+)$/i', $key, $m)) $p = (clone $q)->where('id', (int) $m[1])->first(['id', 'sku', 'name']);
+            if (!$p) { $missing[] = $key; continue; }
+            $rows[] = ['sku' => (string) $p->sku, 'erp_id' => (int) $p->id, 'title' => $p->name, 'client_price' => $price];
+        }
+        if (!$rows) return back()->with('status', ['success' => 0, 'msg' => 'None of those lines matched an ERP product.']);
+
+        $spec = [
+            'slug' => $slug, 'title' => $title, 'customer' => $customer,
+            'due' => trim((string) $request->input('due')),
+            'created' => now()->timezone('America/Los_Angeles')->format('Y-m-d H:i'),
+            'steps' => array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) $request->input('steps'))))),
+            'rows' => $rows,
+        ];
+        $dir = storage_path('app/pull-lists');
+        if (!is_dir($dir)) @mkdir($dir, 0775, true);
+        file_put_contents($dir . '/' . $slug . '.json', json_encode($spec, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        $msg = count($rows) . ' records added.' . ($missing ? ' Not found in the ERP: ' . implode(', ', array_slice($missing, 0, 20)) : '');
+        return redirect('/pull-lists/' . $slug)->with('status', ['success' => 1, 'msg' => $msg]);
     }
 
     /** Live website product (Discogs warehouse listings aren't ERP products). Cached 5 minutes. */

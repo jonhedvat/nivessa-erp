@@ -1287,6 +1287,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // Weekly Reorder (Jon's spreadsheet process as one page, Sarah 2026-10-08)
     Route::get('/reports/reorder', 'ReorderController@index');
     // Pull lists for big customer orders: checkbox + note per record (Sarah, 2026-12-01)
+    Route::get('/pull-lists', 'PullListController@index');
+    Route::post('/pull-lists', 'PullListController@store');
     Route::get('/pull-lists/{slug}', 'PullListController@show')->where('slug', '[a-z0-9-]+');
     Route::post('/pull-lists/{slug}/save', 'PullListController@save')->where('slug', '[a-z0-9-]+');
     Route::get('/reports/shelf-count', 'ShelfCountController@index');

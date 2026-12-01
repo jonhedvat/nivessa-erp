@@ -20,10 +20,18 @@
     table.pl th { background:#3B2E2A; color:#FFEE94; font-size:12px; padding:6px; cursor:pointer; user-select:none; white-space:nowrap; }
     table.pl th .pl-arrow { color:#fff; font-size:10px; margin-left:3px; }
     table.pl td { vertical-align:middle !important; padding:6px !important; border-top:1px solid #e5e5e5; }
-    table.pl img { width:64px; height:64px; object-fit:cover; border-radius:3px; display:block; }
-    .pl-noimg { width:64px; height:64px; background:#eee; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#444; }
+    table.pl img { width:110px; height:110px; object-fit:cover; border-radius:4px; display:block; box-shadow:0 1px 3px rgba(0,0,0,.25); }
+    .pl-noimg { width:110px; height:110px; background:#eee; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#444; }
     table.pl tr.done td { background:#eef8ee; }
     table.pl tr.cf td { background:#fdecec; }
+    td.pl-status { width:150px; min-width:150px; }
+    .pl-btns { display:flex; gap:6px; margin-top:6px; }
+    .pl-btns button { flex:1; border:0; border-radius:4px; padding:6px 4px; font-size:12px; font-weight:700; white-space:nowrap; color:#fff; }
+    .pl-b-pick { background:#2e7d32; } .pl-b-cf { background:#b91c1c; }
+    .pl-undo { border:0; background:none; color:#333; text-decoration:underline; font-size:12px; padding:4px 0 0; }
+    tr:not(.done):not(.cf) .pl-undo { visibility:hidden; }
+    table.pl td.pl-grade { white-space:nowrap; }
+    table.pl td a { color:#1a1a1a; font-weight:600; }
     .pl-chip { display:inline-block; padding:2px 9px; border-radius:10px; font-size:12px; font-weight:700; background:#eee; color:#222; }
     tr.done .pl-chip { background:#2e7d32; color:#fff; }
     tr.cf .pl-chip { background:#b91c1c; color:#fff; }
@@ -37,6 +45,7 @@
 <section class="content">
   <div class="box box-solid"><div class="box-body">
     <div class="pl-head">
+        <p style="margin:0 0 6px"><a href="/pull-lists">All pull lists</a></p>
         <h1>Pull List: {{ $spec['title'] }}</h1>
         <p>{{ count($rows) }} records for {{ $spec['due'] }}.</p>
         <ul class="pl-steps">@foreach($spec['steps'] as $s)<li>{{ $s }}</li>@endforeach</ul>
@@ -66,17 +75,17 @@
         <tbody>
         @foreach($list as $r)
         <tr data-sku="{{ $r['sku'] }}" data-status="{{ $r['status'] }}" class="{{ $r['status'] === 'picked' ? 'done' : ($r['status'] === 'cant_find' ? 'cf' : '') }}" data-note="{{ $r['note'] !== '' ? 1 : 0 }}">
-            <td style="min-width:120px"><span class="pl-chip">{{ $r['status'] === 'picked' ? 'Picked' : ($r['status'] === 'cant_find' ? "Can't find" : 'Not picked') }}</span>
-                <div style="margin-top:5px;display:flex;gap:4px;flex-wrap:wrap">
-                <button type="button" class="btn btn-xs btn-success pl-set" data-s="picked">Picked</button>
-                <button type="button" class="btn btn-xs btn-danger pl-set" data-s="cant_find">Can't find</button>
-                <button type="button" class="btn btn-xs btn-default pl-set" data-s="">Undo</button></div></td>
+            <td class="pl-status"><span class="pl-chip">{{ $r['status'] === 'picked' ? 'Picked' : ($r['status'] === 'cant_find' ? "Can't find" : 'Not picked') }}</span>
+                <div class="pl-btns">
+                <button type="button" class="pl-set pl-b-pick" data-s="picked">Picked</button>
+                <button type="button" class="pl-set pl-b-cf" data-s="cant_find">Can't find</button>
+                </div><button type="button" class="pl-set pl-undo" data-s="">Undo</button></td>
             <td>@if($r['image'])<img src="{{ $r['image'] }}" alt="" loading="lazy">@else<div class="pl-noimg">No cover</div>@endif</td>
             <td>{{ $r['section'] }}</td>
             <td>{{ $r['artist'] }}</td>
             <td>@if($r['product_id'])<a href="/products/{{ $r['product_id'] }}/edit" target="_blank">{{ $r['title'] }}</a>@else{{ $r['title'] }}@endif
                 @if($r['replaces'] !== '')<div class="pl-who">Replaces {{ $r['replaces'] }}</div>@endif</td>
-            <td>{{ $r['grade'] !== '' ? $r['grade'] : 'Not graded' }}</td>
+            <td class="pl-grade">{{ $r['grade'] !== '' ? $r['grade'] : 'Not graded' }}</td>
             <td class="pl-r">{{ $money($r['our_price']) }}</td>
             <td class="pl-r">{{ $money($r['client_price']) }}</td>
             @if($canSeeCost)<td class="pl-r">{{ $money($r['cost']) }}</td>@endif
