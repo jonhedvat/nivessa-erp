@@ -29,13 +29,14 @@
     .pl-btns { display:flex; gap:6px; }
     .pl-btns button { flex:1; border:0; border-radius:4px; padding:6px 4px; font-size:12px; font-weight:700; white-space:nowrap; color:#fff; }
     .pl-b-pick { background:#2e7d32; } .pl-b-cf { background:#b91c1c; }
-    .pl-undo { border:0; background:none; color:#333; text-decoration:underline; font-size:12px; padding:4px 0 0; }
-    tr:not(.done):not(.cf) .pl-undo { visibility:hidden; }
+    .pl-undo { border:0; background:none; color:#333; text-decoration:underline; font-size:12px; padding:4px 0 0; display:block; }
+    tr:not(.done):not(.cf) .pl-undo { display:none; }
     table.pl td.pl-grade { white-space:nowrap; }
     table.pl td a { color:#1a1a1a; font-weight:600; }
-    .pl-chip { display:inline-block; padding:6px 12px; border-radius:14px; font-size:14px; font-weight:800; background:#fff3cd; color:#7a4b00; border:2px solid #e0a800; white-space:nowrap; }
-    tr.done .pl-chip { background:#2e7d32; color:#fff; border-color:#2e7d32; }
-    tr.cf .pl-chip { background:#b91c1c; color:#fff; border-color:#b91c1c; }
+    .pl-chip { display:inline-flex; align-items:center; gap:7px; font-size:14px; font-weight:700; color:#555; white-space:nowrap; }
+    .pl-chip::before { content:""; width:11px; height:11px; border-radius:50%; background:#c4c4c4; flex:none; }
+    tr.done .pl-chip { color:#1b5e20; } tr.done .pl-chip::before { background:#2e7d32; }
+    tr.cf .pl-chip { color:#b91c1c; } tr.cf .pl-chip::before { background:#b91c1c; }
     table.pl input[type=checkbox] { width:22px; height:22px; }
     table.pl textarea { width:100%; min-width:160px; font-size:13px; padding:4px; border:1px solid #ccc; border-radius:3px; }
     .pl-who { font-size:11px; color:#444; }
