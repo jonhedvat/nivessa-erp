@@ -158,7 +158,12 @@ class PullListController extends Controller
         }
 
         $order = ['Hollywood Warehouse (Discogs)' => 0, 'Hollywood' => 1, 'Pico (bring to Hollywood)' => 2];
-        usort($rows, function ($a, $b) use ($order) { return ($order[$a['where']] ?? 9) <=> ($order[$b['where']] ?? 9); });
+        // Within each store, walk the bins in order (FL62, FL65, FL338A...), then artist. Sarah 12/1/26.
+        usort($rows, function ($a, $b) use ($order) {
+            return (($order[$a['where']] ?? 9) <=> ($order[$b['where']] ?? 9))
+                ?: strnatcasecmp(str_replace(' ', '', $a['section']), str_replace(' ', '', $b['section']))
+                ?: strcasecmp($a['artist'], $b['artist']);
+        });
 
         return view('pull_lists.show', [
             'spec' => $spec,
