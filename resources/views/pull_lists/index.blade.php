@@ -29,7 +29,7 @@
             <td>{{ $l['due'] }}</td>
             <td>{{ $l['count'] }}</td>
             <td>{{ $l['picked'] }} of {{ $l['count'] }}</td>
-            <td>{{ $l['created'] }}</td>
+            <td>{{ $l['created'] ? \Carbon\Carbon::parse($l['created'])->format('m/d/y g:ia') : '' }}</td>
         </tr>
         @endforeach
         </tbody>
@@ -47,7 +47,7 @@
         <label for="pll-customer">Customer</label>
         <input id="pll-customer" name="customer" placeholder="Acme" required>
         <label for="pll-due">Due</label>
-        <input id="pll-due" name="due" placeholder="Fri 12/18/2026">
+        <input id="pll-due" name="due" placeholder="Fri 12/18/26">
         <label for="pll-lines">Records</label>
         <textarea id="pll-lines" name="lines" rows="10" placeholder="POS-39049, 20&#10;0194397170511, 35&#10;153667, 20" required></textarea>
         <p class="hint">One record per line: the SKU or ERP product id, a comma, then the customer's price. Cover, grade, bin, store, our price and cost fill in from the ERP.</p>
