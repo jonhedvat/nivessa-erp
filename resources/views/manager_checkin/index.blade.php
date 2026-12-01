@@ -309,7 +309,7 @@
             @endif
             @forelse($oneOnOnes as $o)
                 <div class="upd-person">
-                    <div class="who">{{ date('m/d/y', strtotime($o['date'])) }}</div>
+                    <div class="who">{{ date('m/d/y', strtotime($o['date'])) }} @if(!empty($o['created_at'])) <span style="font-weight:600;">(saved {{ date('m/d/y g:i A', strtotime($o['created_at'])) }})</span> @endif</div>
                     <div class="ans" style="margin-top:0;">{!! $ciLinks($o['text']) !!}</div>
                 </div>
             @empty
@@ -440,7 +440,7 @@
                     <span class="entry-name">{{ $r['employee_name'] }}</span>
                     <span class="rating {{ $r['rating'] }}">{{ $ratings[$r['rating']] ?? $r['rating'] }}</span>
                 </div>
-                <div class="entry-meta">{{ \Carbon\Carbon::parse($r['date'])->format('m/d/y') }} - by {{ $r['manager_name'] }}
+                <div class="entry-meta">{{ \Carbon\Carbon::parse($r['date'])->format('m/d/y') }} - by {{ $r['manager_name'] }} @if(!empty($r['created_at'])) - saved {{ \Carbon\Carbon::parse($r['created_at'])->format('m/d/y g:i A') }} @endif
                     @if($isAdmin)
                         <form method="POST" action="{{ url('/manager-checkins/delete') }}" style="display:inline;" onsubmit="return window.confirm('Delete this check-in?');">
                             {{ csrf_field() }}
