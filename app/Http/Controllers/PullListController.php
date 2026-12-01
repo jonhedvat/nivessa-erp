@@ -141,7 +141,7 @@ class PullListController extends Controller
             $row = [
                 'sku' => $sku,
                 'product_id' => $p->id ?? null,
-                'artist' => ($p && !empty($p->artist)) ? $p->artist : ($r['artist'] ?? ''),
+                'artist' => ($p && !empty($p->artist) && !in_array(strtolower(trim($p->artist)), ['various artists', 'various', 'unknown artist'], true)) ? $p->artist : ($r['artist'] ?? ($p->artist ?? '')),
                 'title' => ($p && !empty($p->name)) ? $p->name : ($r['title'] ?? ''),
                 'where' => $where,
                 'section' => $section,
