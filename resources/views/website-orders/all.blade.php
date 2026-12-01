@@ -13,6 +13,8 @@
   .ao-src a.on { color:#1e40af; text-decoration:underline; text-underline-offset:5px; }
   .ao-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 12px; }
   .ao-bar input { flex:1 1 320px; font-size:15px; padding:9px 12px; border:1px solid #d1d5db; border-radius:8px; }
+  .ao-bar select { font-size:15px; padding:9px 10px; border:1px solid #d1d5db; border-radius:8px; background:#fff; color:#000; }
+  .ao-bar label { font-weight:700; display:flex; gap:6px; align-items:center; margin:0; }
   .ao-bar button { font-size:15px; padding:9px 16px; border:none; border-radius:8px; background:#1e3a8a; color:#fff; font-weight:700; }
   .ao-scroll { overflow-x:auto; background:#fff; border:1px solid #e5e7eb; border-radius:10px; }
   .ao-tbl { width:100%; min-width:1200px; border-collapse:collapse; font-size:14px; }
@@ -42,17 +44,29 @@
   <form method="GET" action="{{ route('website-orders.all') }}" class="ao-bar">
     <input type="hidden" name="source" value="{{ $source }}">
     <input type="text" name="q" value="{{ $q }}" placeholder="{{ $source === 'discogs' ? 'Buyer, order number or item' : 'Name, email, order number or item' }}">
+    <label>Status
+      <select name="status" onchange="this.form.submit()">
+        <option value="">All</option>
+        @foreach($statuses as $st)<option value="{{ $st }}" {{ $status === $st ? 'selected' : '' }}>{{ ucwords(str_replace('_', ' ', $st)) }}</option>@endforeach
+        @if($status !== '' && !in_array($status, $statuses, true))<option value="{{ $status }}" selected>{{ ucwords(str_replace('_', ' ', $status)) }}</option>@endif
+      </select>
+    </label>
+    <label>Rows
+      <select name="per" onchange="this.form.submit()">
+        @foreach([25, 50, 100, 200, 500] as $n)<option value="{{ $n }}" {{ $per === $n ? 'selected' : '' }}>{{ $n }}</option>@endforeach
+      </select>
+    </label>
     <button type="submit">Search</button>
-    @if($q !== '')<a href="{{ route('website-orders.all', ['source' => $source]) }}" style="color:#000;font-weight:600;">Clear</a>@endif
+    @if($q !== '' || $status !== '')<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'per' => $per !== 100 ? $per : null])) }}" style="color:#000;font-weight:600;">Clear</a>@endif
   </form>
   @if($error)
     <div style="padding:14px;background:#fff;border:1px solid #fecaca;border-radius:8px;">{{ $error }}</div>
   @else
     @php $from = $total ? ($page - 1) * $per + 1 : 0; $to = min($total, $page * $per); @endphp
     <div class="ao-pager">
-      <span>{{ number_format($total) }} {{ $total === 1 ? 'order' : 'orders' }}{{ $q !== '' ? ' matching "' . $q . '"' : '' }}. Showing {{ $from }} to {{ $to }}.</span>
-      @if($page > 1)<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'q' => $q, 'page' => $page - 1])) }}">&larr; Newer</a>@endif
-      @if($to < $total)<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'q' => $q, 'page' => $page + 1])) }}">Older &rarr;</a>@endif
+      <span>{{ number_format($total) }} {{ $total === 1 ? 'order' : 'orders' }}{{ $status !== '' ? ' with status ' . ucwords(str_replace('_', ' ', $status)) : '' }}{{ $q !== '' ? ' matching "' . $q . '"' : '' }}. Showing {{ $from }} to {{ $to }}.</span>
+      @if($page > 1)<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'q' => $q, 'status' => $status, 'per' => $per !== 100 ? $per : null, 'page' => $page - 1])) }}">&larr; Newer</a>@endif
+      @if($to < $total)<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'q' => $q, 'status' => $status, 'per' => $per !== 100 ? $per : null, 'page' => $page + 1])) }}">Older &rarr;</a>@endif
     </div>
     <div class="ao-scroll">
       <table class="ao-tbl">
@@ -114,8 +128,8 @@
       </table>
     </div>
     <div class="ao-pager">
-      @if($page > 1)<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'q' => $q, 'page' => $page - 1])) }}">&larr; Newer</a>@endif
-      @if($to < $total)<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'q' => $q, 'page' => $page + 1])) }}">Older &rarr;</a>@endif
+      @if($page > 1)<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'q' => $q, 'status' => $status, 'per' => $per !== 100 ? $per : null, 'page' => $page - 1])) }}">&larr; Newer</a>@endif
+      @if($to < $total)<a href="{{ route('website-orders.all', array_filter(['source' => $source, 'q' => $q, 'status' => $status, 'per' => $per !== 100 ? $per : null, 'page' => $page + 1])) }}">Older &rarr;</a>@endif
     </div>
   @endif
 </div>

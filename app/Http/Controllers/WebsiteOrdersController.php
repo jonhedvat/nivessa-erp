@@ -1493,15 +1493,20 @@ class WebsiteOrdersController extends Controller
         $source = $request->query('source') === 'discogs' ? 'discogs' : 'website';
         $page = max(1, (int) $request->query('page', 1));
         $q = trim((string) $request->query('q', ''));
-        $resp = $this->websiteApi('GET', '/erp/orders/all?' . http_build_query(['source' => $source, 'page' => $page, 'per' => 100, 'q' => $q]), null, 30);
+        // Status + Rows dropdowns (Sarah, 2026-12-01)
+        $status = trim((string) $request->query('status', ''));
+        $per = in_array((int) $request->query('per'), [25, 50, 100, 200, 500], true) ? (int) $request->query('per') : 100;
+        $resp = $this->websiteApi('GET', '/erp/orders/all?' . http_build_query(['source' => $source, 'page' => $page, 'per' => $per, 'q' => $q, 'status' => $status]), null, 30);
         $ok = ($resp['success'] ?? false) === true;
         return view('website-orders.all', [
             'source' => $source,
             'page' => $page,
             'q' => $q,
+            'status' => $status,
+            'statuses' => $ok ? ($resp['statuses'] ?? []) : [],
             'rows' => $ok ? ($resp['data'] ?? []) : [],
             'total' => $ok ? (int) ($resp['total'] ?? 0) : 0,
-            'per' => 100,
+            'per' => $per,
             'error' => $ok ? null : (($resp['message'] ?? null) ?: 'Could not reach the website.'),
         ]);
     }
