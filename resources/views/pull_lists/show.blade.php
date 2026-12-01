@@ -24,17 +24,18 @@
     .pl-noimg { width:110px; height:110px; background:#eee; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#444; }
     table.pl tr.done td { background:#eef8ee; }
     table.pl tr.cf td { background:#fdecec; }
-    td.pl-status { width:150px; min-width:150px; }
-    .pl-btns { display:flex; gap:6px; margin-top:6px; }
+    td.pl-action { width:150px; min-width:150px; }
+    td.pl-status { width:110px; }
+    .pl-btns { display:flex; gap:6px; }
     .pl-btns button { flex:1; border:0; border-radius:4px; padding:6px 4px; font-size:12px; font-weight:700; white-space:nowrap; color:#fff; }
     .pl-b-pick { background:#2e7d32; } .pl-b-cf { background:#b91c1c; }
     .pl-undo { border:0; background:none; color:#333; text-decoration:underline; font-size:12px; padding:4px 0 0; }
     tr:not(.done):not(.cf) .pl-undo { visibility:hidden; }
     table.pl td.pl-grade { white-space:nowrap; }
     table.pl td a { color:#1a1a1a; font-weight:600; }
-    .pl-chip { display:inline-block; padding:2px 9px; border-radius:10px; font-size:12px; font-weight:700; background:#eee; color:#222; }
-    tr.done .pl-chip { background:#2e7d32; color:#fff; }
-    tr.cf .pl-chip { background:#b91c1c; color:#fff; }
+    .pl-chip { display:inline-block; padding:6px 12px; border-radius:14px; font-size:14px; font-weight:800; background:#fff3cd; color:#7a4b00; border:2px solid #e0a800; white-space:nowrap; }
+    tr.done .pl-chip { background:#2e7d32; color:#fff; border-color:#2e7d32; }
+    tr.cf .pl-chip { background:#b91c1c; color:#fff; border-color:#b91c1c; }
     table.pl input[type=checkbox] { width:22px; height:22px; }
     table.pl textarea { width:100%; min-width:160px; font-size:13px; padding:4px; border:1px solid #ccc; border-radius:3px; }
     .pl-who { font-size:11px; color:#444; }
@@ -67,7 +68,7 @@
     <div style="overflow-x:auto">
     <table class="table pl">
         <thead><tr>
-            <th>Status</th><th>Cover</th><th>Bin / Section</th><th>Artist</th><th>Title</th><th>Grade</th>
+            <th>Action</th><th>Status</th><th>Cover</th><th>Bin / Section</th><th>Artist</th><th>Title</th><th>Grade</th>
             <th class="pl-r">Our price</th><th class="pl-r">{{ $spec['customer'] }} price</th>
             @if($canSeeCost)<th class="pl-r">Our cost</th>@endif
             <th>In stock</th><th>SKU</th><th>Note</th>
@@ -75,11 +76,11 @@
         <tbody>
         @foreach($list as $r)
         <tr data-sku="{{ $r['sku'] }}" data-status="{{ $r['status'] }}" class="{{ $r['status'] === 'picked' ? 'done' : ($r['status'] === 'cant_find' ? 'cf' : '') }}" data-note="{{ $r['note'] !== '' ? 1 : 0 }}">
-            <td class="pl-status"><span class="pl-chip">{{ $r['status'] === 'picked' ? 'Picked' : ($r['status'] === 'cant_find' ? "Can't find" : 'Not picked') }}</span>
-                <div class="pl-btns">
+            <td class="pl-action"><div class="pl-btns">
                 <button type="button" class="pl-set pl-b-pick" data-s="picked">Picked</button>
                 <button type="button" class="pl-set pl-b-cf" data-s="cant_find">Can't find</button>
                 </div><button type="button" class="pl-set pl-undo" data-s="">Undo</button></td>
+            <td class="pl-status"><span class="pl-chip">{{ $r['status'] === 'picked' ? 'Picked' : ($r['status'] === 'cant_find' ? "Can't find" : 'Not picked') }}</span></td>
             <td>@if($r['image'])<img src="{{ $r['image'] }}" alt="" loading="lazy">@else<div class="pl-noimg">No cover</div>@endif</td>
             <td>{{ $r['section'] }}</td>
             <td>{{ $r['artist'] }}</td>
@@ -176,13 +177,13 @@
         var ths = table.querySelectorAll('thead th');
         ths.forEach(function (th, i) {
             th.addEventListener('click', function () {
-                if (i === 1) return; // cover
+                if (i === 0 || i === 2) return; // action buttons, cover
                 var dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
                 ths.forEach(function (x) { delete x.dataset.dir; var a = x.querySelector('.pl-arrow'); if (a) a.remove(); });
                 th.dataset.dir = dir;
                 th.insertAdjacentHTML('beforeend', '<span class="pl-arrow">' + (dir === 'asc' ? '▲' : '▼') + '</span>');
                 var key = function (tr) {
-                    if (i === 0) return tr.dataset.status || 'a';
+                    if (i === 1) return tr.dataset.status || 'a';
                     var c = tr.children[i];
                     if (!c) return '';
                     var ta = c.querySelector('textarea');
