@@ -872,7 +872,7 @@ HTML;
                     <hr>
                     <h4 class="bfc-step"><span class="bfc-step-num">2</span> What are they selling?</h4>
                     <div id="bfc_items_gate_hint" class="bfc-items-gate-hint" style="display:none;">
-                        <i class="fa fa-lock"></i> Fill in the seller first (pick their account, or type a first name and phone). Then you can add items.
+                        <i class="fa fa-lock"></i> Fill in the seller first (pick their account, or type a first name and a phone or email). Then you can add items.
                     </div>
                     {{-- Jon 2026-10-26: how to get an eBay recently sold price + link. Shown while any line is eBay-priced. --}}
                     <details id="bfc_ebay_help" class="bfc-ebay-help" style="display:none;" open>
@@ -1590,7 +1590,7 @@ HTML;
         // Re-evaluate the gate on any seller-field change (plain inputs + the
         // mode dropdown fire input/change and delegate fine from document).
         $(document).on('input change',
-            '#buy_offer_form input[name="seller_first_name"], #buy_offer_form input[name="seller_phone"], #seller_mode',
+            '#buy_offer_form input[name="seller_first_name"], #buy_offer_form input[name="seller_phone"], #buy_offer_form input[name="seller_email"], #seller_mode',
             bfcApplyItemsGate);
         // #contact_id is a select2 picker. Its select2:select event does NOT
         // reliably bubble to a delegated document handler in this build (an
