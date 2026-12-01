@@ -1290,7 +1290,6 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/pull-lists', 'PullListController@index');
     Route::post('/pull-lists', 'PullListController@store');
     Route::get('/pull-lists/{slug}', 'PullListController@show')->where('slug', '[a-z0-9-]+');
-    Route::post('/pull-lists/{slug}/save', 'PullListController@save')->where('slug', '[a-z0-9-]+');
     Route::get('/reports/shelf-count', 'ShelfCountController@index');
     Route::get('/reports/shelf-count/bin', 'ShelfCountController@bin');
     Route::get('/reports/shelf-count/lookup', 'ShelfCountController@lookup');
@@ -2548,4 +2547,6 @@ Route::post('updateStock' , [\App\Http\Controllers\ProductController::class , 'u
 // In-ERP "Ask the ERP" help assistant (floating widget on every page).
 Route::middleware(['setData', 'auth', 'SetSessionData'])->group(function () {
     Route::post('help-assistant/message', 'HelpAssistantController@message')->name('help-assistant.message');
+    // Pull list Picked / Can't find / note saves: kept out of the AdminSidebarMenu group, which made each save take 10-18s.
+    Route::post('/pull-lists/{slug}/save', 'PullListController@save')->where('slug', '[a-z0-9-]+');
 });
