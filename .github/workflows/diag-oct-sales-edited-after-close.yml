@@ -1,0 +1,61 @@
+name: Diag Oct 2026 sales changed after 11/3 (read-only)
+on:
+  workflow_dispatch:
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: October sales created or changed after 2026-11-03 (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            // READ-ONLY. October 2026 sells (LA dates; transaction_date stored local) per location.
+            $from = '2026-10-01 00:00:00'; $to = '2026-10-31 23:59:59'; $cut = '2026-11-03 12:00:00';
+            $base = fn() => \DB::table('transactions as t')->where('t.type','sell')->where('t.status','final')->whereBetween('t.transaction_date',[$from,$to]);
+            echo "== Oct sells by location: all vs created after $cut vs updated after $cut\n";
+            foreach ($base()->leftJoin('business_locations as bl','bl.id','=','t.location_id')->selectRaw("bl.name loc, count(*) n, round(sum(t.total_before_tax),2) amt, sum(t.created_at > ?) n_created_late, round(sum(case when t.created_at > ? then t.total_before_tax else 0 end),2) amt_created_late, sum(t.updated_at > ?) n_upd_late, round(sum(case when t.updated_at > ? then t.total_before_tax else 0 end),2) amt_upd_late",[$cut,$cut,$cut,$cut])->groupBy('bl.name')->get() as $r) echo json_encode($r)."\n";
+            echo "\n== Created late: by location, creator, import_source, is_whatnot, created date\n";
+            $hasImp = \Schema::hasColumn('transactions','import_source');
+            foreach ($base()->where('t.created_at','>',$cut)->leftJoin('business_locations as bl','bl.id','=','t.location_id')->leftJoin('users as u','u.id','=','t.created_by')->selectRaw("bl.name loc, u.username, ".($hasImp?"t.import_source":"'' import_source").", t.is_whatnot, date(t.created_at) cdate, count(*) n, round(sum(t.total_before_tax),2) amt")->groupBy('loc','u.username','import_source','t.is_whatnot','cdate')->orderBy('cdate')->get() as $r) echo json_encode($r)."\n";
+            echo "\n== Updated late (created before cut): by location, updated date\n";
+            foreach ($base()->where('t.created_at','<=',$cut)->where('t.updated_at','>',$cut)->leftJoin('business_locations as bl','bl.id','=','t.location_id')->selectRaw("bl.name loc, date(t.updated_at) udate, count(*) n, round(sum(t.total_before_tax),2) amt")->groupBy('loc','udate')->orderBy('udate')->get() as $r) echo json_encode($r)."\n";
+            echo "\n== Sell lines on Oct sells created after cut, by location and line created date\n";
+            foreach ($base()->join('transaction_sell_lines as l','l.transaction_id','=','t.id')->where('l.created_at','>',$cut)->leftJoin('business_locations as bl','bl.id','=','t.location_id')->selectRaw("bl.name loc, date(l.created_at) d, count(*) n, round(sum(l.unit_price*l.quantity),2) amt")->groupBy('loc','d')->orderBy('d')->get() as $r) echo json_encode($r)."\n";
+            echo "\n== Activity log entries on Oct sells after cut (who, what)\n";
+            if (\Schema::hasTable('activity_log')) {
+              $ids = $base()->pluck('t.id');
+              foreach (\DB::table('activity_log as a')->leftJoin('users as u','u.id','=','a.causer_id')->where('a.subject_type','like','%Transaction')->whereIn('a.subject_id',$ids)->where('a.created_at','>',$cut)->selectRaw("u.username, a.description, date(a.created_at) d, count(*) n")->groupBy('u.username','a.description','d')->orderBy('d')->get() as $r) echo json_encode($r)."\n";
+            } else echo "no activity_log table\n";
+            echo "\n== Sample of 25 late-created Oct sells\n";
+            foreach ($base()->where('t.created_at','>',$cut)->leftJoin('business_locations as bl','bl.id','=','t.location_id')->leftJoin('users as u','u.id','=','t.created_by')->orderBy('t.id')->limit(25)->get(['t.id','t.invoice_no','t.transaction_date','t.created_at','bl.name as loc','u.username','t.total_before_tax','t.is_whatnot','t.source']) as $r) echo json_encode($r)."\n";
+            PHP
