@@ -30,7 +30,8 @@
    "client_price": 20,
    "image": "https://i.discogs.com/uQ2SeAyBl5jRxe8GDcbsaBwMQ1wf4XNHMzsRzqnXc3k/rs:fit/g:sm/q:90/h:496/w:496/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIwMTgw/NjQtMTQwNjcxNTg5/My05OTkzLmpwZWc.jpeg",
    "erp_id": null,
-   "discogs_listing_id": "3904098775"
+   "discogs_listing_id": "3904098775",
+   "web_price": 14.21
   },
   {
    "sku": "DISCOGS-3904846768-1768771081891",
@@ -41,7 +42,8 @@
    "client_price": 20,
    "image": "https://i.discogs.com/DSgeNfJnCNHCneCHTk97QI1yN7dR_U4MAiUjrwPjo70/rs:fit/g:sm/q:90/h:596/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTUzODQ0/MDUtMTM5MjA0NTk0/Ny0zMDYwLmpwZWc.jpeg",
    "erp_id": null,
-   "discogs_listing_id": "3904846768"
+   "discogs_listing_id": "3904846768",
+   "web_price": 13.5
   },
   {
    "sku": "POS-39073",
@@ -74,7 +76,8 @@
    "client_price": 20,
    "image": null,
    "erp_id": null,
-   "discogs_listing_id": "3993874606"
+   "discogs_listing_id": "3993874606",
+   "web_price": 14.3
   },
   {
    "sku": "POS-38964",
@@ -96,7 +99,8 @@
    "client_price": 20,
    "image": null,
    "erp_id": null,
-   "discogs_listing_id": "4015358209"
+   "discogs_listing_id": "4015358209",
+   "web_price": 13.0
   },
   {
    "sku": "DISCOGS-4016536273",
@@ -107,7 +111,8 @@
    "client_price": 20,
    "image": "https://i.discogs.com/zRCPG59gZX3jee8vcn53wWCX4XbVsrpgVGkxLUJjk3U/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQzMzYy/MS0xMzY5MTQyMDI5/LTQ2MzguanBlZw.jpeg",
    "erp_id": null,
-   "discogs_listing_id": "4016536273"
+   "discogs_listing_id": "4016536273",
+   "web_price": 16.95
   },
   {
    "sku": "DISCOGS-4042492615",
@@ -118,7 +123,8 @@
    "client_price": 20,
    "image": null,
    "erp_id": null,
-   "discogs_listing_id": "4042492615"
+   "discogs_listing_id": "4042492615",
+   "web_price": 14.5
   },
   {
    "sku": "DISCOGS-4042488967",
@@ -129,7 +135,8 @@
    "client_price": 20,
    "image": "https://i.discogs.com/d8pq4A893f1z0G5kaDNFJesOVrDIRt9lgvYd0lHfRgQ/rs:fit/g:sm/q:90/h:600/w:599/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzODUw/NDkyLTE1NjI1MzIy/NzctMzU0MC5qcGVn.jpeg",
    "erp_id": null,
-   "discogs_listing_id": "4042488967"
+   "discogs_listing_id": "4042488967",
+   "web_price": 14.99
   },
   {
    "sku": "DISCOGS-3823623836",
@@ -140,7 +147,8 @@
    "client_price": 20,
    "image": "https://i.discogs.com/BxSyo0Yt2SwLkT_ZnQTN-1HQhj5Cllt-cG1ZmHaZGAk/rs:fit/g:sm/q:90/h:600/w:597/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcyNjc5/NS0xNTkzNDU2MDM4/LTMxNzcuanBlZw.jpeg",
    "erp_id": null,
-   "discogs_listing_id": "3823623836"
+   "discogs_listing_id": "3823623836",
+   "web_price": 20.0
   },
   {
    "sku": "DISCOGS-4212525687",
@@ -151,7 +159,8 @@
    "client_price": 20,
    "image": "https://i.discogs.com/fhKoy85m0xNKfcmPgPrClmM7GURK0a9K54D1vtQmf4A/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM5NDQ1/MC0xMzI3NjQ5NjEw/LmpwZWc.jpeg",
    "erp_id": null,
-   "discogs_listing_id": "4212525687"
+   "discogs_listing_id": "4212525687",
+   "web_price": 20.0
   },
   {
    "sku": "0194397170511",
@@ -319,28 +328,6 @@
    "discogs_listing_id": null
   },
   {
-   "sku": "POS-162634",
-   "artist": "Al Green",
-   "title": "Let's Stay Together",
-   "where": "Hollywood Store Floor",
-   "section": "Used R&B / Soul / Funk",
-   "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793209324_6ae233ec4e145.jpg",
-   "erp_id": 162634,
-   "discogs_listing_id": null
-  },
-  {
-   "sku": "POS-152793",
-   "artist": "Aretha Franklin",
-   "title": "Lady Soul",
-   "where": "Hollywood Store Floor",
-   "section": "Used R&B / Soul / Funk",
-   "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789683452_6aac66fc4045a.jpg",
-   "erp_id": 152793,
-   "discogs_listing_id": null
-  },
-  {
    "sku": "POS-170418",
    "artist": "Aretha Franklin",
    "title": "Take It Like You Give It",
@@ -352,37 +339,16 @@
    "discogs_listing_id": null
   },
   {
-   "sku": "POS-153648",
-   "artist": "Chaka Khan",
-   "title": "I Feel For You",
+   "sku": "POS-149691",
+   "artist": "Chic",
+   "title": "C'est Chic",
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1790193394_6ab42ef284cf9.jpg",
-   "erp_id": 153648,
-   "discogs_listing_id": null
-  },
-  {
-   "sku": "POS-162369",
-   "artist": "Chaka Khan",
-   "title": "Naughty",
-   "where": "Hollywood Store Floor",
-   "section": "Used R&B / Soul / Funk",
-   "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793131092_6ae1025450a03.jpg",
-   "erp_id": 162369,
-   "discogs_listing_id": null
-  },
-  {
-   "sku": "POS-164623",
-   "artist": "chic",
-   "title": "good times",
-   "where": "Hollywood Store Floor",
-   "section": "Used R&B / Soul / Funk",
-   "client_price": 20,
-   "image": "https://i.discogs.com/ugAFoJGz7lZj3dRST78zQOPJBjWCYk5x2VvY0RTNf8Q/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTY4MzU2/NDQtMTQyNzgxMTU2/MC01NjI2LmpwZWc.jpeg",
-   "erp_id": 164623,
-   "discogs_listing_id": null
+   "image": "https://i.discogs.com/6WiQyFPoIOSoqv5dyd_oaxyOvId8d6wGGzdI12tvPhs/rs:fit/g:sm/q:90/h:608/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI1MzE3/MTI3LTE2Njk3MTU3/NTctMTM2Ni5qcGVn.jpeg",
+   "erp_id": 149691,
+   "discogs_listing_id": null,
+   "replaces": "chic - good times (sold)"
   },
   {
    "sku": "POS-147508",
@@ -459,17 +425,6 @@
    "client_price": 20,
    "image": "https://playlist.nivessa.com/uploads/img/1789960076_6ab09f8c393e3.jpg",
    "erp_id": 153215,
-   "discogs_listing_id": null
-  },
-  {
-   "sku": "POS-153209",
-   "artist": "The Jackson 5",
-   "title": "Third Album",
-   "where": "Hollywood Store Floor",
-   "section": "Used R&B / Soul / Funk",
-   "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789960074_6ab09f8a9b2e8.jpg",
-   "erp_id": 153209,
    "discogs_listing_id": null
   },
   {
@@ -715,15 +670,16 @@
    "discogs_listing_id": null
   },
   {
-   "sku": "POS-158244",
+   "sku": "ST-2358",
    "artist": "The Beatles",
-   "title": "Abbey Road",
+   "title": "Beatles VI",
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1791836507_6acd415bc0c19.jpg",
-   "erp_id": 158244,
-   "discogs_listing_id": null
+   "image": "https://i.discogs.com/T0AFcytD8AChdxvCWII6wp0Neh2t8l8726bwDz8MP58/rs:fit/g:sm/q:90/h:606/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTg0NzI5/NzAtMTYxMjcyMzg2/MC04ODc0LmpwZWc.jpeg",
+   "erp_id": 41608,
+   "discogs_listing_id": null,
+   "replaces": "The Beatles - Abbey Road (sold)"
   },
   {
    "sku": "POS-162398",
@@ -933,6 +889,66 @@
    "image": "https://i.discogs.com/b4gVcF1WABMxgcRNn2s_jpN1NbqIaJPt20bLmWOhMdI/rs:fit/g:sm/q:90/h:583/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMjky/NjQ0LTE0OTQ3ODQ0/NTItODQxOS5qcGVn.jpeg",
    "erp_id": 144676,
    "discogs_listing_id": null
+  },
+  {
+   "sku": "POS-165801",
+   "artist": "Al Green",
+   "title": "I'm Still In Love With You",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1794433427_6af4e1935c9e6.jpg",
+   "erp_id": 165801,
+   "discogs_listing_id": null,
+   "replaces": "Al Green - Let's Stay Together (sold)"
+  },
+  {
+   "sku": "588099",
+   "artist": "Aretha Franklin",
+   "title": "Aretha: Lady Soul",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/XGY5GbSq3HwgzDE8OHlboxMQyKgzoXqwJl8C_btsJJw/rs:fit/g:sm/q:90/h:438/w:444/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIzODI1/NTEtMTMwMDI1Njk0/OC5qcGVn.jpeg",
+   "erp_id": 22072,
+   "discogs_listing_id": null,
+   "replaces": "Aretha Franklin - Lady Soul (sold)"
+  },
+  {
+   "sku": "POS-169383",
+   "artist": "Chaka Khan",
+   "title": "I Feel For You",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1795118900_6aff5734a1cb6.jpg",
+   "erp_id": 169383,
+   "discogs_listing_id": null,
+   "replaces": "Chaka Khan - I Feel For You (sold)"
+  },
+  {
+   "sku": "W56560",
+   "artist": "Chaka Khan",
+   "title": "Chaka",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/n1RgcxbRo45VSKD-Pu2ex62CliUzUlL9qfjcmKjeeW0/rs:fit/g:sm/q:90/h:417/w:407/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIyOTAz/NTYtMTMwMzE4Njk4/OS5qcGVn.jpeg",
+   "erp_id": 21600,
+   "discogs_listing_id": null,
+   "replaces": "Chaka Khan - Naughty (sold)"
+  },
+  {
+   "sku": "M761L",
+   "artist": "Jackson 5ive",
+   "title": "Skywriter",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/h8bLzkLV65TjZZfub3fxa8cQA_1mjDOY7zttmsGZUDA/rs:fit/g:sm/q:90/h:598/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTk5NjYx/MDAtMTQ4OTM1MDQz/Ny02Njg0LmpwZWc.jpeg",
+   "erp_id": 21966,
+   "discogs_listing_id": null,
+   "replaces": "The Jackson 5 - Third Album (sold)"
   },
   {
    "sku": "0194397763713",

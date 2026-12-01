@@ -38,10 +38,12 @@
     </div>
     <div class="pl-sum">
         <span>Pulled <b id="pl-count">{{ $tot['pulled'] }}</b> of {{ count($rows) }}</span>
+        @if($isOwner)
         <span>{{ $spec['customer'] }} pays <b>{{ $money($tot['client']) }}</b></span>
         <span>Our price <b>{{ $money($tot['ours']) }}</b></span>
-        @if($canSeeCost)<span>Our cost <b>{{ $money($tot['cost']) }}</b></span>
-        <span>Profit <b>{{ $money($tot['client'] - $tot['cost']) }}</b></span>@endif
+        <span>Our cost <b>{{ $money($tot['cost']) }}</b></span>
+        <span>Profit <b>{{ $money($tot['client'] - $tot['cost']) }}</b></span>
+        @endif
     </div>
     <div class="pl-filter">
         <button type="button" class="active" data-f="all">All</button>
@@ -67,12 +69,13 @@
             <td>@if($r['image'])<img src="{{ $r['image'] }}" alt="" loading="lazy">@else<div class="pl-noimg">No cover</div>@endif</td>
             <td>{{ $r['section'] }}</td>
             <td>{{ $r['artist'] }}</td>
-            <td>@if($r['product_id'])<a href="/products/{{ $r['product_id'] }}/edit" target="_blank">{{ $r['title'] }}</a>@else{{ $r['title'] }}@endif</td>
+            <td>@if($r['product_id'])<a href="/products/{{ $r['product_id'] }}/edit" target="_blank">{{ $r['title'] }}</a>@else{{ $r['title'] }}@endif
+                @if($r['replaces'] !== '')<div class="pl-who">Replaces {{ $r['replaces'] }}</div>@endif</td>
             <td>{{ $r['grade'] !== '' ? $r['grade'] : 'Not graded' }}</td>
             <td class="pl-r">{{ $money($r['our_price']) }}</td>
             <td class="pl-r">{{ $money($r['client_price']) }}</td>
             @if($canSeeCost)<td class="pl-r">{{ $money($r['cost']) }}</td>@endif
-            <td>@if($r['in_stock'] !== ''){{ $r['in_stock'] }}@else<span class="pl-warn">0 in ERP</span>@endif</td>
+            <td>@if($r['in_stock'] !== ''){{ $r['in_stock'] }}@elseif(!$r['product_id'] && strpos($r['sku'], 'DISCOGS-') === 0)Discogs warehouse @else<span class="pl-warn">0 in ERP</span>@endif</td>
             <td class="pl-sku">{{ $r['sku'] }}</td>
             <td><textarea class="pl-note" rows="2" placeholder="Missing? Swapped? Write it here">{{ $r['note'] }}</textarea>
                 <div class="pl-who">@if($r['by'] !== ''){{ $r['by'] }}, {{ $r['at'] }}@endif</div></td>

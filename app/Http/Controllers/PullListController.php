@@ -116,7 +116,8 @@ class PullListController extends Controller
                 'image' => $img,
                 'grade' => $grade,
                 'client_price' => (float) ($r['client_price'] ?? 0),
-                'our_price' => $pr ? (float) $pr->price : null,
+                'our_price' => $pr ? (float) $pr->price : (isset($r['web_price']) ? (float) $r['web_price'] : null),
+                'replaces' => (string) ($r['replaces'] ?? ''),
                 'cost' => $pr ? (float) $pr->cost : null,
                 'in_stock' => $p ? implode(', ', $stock[$p->id] ?? []) : '',
                 'pulled' => !empty($st['pulled']),
@@ -136,6 +137,8 @@ class PullListController extends Controller
             'rows' => $rows,
             'tot' => $tot,
             'canSeeCost' => auth()->user()->can('view_purchase_price'),
+            // Money totals are for the owners only (Sarah 8, Jon 1), Sarah 12/1/26.
+            'isOwner' => in_array((int) auth()->id(), [1, 8], true),
         ]);
     }
 
