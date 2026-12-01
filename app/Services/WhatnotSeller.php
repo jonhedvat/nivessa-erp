@@ -56,6 +56,7 @@ class WhatnotSeller
             'last_paid_amount'   => 438.80,
             'min_pct_of_sticker' => 90,     // Jon allows $1 off per $10 (10%); lower = flagged
             'min_days_in_store'  => 30,     // items newer than this stay in the store
+            'allow_rsd'          => false,  // Jon + Sarah 11/30: RSD titles never go on Whatnot
             'paid_through'       => null,   // Y-m-d, last day already paid out
         ], $s);
     }
@@ -89,6 +90,19 @@ class WhatnotSeller
         $words = array_slice(array_filter(preg_split('/\s+/', mb_strtolower($q))), 0, 6);
         $s = self::settings();
 
+        $match = function ($w) use ($q, $words) {
+            $w->where('v.sub_sku', $q)->orWhere('p.sku', $q)
+              ->orWhere(function ($ww) use ($words) {
+                  foreach ($words as $word) {
+                      $like = '%' . $word . '%';
+                      $ww->where(function ($x) use ($like) {
+                          $x->whereRaw('LOWER(p.name) LIKE ?', [$like])
+                            ->orWhereRaw("LOWER(COALESCE(p.artist,'')) LIKE ?", [$like]);
+                      });
+                  }
+              });
+        };
+
         $rows = DB::table('products as p')
             ->join('variations as v', 'v.product_id', '=', 'p.id')
             ->join('variation_location_details as vld', 'vld.variation_id', '=', 'v.id')
@@ -97,18 +111,7 @@ class WhatnotSeller
             ->where('p.business_id', $businessId)
             ->whereNull('v.deleted_at')
             ->where('vld.qty_available', '>', 0)
-            ->where(function ($w) use ($q, $words) {
-                $w->where('v.sub_sku', $q)->orWhere('p.sku', $q)
-                  ->orWhere(function ($ww) use ($words) {
-                      foreach ($words as $word) {
-                          $like = '%' . $word . '%';
-                          $ww->where(function ($x) use ($like) {
-                              $x->whereRaw('LOWER(p.name) LIKE ?', [$like])
-                                ->orWhereRaw("LOWER(COALESCE(p.artist,'')) LIKE ?", [$like]);
-                          });
-                      }
-                  });
-            })
+            ->where($match)
             ->orderByDesc('p.id')
             ->limit(40)
             ->get([
@@ -117,10 +120,19 @@ class WhatnotSeller
                 'vld.location_id', 'bl.name as location_name', 'c.name as category',
             ]);
 
+        $rsdIds = [];
+        try {
+            $rsdIds = array_flip(\App\Http\Controllers\RsdOrderController::rsdProductIds($businessId));
+        } catch (\Throwable $e) {
+            \Log::warning('whatnot-seller rsd ids: ' . $e->getMessage());
+        }
+        $rsdBlocked = empty($s['allow_rsd']);
+
         $out = [];
         foreach ($rows as $r) {
             $days = $r->created_at ? Carbon::parse($r->created_at)->diffInDays(self::now()) : null;
             $tooNew = $days !== null && $days < (int) $s['min_days_in_store'];
+            $isRsd = isset($rsdIds[(int) $r->product_id]);
             $out[] = [
                 'product_id'    => (int) $r->product_id,
                 'variation_id'  => (int) $r->variation_id,
@@ -135,9 +147,70 @@ class WhatnotSeller
                 'added'         => $r->created_at ? Carbon::parse($r->created_at)->format('m/d/y') : '',
                 'too_new'       => $tooNew,
                 'ok_after'      => ($tooNew && $r->created_at) ? Carbon::parse($r->created_at)->addDays((int) $s['min_days_in_store'])->format('m/d/y') : '',
+                'rsd'           => $isRsd && $rsdBlocked,
+                'sold'          => null,
             ];
         }
+
+        // Copies with no stock left that sold in the last 60 days (website,
+        // Discogs, store). The record can still be on the shelf waiting to be
+        // shipped, so Golden must see it is taken before it goes on a stream.
+        $inStockVars = array_flip(array_column($out, 'variation_id'));
+        $since = self::now()->copy()->subDays(60)->format('Y-m-d H:i:s');
+        $soldRows = DB::table('products as p')
+            ->join('variations as v', 'v.product_id', '=', 'p.id')
+            ->join('transaction_sell_lines as l', 'l.variation_id', '=', 'v.id')
+            ->join('transactions as t', 't.id', '=', 'l.transaction_id')
+            ->leftJoin('contacts as ct', 'ct.id', '=', 't.contact_id')
+            ->leftJoin('business_locations as bl', 'bl.id', '=', 't.location_id')
+            ->where('p.business_id', $businessId)
+            ->whereNull('v.deleted_at')
+            ->where('t.type', 'sell')->where('t.status', 'final')
+            ->where('t.transaction_date', '>=', $since)
+            ->where($match)
+            ->orderByDesc('t.transaction_date')
+            ->limit(60)
+            ->get([
+                'p.id as product_id', 'v.id as variation_id', 'p.name', 'p.artist',
+                't.transaction_date', 't.channel', 't.staff_note', 't.additional_notes', 'ct.name as contact_name',
+                'bl.name as location_name',
+            ]);
+        $seen = [];
+        foreach ($soldRows as $r) {
+            $vid = (int) $r->variation_id;
+            if (isset($inStockVars[$vid]) || isset($seen[$vid])) continue;
+            $seen[$vid] = true;
+            $left = (float) DB::table('variation_location_details')->where('variation_id', $vid)->sum('qty_available');
+            if ($left > 0) continue;
+            $out[] = [
+                'product_id'   => (int) $r->product_id,
+                'variation_id' => $vid,
+                'location_id'  => 0,
+                'title'        => self::displayName($r->name, $r->artist),
+                'store'        => (string) $r->location_name,
+                'rsd'          => isset($rsdIds[(int) $r->product_id]) && $rsdBlocked,
+                'sold'         => [
+                    'where' => self::soldWhere($r),
+                    'date'  => Carbon::parse($r->transaction_date)->format('m/d/y'),
+                ],
+            ];
+            if (count($seen) >= 15) break;
+        }
         return $out;
+    }
+
+    /** Plain words for where a sale came from, for Golden's red SOLD note. */
+    public static function soldWhere($t): string
+    {
+        $chan = strtolower(trim((string) ($t->channel ?? '')));
+        $note = strtolower(ltrim((string) ($t->staff_note ?? '') . ' ' . (string) ($t->additional_notes ?? '')));
+        if ($chan === 'web' || $chan === 'prepaid_pickup' || strtolower((string) ($t->contact_name ?? '')) === 'website customer' || strpos($note, 'website order') !== false) {
+            return 'on nivessa.com';
+        }
+        if ($chan === 'discogs') return 'on Discogs';
+        if ($chan === 'ebay') return 'on eBay';
+        if ($chan === 'whatnot' || strpos((string) ($t->staff_note ?? ''), self::NOTE_TAG) === 0) return 'on Whatnot';
+        return 'in the store';
     }
 
     public static function displayName($name, $artist): string
@@ -182,6 +255,12 @@ class WhatnotSeller
             ]);
 
         $wnPrice = self::whatnotPriceByProduct($businessId);
+        $rsdIds = [];
+        try {
+            $rsdIds = array_flip(\App\Http\Controllers\RsdOrderController::rsdProductIds($businessId));
+        } catch (\Throwable $e) {
+            \Log::warning('whatnot-seller rsd ids: ' . $e->getMessage());
+        }
         $receiptPrice = [];
         $receiptCoupon = [];
         $inStack = [];
@@ -226,6 +305,9 @@ class WhatnotSeller
             }
             if ($r->cost !== null && (float) $r->cost > 0 && $sold < (float) $r->cost) {
                 $flags[] = 'Below our cost';
+            }
+            if ($r->product_id && isset($rsdIds[(int) $r->product_id]) && empty($s['allow_rsd'])) {
+                $flags[] = 'RSD title (not allowed on Whatnot)';
             }
             if (!$r->product_id) {
                 $flags[] = 'Not linked to a product';

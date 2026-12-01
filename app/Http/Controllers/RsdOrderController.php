@@ -572,6 +572,36 @@ class RsdOrderController extends Controller
         ])->header('Access-Control-Allow-Origin', '*')->header('Cache-Control', 'public, max-age=300');
     }
 
+    /**
+     * Every ERP product id that is an RSD title: "RSD" / "Record Store Day" in the
+     * name, or matched to a row of the RSD order sheet (either store). Used by
+     * Golden's Whatnot page, where RSD titles can't be sold (Jon + Sarah 11/30).
+     */
+    public static function rsdProductIds(int $biz): array
+    {
+        return \Cache::remember('rsd-product-ids-v1-' . $biz, 600, function () use ($biz) {
+            $pool = \DB::table('products')->where('business_id', $biz)
+                ->where(function ($w) {
+                    $w->where('name', 'like', '%RSD%')->orWhere('name', 'like', '%record store day%')
+                      ->orWhere('created_at', '>=', '2026-10-15');
+                    $firstId = (int) \DB::table('products')->where('created_at', '>=', '2026-10-15')->min('id');
+                    if ($firstId > 0) $w->orWhere('id', '>=', $firstId);
+                })->pluck('name', 'id')->map(function ($n) { return strtolower((string) $n); })->all();
+            $ids = [];
+            foreach ($pool as $id => $n) {
+                if (preg_match('/\brsd\b|record store day/', $n)) $ids[(int) $id] = true;
+            }
+            $c = new self;
+            foreach (['hollywood', 'pico'] as $store) {
+                foreach ((array) config('rsd_sheet_rows.' . $store, []) as $r) {
+                    [$artist, $title] = array_values($r);
+                    foreach ($c->matchProducts($pool, $artist, $title) as $id) $ids[(int) $id] = true;
+                }
+            }
+            return array_keys($ids);
+        });
+    }
+
     /** Sheet-side key: =LOWER(REGEXREPLACE(B5&"|"&C5,"[^A-Za-z0-9|]","")) gives the same string. */
     public static function sheetKey(string $artist, string $title): string
     {

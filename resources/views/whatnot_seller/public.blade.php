@@ -21,6 +21,8 @@
         .meta { font-size: 14px; color: #333; margin-top: 2px; }
         .warn { background: #d7ebfb; color: #0b4a7a; border-radius: 6px; padding: 6px 8px; font-size: 14px; margin-top: 6px; }
         .bad { background: #fff4e5; color: #8a4b00; border-radius: 6px; padding: 6px 8px; font-size: 14px; margin-top: 6px; }
+        .stop { background: #fdecea; color: #9b1c1c; border-radius: 6px; padding: 8px 10px; font-size: 15px; font-weight: 600; margin-top: 6px; }
+        .rules { margin: 8px 0 0; padding-left: 20px; font-size: 15px; line-height: 1.5; }
         .ok { background: #eaf4ea; color: #2b6a2b; border-radius: 6px; padding: 10px; font-size: 15px; }
         button { font-size: 16px; padding: 10px 14px; border: 0; border-radius: 8px; cursor: pointer; }
         .add { background: #d7ebfb; color: #0b4a7a; font-weight: 600; white-space: nowrap; }
@@ -48,12 +50,21 @@
         <div class="sub">Mark each record you sell. It comes off the website right away.</div>
     </div>
 
+    <div class="card">
+        <h2>Before a record goes on the stream</h2>
+        <ol class="rules">
+            <li>Look it up below first, every time.</li>
+            <li>If it says <b>SOLD</b> in red, someone already bought it (website, Discogs or the store). Don't sell it. Leave it in the shipping bin.</li>
+            <li>RSD (Record Store Day) titles never go on Whatnot. They stay in the store and on the website at full price.</li>
+        </ol>
+    </div>
+
     @if($flash)
         <div class="card"><div class="{{ $flash['ok'] ? 'ok' : 'bad' }}">{{ $flash['msg'] }}</div></div>
     @endif
 
     <div class="card">
-        <h2>1. Find what you sold</h2>
+        <h2>1. Look it up</h2>
         <input type="text" id="q" placeholder="Artist or title, or type the barcode" autocomplete="off">
         <div class="meta" style="margin-top:6px;">Type a few words from the artist or title.</div>
         <div id="results"></div>
@@ -151,19 +162,26 @@
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 if (mine !== seq) return;
-                if (!d.items.length) { results.innerHTML = '<div class="item meta">No copies in stock match that. Try fewer words, or add it by name below.</div>'; return; }
+                if (!d.items.length) { results.innerHTML = '<div class="item meta">Nothing matches that. Try fewer words, or add it by name below.</div>'; return; }
                 results.innerHTML = d.items.map(function (it, i) {
+                    if (it.sold) {
+                        return '<div class="item"><div class="t">' + esc(it.title) + '</div>'
+                            + '<div class="stop">SOLD ' + esc(it.sold.where) + ' on ' + esc(it.sold.date) + '. Do not sell this one. Leave it in the shipping bin.</div>'
+                            + (it.rsd ? '<div class="stop">RSD title. Never on Whatnot.</div>' : '')
+                            + '</div>';
+                    }
                     var inCart = cart.some(function (c) { return c.variation_id === it.variation_id && c.location_id === it.location_id; });
                     return '<div class="item"><div class="row"><div style="flex:1">'
                         + '<div class="t">' + esc(it.title) + '</div>'
                         + '<div class="meta">' + esc(it.category) + ' · ' + esc(it.store) + ' · Sticker ' + money(it.price) + ' · In store since ' + esc(it.added) + '</div>'
-                        + (it.too_new ? '<div class="warn">Just came in. It gets shop floor time first, until ' + esc(it.ok_after) + '.</div>' : '')
+                        + (it.rsd ? '<div class="stop">RSD title. RSD never goes on Whatnot. Keep it in the store.</div>' : '')
+                        + (it.too_new && !it.rsd ? '<div class="warn">Just came in. It gets shop floor time first, until ' + esc(it.ok_after) + '.</div>' : '')
                         + '</div><button type="button" class="add" data-i="' + i + '"' + (inCart ? ' disabled>Added' : '>Sold') + '</button></div></div>';
                 }).join('');
                 results.querySelectorAll('button[data-i]').forEach(function (b) {
                     b.addEventListener('click', function () {
                         var it = d.items[+b.getAttribute('data-i')];
-                        cart.push({ variation_id: it.variation_id, location_id: it.location_id, title: it.title, sticker: it.price, floor: it.floor, too_new: it.too_new, store: it.store, price: '', note: '' });
+                        cart.push({ variation_id: it.variation_id, location_id: it.location_id, title: it.title, sticker: it.price, floor: it.floor, too_new: it.too_new, rsd: !!it.rsd, store: it.store, price: '', note: '' });
                         b.disabled = true; b.textContent = 'Added';
                         draw();
                     });
@@ -180,7 +198,7 @@
         var t = document.getElementById('m_title').value.trim();
         if (!t) return;
         var sel = document.getElementById('m_store');
-        cart.push({ variation_id: null, location_id: +sel.value, title: t, sticker: null, floor: null, too_new: false, store: sel.options[sel.selectedIndex].text, price: '', note: '' });
+        cart.push({ variation_id: null, location_id: +sel.value, title: t, sticker: null, floor: null, too_new: false, rsd: false, store: sel.options[sel.selectedIndex].text, price: '', note: '' });
         document.getElementById('m_title').value = '';
         draw();
     });
@@ -218,7 +236,7 @@
 
     function needsNote(c) {
         var p = parseFloat(c.price);
-        return (c.floor && p > 0 && p < c.floor) || c.too_new;
+        return (c.floor && p > 0 && p < c.floor) || c.too_new || c.rsd;
     }
 
     function warn(i) {
@@ -229,7 +247,8 @@
         if (PREM_PCT !== null && c.sticker && p > c.sticker * (1 + PREM_PCT / 100)) {
             html += '<div class="ok" style="margin-top:6px;">Premium sale. You get ' + money(PREM_PAY) + ' for this one.</div>';
         }
-        if (c.too_new) html += '<div class="warn">This one just came in. Add a quick note and you are all set.</div>';
+        if (c.rsd) html += '<div class="stop">RSD title. These are not allowed on Whatnot. Write what happened.</div>';
+        else if (c.too_new) html += '<div class="warn">This one just came in. Add a quick note and you are all set.</div>';
         w.innerHTML = html;
     }
 
