@@ -48,7 +48,7 @@ class PullListController extends Controller
         $business_id = request()->session()->get('user.business_id');
         $skus = array_values(array_unique(array_map(fn ($r) => (string) $r['sku'], $spec['rows'])));
 
-        $cols = ['p.id', 'p.sku', 'p.image', 'p.name'];
+        $cols = ['p.id', 'p.sku', 'p.image', 'p.name', 'p.category_id'];
         foreach (['condition', 'sleeve_condition', 'artist', 'bin_position', 'listing_location', 'sub_category_id'] as $c) {
             if (Schema::hasColumn('products', $c)) $cols[] = 'p.' . $c;
         }
@@ -101,7 +101,7 @@ class PullListController extends Controller
             $k = strpos($n, 'pico') !== false ? 'pico' : 'hollywood';
             if (($storeOf[$s->product_id] ?? '') !== 'hollywood') $storeOf[$s->product_id] = $k;
         }
-        $subIds = $products->pluck('sub_category_id')->filter()->unique()->values()->all();
+        $subIds = $products->pluck('sub_category_id')->merge($products->pluck('category_id'))->filter()->unique()->values()->all();
         $subNames = $subIds ? DB::table('categories')->whereIn('id', $subIds)->pluck('name', 'id') : collect();
 
         $state = $this->loadState($slug);
@@ -138,6 +138,9 @@ class PullListController extends Controller
                 ($p->condition ?? null) ? 'Record ' . $p->condition : null,
                 ($p->sleeve_condition ?? null) ? 'Sleeve ' . $p->sleeve_condition : null,
             ]))) : '';
+            // Anything sealed shows "Sealed" (Sarah 12/1/26): sealed category or condition.
+            $catText = $p ? strtolower(($subNames[$p->category_id ?? 0] ?? '') . ' ' . ($subNames[$p->sub_category_id ?? 0] ?? '') . ' ' . ($p->condition ?? '')) : '';
+            if ($p && strpos($catText, 'sealed') !== false) $grade = 'Sealed';
             $row = [
                 'sku' => $sku,
                 'product_id' => $p->id ?? null,
