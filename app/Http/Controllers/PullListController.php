@@ -140,12 +140,13 @@ class PullListController extends Controller
             ]))) : '';
             // Anything sealed shows "Sealed" (Sarah 12/1/26): sealed category or condition.
             $catText = $p ? strtolower(($subNames[$p->category_id ?? 0] ?? '') . ' ' . ($subNames[$p->sub_category_id ?? 0] ?? '') . ' ' . ($p->condition ?? '')) : '';
-            if ($p && strpos($catText, 'sealed') !== false) $grade = 'Sealed';
+            if (($p && strpos($catText, 'sealed') !== false) || stripos((string) ($r['section'] ?? ''), 'Sealed') === 0) $grade = 'Sealed';
             $row = [
                 'sku' => $sku,
                 'product_id' => $p->id ?? null,
-                'artist' => ($p && !empty($p->artist) && !in_array(strtolower(trim($p->artist)), ['various artists', 'various', 'unknown artist'], true)) ? $p->artist : ($r['artist'] ?? ($p->artist ?? '')),
-                'title' => ($p && !empty($p->name)) ? $p->name : ($r['title'] ?? ''),
+                // Names checked on the list win; ERP artist fields are often messy (e.g. "LARSSON,ZARA").
+                'artist' => !empty($r['artist']) ? $r['artist'] : ($p->artist ?? ''),
+                'title' => !empty($r['title']) ? $r['title'] : ($p->name ?? ''),
                 'where' => $where,
                 'section' => $section,
                 'image' => $img,
