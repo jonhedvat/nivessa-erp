@@ -1496,7 +1496,42 @@ class WebsiteOrdersController extends Controller
         // Status + Rows dropdowns (Sarah, 2026-12-01)
         $status = trim((string) $request->query('status', ''));
         $per = in_array((int) $request->query('per'), [25, 50, 100, 200, 500], true) ? (int) $request->query('per') : 100;
-        $resp = $this->websiteApi('GET', '/erp/orders/all?' . http_build_query(['source' => $source, 'page' => $page, 'per' => $per, 'q' => $q, 'status' => $status]), null, 30);
+        // "Payment received (contains Pico / Hollywood items)" (Sarah, 2026-12-01):
+        // fetch every paid-not-shipped order, place each item the way the Pick
+        // Route does, keep orders with an item at that store, page here.
+        $storeSplit = $source === 'website' && in_array($status, ['payment_received_pico', 'payment_received_hollywood'], true)
+            ? ($status === 'payment_received_pico' ? 'pico' : 'hollywood') : null;
+        if ($storeSplit) {
+            $all = [];
+            $resp = null;
+            for ($p = 1; $p <= 10; $p++) {
+                $resp = $this->websiteApi('GET', '/erp/orders/all?' . http_build_query(['source' => 'website', 'page' => $p, 'per' => 500, 'q' => $q, 'status' => 'payment_received']), null, 30);
+                if (($resp['success'] ?? false) !== true) break;
+                $all = array_merge($all, $resp['data'] ?? []);
+                if (count($all) >= (int) ($resp['total'] ?? 0)) break;
+            }
+            $ok = ($resp['success'] ?? false) === true;
+            if ($ok) {
+                $this->loadBinMap();
+                $erp = self::erpLocations(array_map(fn($o) => ['items' => array_map(fn($i) => ['product_id' => ['posProductId' => $i['pos_id'] ?? null]], $o['items'] ?? [])], $all));
+                $all = array_values(array_filter($all, function ($o) use ($erp, $storeSplit) {
+                    $live = array_filter($o['items'] ?? [], fn($i) => empty($i['cancelled']) && empty($i['gift']));
+                    if (!$live) return false;
+                    foreach ($live as $i) {
+                        $pid = (int) ($i['pos_id'] ?? 0);
+                        $parts = self::pullParts(['discogs_code' => $i['discogs_code'] ?? null, 'location' => ['zone' => (string) ($i['zone'] ?? '')], 'product_id' => ['posProductId' => $pid]], $pid ? ($erp[$pid] ?? null) : null);
+                        $st = self::pullStore($parts['place']) ?: strtolower((string) ($i['ship_from'] ?? ''));
+                        // The warehouse is in the Hollywood building
+                        if ($st === 'warehouse') $st = 'hollywood';
+                        if ($st === $storeSplit) return true;
+                    }
+                    return false;
+                }));
+                $resp = ['success' => true, 'total' => count($all), 'data' => array_slice($all, ($page - 1) * $per, $per), 'statuses' => $resp['statuses'] ?? []];
+            }
+        } else {
+            $resp = $this->websiteApi('GET', '/erp/orders/all?' . http_build_query(['source' => $source, 'page' => $page, 'per' => $per, 'q' => $q, 'status' => $status]), null, 30);
+        }
         $ok = ($resp['success'] ?? false) === true;
         return view('website-orders.all', [
             'source' => $source,
