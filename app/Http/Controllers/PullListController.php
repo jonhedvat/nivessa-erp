@@ -47,8 +47,8 @@ class PullListController extends Controller
         $business_id = request()->session()->get('user.business_id');
         $skus = array_values(array_unique(array_map(fn ($r) => (string) $r['sku'], $spec['rows'])));
 
-        $cols = ['p.id', 'p.sku', 'p.image'];
-        foreach (['condition', 'sleeve_condition'] as $c) {
+        $cols = ['p.id', 'p.sku', 'p.image', 'p.name'];
+        foreach (['condition', 'sleeve_condition', 'artist', 'bin_position', 'listing_location', 'sub_category_id'] as $c) {
             if (Schema::hasColumn('products', $c)) $cols[] = 'p.' . $c;
         }
         // The list's SKUs are the website's (POS-12345 / DISCOGS-...), so match
@@ -92,6 +92,17 @@ class PullListController extends Controller
             $stock[$s->product_id][] = ($locNames[$s->location_id] ?? 'Store') . ' ' . (int) $s->qty;
         }
 
+        // Store per product from live stock (location names hold Hollywood / Pico).
+        $storeOf = [];
+        foreach ($stockRows as $s) {
+            if ((float) $s->qty <= 0) continue;
+            $n = strtolower((string) ($locNames[$s->location_id] ?? ''));
+            $k = strpos($n, 'pico') !== false ? 'pico' : 'hollywood';
+            if (($storeOf[$s->product_id] ?? '') !== 'hollywood') $storeOf[$s->product_id] = $k;
+        }
+        $subIds = $products->pluck('sub_category_id')->filter()->unique()->values()->all();
+        $subNames = $subIds ? DB::table('categories')->whereIn('id', $subIds)->pluck('name', 'id') : collect();
+
         $state = $this->loadState($slug);
         $rows = [];
         $tot = ['client' => 0, 'ours' => 0, 'cost' => 0, 'pulled' => 0];
@@ -99,8 +110,22 @@ class PullListController extends Controller
             $sku = (string) $r['sku'];
             $p = $products[$sku] ?? null;
             $pr = $p ? ($prices[$p->id] ?? null) : null;
-            $img = $r['image'] ?? null;
-            if (!$img && $p && $p->image) $img = asset('/uploads/img/' . rawurlencode($p->image));
+            $img = ($p && $p->image) ? asset('/uploads/img/' . rawurlencode($p->image)) : ($r['image'] ?? null);
+            $web = (!$p && strpos($sku, 'DISCOGS-') === 0) ? $this->website($sku) : null;
+            if ($p) {
+                $store = $storeOf[$p->id] ?? null;
+                $where = $store === 'hollywood' ? 'Hollywood' : ($store === 'pico' ? 'Pico (bring to Hollywood)' : 'Sold or not in stock: needs a replacement');
+                $bin = trim((string) (($p->bin_position ?? '') ?: ($p->listing_location ?? '')));
+                $section = $bin !== '' ? $bin : (string) ($subNames[$p->sub_category_id ?? 0] ?? ($r['section'] ?? ''));
+            } elseif ($web) {
+                $inStock = (int) ($web['quantity'] ?? 0) > 0;
+                $where = $inStock ? 'Hollywood Warehouse (Discogs)' : 'Sold or not in stock: needs a replacement';
+                $section = trim((string) ($web['discogsLocation'] ?? '')) ?: ($r['section'] ?? '');
+                if (!$img && !empty($web['image'])) $img = $web['image'];
+            } else {
+                $where = 'Sold or not in stock: needs a replacement';
+                $section = $r['section'] ?? '';
+            }
             $st = $state[$sku] ?? [];
             $grade = $p ? trim(implode(' / ', array_filter([
                 ($p->condition ?? null) ? 'Record ' . $p->condition : null,
@@ -109,17 +134,17 @@ class PullListController extends Controller
             $row = [
                 'sku' => $sku,
                 'product_id' => $p->id ?? null,
-                'artist' => $r['artist'] ?? '',
-                'title' => $r['title'] ?? '',
-                'where' => $r['where'] ?? '',
-                'section' => $r['section'] ?? '',
+                'artist' => ($p && !empty($p->artist)) ? $p->artist : ($r['artist'] ?? ''),
+                'title' => ($p && !empty($p->name)) ? $p->name : ($r['title'] ?? ''),
+                'where' => $where,
+                'section' => $section,
                 'image' => $img,
                 'grade' => $grade,
                 'client_price' => (float) ($r['client_price'] ?? 0),
-                'our_price' => $pr ? (float) $pr->price : (isset($r['web_price']) ? (float) $r['web_price'] : null),
+                'our_price' => $pr ? (float) $pr->price : ($web && isset($web['price']) ? (float) $web['price'] : null),
                 'replaces' => (string) ($r['replaces'] ?? ''),
                 'cost' => $pr ? (float) $pr->cost : null,
-                'in_stock' => $p ? implode(', ', $stock[$p->id] ?? []) : '',
+                'in_stock' => $p ? implode(', ', $stock[$p->id] ?? []) : (($web && (int) ($web['quantity'] ?? 0) > 0) ? 'Discogs warehouse ' . (int) $web['quantity'] : ''),
                 'pulled' => !empty($st['pulled']),
                 'note' => (string) ($st['note'] ?? ''),
                 'by' => (string) ($st['by'] ?? ''),
@@ -132,6 +157,9 @@ class PullListController extends Controller
             $rows[] = $row;
         }
 
+        $order = ['Hollywood Warehouse (Discogs)' => 0, 'Hollywood' => 1, 'Pico (bring to Hollywood)' => 2];
+        usort($rows, function ($a, $b) use ($order) { return ($order[$a['where']] ?? 9) <=> ($order[$b['where']] ?? 9); });
+
         return view('pull_lists.show', [
             'spec' => $spec,
             'rows' => $rows,
@@ -140,6 +168,17 @@ class PullListController extends Controller
             // Money totals are for the owners only (Sarah 8, Jon 1), Sarah 12/1/26.
             'isOwner' => in_array((int) auth()->id(), [1, 8], true),
         ]);
+    }
+
+    /** Live website product (Discogs warehouse listings aren't ERP products). Cached 5 minutes. */
+    private function website(string $sku): ?array
+    {
+        return \Cache::remember('pull-list-web:' . $sku, 300, function () use ($sku) {
+            $ctx = stream_context_create(['http' => ['timeout' => 4, 'ignore_errors' => true]]);
+            $raw = @file_get_contents('https://nivessa.com/api/v1/product/single/' . rawurlencode($sku), false, $ctx);
+            $d = $raw ? json_decode($raw, true) : null;
+            return is_array($d['data'] ?? null) ? $d['data'] : null;
+        });
     }
 
     public function save(Request $request, string $slug)
