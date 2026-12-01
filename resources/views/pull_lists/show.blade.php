@@ -74,7 +74,7 @@
             <th>Action</th><th>Status</th><th>Cover</th><th>Bin / Section</th><th>Artist</th><th>Title</th><th>Grade</th>
             <th class="pl-r">Our price</th><th class="pl-r">{{ $spec['customer'] }} price</th>
             @if($canSeeCost)<th class="pl-r">Our cost</th>@endif
-            <th>In stock</th><th>SKU</th><th>Note</th>
+            <th>In stock</th><th>Last counted</th><th>SKU</th><th>Note</th>
         </tr></thead>
         <tbody>
         @foreach($list as $r)
@@ -94,6 +94,7 @@
             <td class="pl-r">{{ $money($r['client_price']) }}</td>
             @if($canSeeCost)<td class="pl-r">{{ $money($r['cost']) }}</td>@endif
             <td class="pl-stock pl-r" style="font-size:16px;font-weight:700">@if($r['in_stock'] > 0){{ $r['in_stock'] }}@else<span class="pl-warn">0</span>@endif</td>
+            <td style="white-space:nowrap">{{ $r['counted'] ? \Carbon\Carbon::parse($r['counted']['at'])->format('m/d/y') : 'Never' }}</td>
             <td class="pl-sku">{{ $r['sku'] }}</td>
             <td><textarea class="pl-note" rows="2" placeholder="Missing? Swapped? Write it here">{{ $r['note'] }}</textarea>
                 <div class="pl-who">@if($r['by'] !== ''){{ $r['by'] }}, {{ $r['at'] }}@endif</div></td>

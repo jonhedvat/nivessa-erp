@@ -104,6 +104,8 @@ class PullListController extends Controller
         $subIds = $products->pluck('sub_category_id')->merge($products->pluck('category_id'))->filter()->unique()->values()->all();
         $subNames = $subIds ? DB::table('categories')->whereIn('id', $subIds)->pluck('name', 'id') : collect();
 
+        $lastCount = $this->lastCounts($business_id);
+
         $state = $this->loadState($slug);
         $rows = [];
         $tot = ['client' => 0, 'ours' => 0, 'cost' => 0, 'picked' => 0, 'cant_find' => 0];
@@ -154,6 +156,7 @@ class PullListController extends Controller
                 'client_price' => (float) ($r['client_price'] ?? 0),
                 'our_price' => $pr ? (float) $pr->price : ($web && isset($web['price']) ? (float) $web['price'] : null),
                 'replaces' => (string) ($r['replaces'] ?? ''),
+                'counted' => ($p && isset($lastCount[$p->id])) ? $lastCount[$p->id] : null,
                 'cost' => $pr ? (float) $pr->cost : null,
                 'in_stock' => $p ? (int) ($stock[$p->id] ?? 0) : ($web ? max(0, (int) ($web['quantity'] ?? 0)) : 0),
                 'status' => in_array($st['status'] ?? '', ['picked', 'cant_find'], true) ? $st['status'] : (!empty($st['pulled']) ? 'picked' : ''),
@@ -253,6 +256,62 @@ class PullListController extends Controller
         file_put_contents($dir . '/' . $slug . '.json', json_encode($spec, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
         $msg = count($rows) . ' records added.' . ($missing ? ' Not found in the ERP: ' . implode(', ', array_slice($missing, 0, 20)) : '');
         return redirect('/pull-lists/' . $slug)->with('status', ['success' => 1, 'msg' => $msg]);
+    }
+
+
+    /** Latest shelf count per product across stores: ['at' => datetime, 'qty' => n]. */
+    private function lastCounts(int $business_id): array
+    {
+        $out = [];
+        try {
+            $state = app(\App\Services\ReorderService::class)->loadState($business_id);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        foreach (($state['counts'] ?? []) as $key => $c) {
+            $parts = explode(':', (string) $key);
+            $pid = (int) ($parts[1] ?? 0);
+            if (!$pid || empty($c['at'])) continue;
+            if (!isset($out[$pid]) || $c['at'] > $out[$pid]['at']) $out[$pid] = ['at' => $c['at'], 'qty' => (int) ($c['qty'] ?? 0)];
+        }
+        return $out;
+    }
+
+    /**
+     * Owners only: in-stock records counted on the shelf in the last N days
+     * (default 45), with artist, title, category, price and store, to pick
+     * swaps that are most likely really there.
+     */
+    public function suggest(Request $request, string $slug)
+    {
+        if (!$this->isOwner()) abort(403);
+        $this->spec($slug);
+        $business_id = $request->session()->get('user.business_id');
+        $days = max(1, min(365, (int) $request->input('days', 45)));
+        $since = now()->subDays($days)->toDateTimeString();
+        $counts = array_filter($this->lastCounts($business_id), fn ($c) => $c['at'] >= $since && $c['qty'] > 0);
+        if (!$counts) return response()->json(['rows' => []]);
+        $ids = array_keys($counts);
+        $out = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $rows = DB::table('products as p')
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+                ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
+                ->where('p.business_id', $business_id)->whereIn('p.id', $chunk)
+                ->select('p.id', 'p.sku', 'p.name', 'p.artist', 'c.name as cat', 'sc.name as sub')->get();
+            $stock = DB::table('variation_location_details as v')->join('business_locations as l', 'l.id', '=', 'v.location_id')
+                ->whereIn('v.product_id', $chunk)->where('v.qty_available', '>', 0)
+                ->select('v.product_id', 'l.name', DB::raw('SUM(v.qty_available) as q'))->groupBy('v.product_id', 'l.name')->get()->groupBy('product_id');
+            $price = DB::table('variations')->whereIn('product_id', $chunk)->whereNull('deleted_at')
+                ->select('product_id', DB::raw('MAX(sell_price_inc_tax) as pr'))->groupBy('product_id')->pluck('pr', 'product_id');
+            foreach ($rows as $r) {
+                if (empty($stock[$r->id])) continue;
+                $out[] = ['id' => (int) $r->id, 'sku' => $r->sku, 'artist' => $r->artist, 'name' => $r->name, 'cat' => $r->cat, 'sub' => $r->sub,
+                    'price' => (float) ($price[$r->id] ?? 0), 'counted' => $counts[$r->id]['at'],
+                    'stock' => $stock[$r->id]->map(fn ($x) => $x->name . ' ' . (int) $x->q)->implode(', ')];
+            }
+        }
+        return response()->json(['days' => $days, 'rows' => $out]);
     }
 
     /** Live website product (Discogs warehouse listings aren't ERP products). Cached 5 minutes. */

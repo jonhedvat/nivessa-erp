@@ -1290,6 +1290,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/pull-lists', 'PullListController@index');
     Route::post('/pull-lists', 'PullListController@store');
     Route::get('/pull-lists/{slug}', 'PullListController@show')->where('slug', '[a-z0-9-]+');
+    Route::get('/pull-lists/{slug}/suggest', 'PullListController@suggest')->where('slug', '[a-z0-9-]+');
     Route::get('/reports/shelf-count', 'ShelfCountController@index');
     Route::get('/reports/shelf-count/bin', 'ShelfCountController@bin');
     Route::get('/reports/shelf-count/lookup', 'ShelfCountController@lookup');
