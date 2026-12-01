@@ -17,7 +17,8 @@
     .pl-filter button.active { background:#3B2E2A; color:#FFEE94; border-color:#3B2E2A; }
     h3.pl-where { background:#FFEE94; padding:6px 10px; border-radius:4px; font-size:17px; margin:18px 0 6px; }
     table.pl { width:100%; font-size:14px; background:#fff; }
-    table.pl th { background:#3B2E2A; color:#FFEE94; font-size:12px; padding:6px; }
+    table.pl th { background:#3B2E2A; color:#FFEE94; font-size:12px; padding:6px; cursor:pointer; user-select:none; white-space:nowrap; }
+    table.pl th .pl-arrow { color:#fff; font-size:10px; margin-left:3px; }
     table.pl td { vertical-align:middle !important; padding:6px !important; border-top:1px solid #e5e5e5; }
     table.pl img { width:64px; height:64px; object-fit:cover; border-radius:3px; display:block; }
     .pl-noimg { width:64px; height:64px; background:#eee; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#444; }
@@ -158,6 +159,36 @@
             }).fail(function (x) {
                 toastr.error(x.status === 403 ? 'Your login cannot change stock. Ask a manager.' : 'Could not set stock to 0.');
                 b.disabled = false; b.textContent = 'Not here: set stock to 0'; delete b.dataset.armed;
+            });
+        });
+    });
+    // Click any column header to sort that section; click again to reverse.
+    document.querySelectorAll('table.pl').forEach(function (table) {
+        var ths = table.querySelectorAll('thead th');
+        ths.forEach(function (th, i) {
+            th.addEventListener('click', function () {
+                if (i === 1) return; // cover
+                var dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
+                ths.forEach(function (x) { delete x.dataset.dir; var a = x.querySelector('.pl-arrow'); if (a) a.remove(); });
+                th.dataset.dir = dir;
+                th.insertAdjacentHTML('beforeend', '<span class="pl-arrow">' + (dir === 'asc' ? '▲' : '▼') + '</span>');
+                var key = function (tr) {
+                    if (i === 0) return tr.dataset.status || 'a';
+                    var c = tr.children[i];
+                    if (!c) return '';
+                    var ta = c.querySelector('textarea');
+                    return (ta ? ta.value : c.innerText).trim();
+                };
+                var tb = table.querySelector('tbody');
+                var rows = Array.prototype.slice.call(tb.children);
+                rows.sort(function (a, b) {
+                    var x = key(a), y = key(b);
+                    var nx = parseFloat(x.replace(/[$,]/g, '')), ny = parseFloat(y.replace(/[$,]/g, ''));
+                    var r = (/^\$/.test(x) || /^\$/.test(y)) && !isNaN(nx) && !isNaN(ny) ? nx - ny
+                        : x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
+                    return dir === 'asc' ? r : -r;
+                });
+                rows.forEach(function (r) { tb.appendChild(r); });
             });
         });
     });
