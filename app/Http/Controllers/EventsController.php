@@ -1466,6 +1466,16 @@ class EventsController extends Controller
      * Call the website bridge (/api/v1/erp/*) with the shared key. Returns the
      * decoded JSON array on success, or null on failure (unreachable / non-2xx).
      */
+    /**
+     * Event details live in the ERP feed, but nivessa.com caches /events for
+     * up to 10 minutes. Ask the website to drop its caches so a save shows up
+     * right away (thumbnail, description, date). Best-effort, never blocks.
+     */
+    protected function refreshWebsiteEvents(): void
+    {
+        $this->websiteApi('POST', '/erp/events/refresh', []);
+    }
+
     protected function websiteApi(string $method, string $path, array $body = null): ?array
     {
         $base = $this->bridgeBaseUrl();
@@ -1650,6 +1660,7 @@ class EventsController extends Controller
         ]);
 
         self::save($business_id, $data);
+        $this->refreshWebsiteEvents();
 
         return redirect()->route('events.edit', ['id' => $id])
             ->with('status', 'Event "' . $fields['name'] . '" created.');
@@ -1676,6 +1687,7 @@ class EventsController extends Controller
         ]);
 
         self::save($business_id, $data);
+        $this->refreshWebsiteEvents();
 
         return redirect()->route('events.edit', ['id' => $id])
             ->with('status', 'Saved.');
@@ -1871,6 +1883,7 @@ class EventsController extends Controller
         self::snapshot($business_id, $data, 'events-delete');
         unset($data['items'][$id]);
         self::save($business_id, $data);
+        $this->refreshWebsiteEvents();
 
         return redirect()->route('events.index')->with('status', 'Deleted "' . $name . '".');
     }
@@ -2111,6 +2124,7 @@ class EventsController extends Controller
         }
 
         self::save($business_id, $data);
+        $this->refreshWebsiteEvents();
 
         return redirect()->route('events.index')
             ->with('status', "Imported {$imported} event" . ($imported === 1 ? '' : 's') . ' from nivessa.com.');
