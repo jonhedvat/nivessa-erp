@@ -105,7 +105,7 @@ class PullListController extends Controller
 
         $state = $this->loadState($slug);
         $rows = [];
-        $tot = ['client' => 0, 'ours' => 0, 'cost' => 0, 'pulled' => 0];
+        $tot = ['client' => 0, 'ours' => 0, 'cost' => 0, 'picked' => 0, 'cant_find' => 0];
         foreach ($spec['rows'] as $r) {
             $sku = (string) $r['sku'];
             $p = $products[$sku] ?? null;
@@ -149,7 +149,7 @@ class PullListController extends Controller
                 'replaces' => (string) ($r['replaces'] ?? ''),
                 'cost' => $pr ? (float) $pr->cost : null,
                 'in_stock' => $p ? implode(', ', $stock[$p->id] ?? []) : (($web && (int) ($web['quantity'] ?? 0) > 0) ? 'Discogs warehouse ' . (int) $web['quantity'] : ''),
-                'pulled' => !empty($st['pulled']),
+                'status' => in_array($st['status'] ?? '', ['picked', 'cant_find'], true) ? $st['status'] : (!empty($st['pulled']) ? 'picked' : ''),
                 'note' => (string) ($st['note'] ?? ''),
                 'by' => (string) ($st['by'] ?? ''),
                 'at' => (string) ($st['at'] ?? ''),
@@ -157,7 +157,7 @@ class PullListController extends Controller
             $tot['client'] += $row['client_price'];
             $tot['ours'] += $row['our_price'] ?? 0;
             $tot['cost'] += $row['cost'] ?? 0;
-            $tot['pulled'] += $row['pulled'] ? 1 : 0;
+            if ($row['status'] !== '') $tot[$row['status']]++;
             $rows[] = $row;
         }
 
@@ -204,7 +204,11 @@ class PullListController extends Controller
         $raw = stream_get_contents($fh);
         $state = json_decode($raw ?: '[]', true) ?: [];
         $cur = $state[$sku] ?? [];
-        if ($request->has('pulled')) $cur['pulled'] = (bool) $request->boolean('pulled');
+        if ($request->has('status')) {
+            $stv = (string) $request->input('status');
+            $cur['status'] = in_array($stv, ['picked', 'cant_find'], true) ? $stv : '';
+            unset($cur['pulled']);
+        }
         if ($request->has('note')) $cur['note'] = mb_substr(trim((string) $request->input('note')), 0, 500);
         $u = auth()->user();
         $cur['by'] = trim(($u->first_name ?? '') . ' ' . ($u->last_name ?? ''));

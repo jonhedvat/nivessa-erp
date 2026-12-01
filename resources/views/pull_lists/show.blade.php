@@ -22,6 +22,10 @@
     table.pl img { width:64px; height:64px; object-fit:cover; border-radius:3px; display:block; }
     .pl-noimg { width:64px; height:64px; background:#eee; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#444; }
     table.pl tr.done td { background:#eef8ee; }
+    table.pl tr.cf td { background:#fdecec; }
+    .pl-chip { display:inline-block; padding:2px 9px; border-radius:10px; font-size:12px; font-weight:700; background:#eee; color:#222; }
+    tr.done .pl-chip { background:#2e7d32; color:#fff; }
+    tr.cf .pl-chip { background:#b91c1c; color:#fff; }
     table.pl input[type=checkbox] { width:22px; height:22px; }
     table.pl textarea { width:100%; min-width:160px; font-size:13px; padding:4px; border:1px solid #ccc; border-radius:3px; }
     .pl-who { font-size:11px; color:#444; }
@@ -37,12 +41,14 @@
         <ul class="pl-steps">@foreach($spec['steps'] as $s)<li>{{ $s }}</li>@endforeach</ul>
     </div>
     <div class="pl-sum">
-        <span>Pulled <b id="pl-count">{{ $tot['pulled'] }}</b> of {{ count($rows) }}</span>
+        <span>Picked <b id="pl-count">{{ $tot['picked'] }}</b> of {{ count($rows) }}</span>
+        <span>Can't find <b id="pl-cf">{{ $tot['cant_find'] }}</b></span>
     </div>
     <div class="pl-filter">
         <button type="button" class="active" data-f="all">All</button>
-        <button type="button" data-f="todo">Still to pull</button>
-        <button type="button" data-f="done">Pulled</button>
+        <button type="button" data-f="todo">Not picked</button>
+        <button type="button" data-f="done">Picked</button>
+        <button type="button" data-f="cf">Can't find</button>
         <button type="button" data-f="notes">Has a note</button>
     </div>
 
@@ -51,15 +57,19 @@
     <div style="overflow-x:auto">
     <table class="table pl">
         <thead><tr>
-            <th>Pulled</th><th>Cover</th><th>Bin / Section</th><th>Artist</th><th>Title</th><th>Grade</th>
+            <th>Status</th><th>Cover</th><th>Bin / Section</th><th>Artist</th><th>Title</th><th>Grade</th>
             <th class="pl-r">Our price</th><th class="pl-r">{{ $spec['customer'] }} price</th>
             @if($canSeeCost)<th class="pl-r">Our cost</th>@endif
             <th>In stock</th><th>SKU</th><th>Note</th>
         </tr></thead>
         <tbody>
         @foreach($list as $r)
-        <tr data-sku="{{ $r['sku'] }}" class="{{ $r['pulled'] ? 'done' : '' }}" data-note="{{ $r['note'] !== '' ? 1 : 0 }}">
-            <td><input type="checkbox" class="pl-pulled" {{ $r['pulled'] ? 'checked' : '' }} aria-label="Pulled {{ $r['artist'] }} {{ $r['title'] }}"></td>
+        <tr data-sku="{{ $r['sku'] }}" data-status="{{ $r['status'] }}" class="{{ $r['status'] === 'picked' ? 'done' : ($r['status'] === 'cant_find' ? 'cf' : '') }}" data-note="{{ $r['note'] !== '' ? 1 : 0 }}">
+            <td style="min-width:120px"><span class="pl-chip">{{ $r['status'] === 'picked' ? 'Picked' : ($r['status'] === 'cant_find' ? "Can't find" : 'Not picked') }}</span>
+                <div style="margin-top:5px;display:flex;gap:4px;flex-wrap:wrap">
+                <button type="button" class="btn btn-xs btn-success pl-set" data-s="picked">Picked</button>
+                <button type="button" class="btn btn-xs btn-danger pl-set" data-s="cant_find">Can't find</button>
+                <button type="button" class="btn btn-xs btn-default pl-set" data-s="">Undo</button></div></td>
             <td>@if($r['image'])<img src="{{ $r['image'] }}" alt="" loading="lazy">@else<div class="pl-noimg">No cover</div>@endif</td>
             <td>{{ $r['section'] }}</td>
             <td>{{ $r['artist'] }}</td>
@@ -105,11 +115,20 @@
             if (r && r.ok) tr.querySelector('.pl-who').textContent = r.by + ', ' + r.at;
         }).fail(function () { toastr.error('Could not save. Check your connection and try again.'); });
     }
-    function recount() { document.getElementById('pl-count').textContent = document.querySelectorAll('.pl-pulled:checked').length; }
-    document.querySelectorAll('.pl-pulled').forEach(function (cb) {
-        cb.addEventListener('change', function () {
-            var tr = cb.closest('tr'); tr.classList.toggle('done', cb.checked); recount();
-            save(tr, { pulled: cb.checked ? 1 : 0 });
+    function recount() {
+        document.getElementById('pl-count').textContent = document.querySelectorAll('tr[data-status="picked"]').length;
+        document.getElementById('pl-cf').textContent = document.querySelectorAll('tr[data-status="cant_find"]').length;
+    }
+    var LABEL = { picked: 'Picked', cant_find: "Can't find", '': 'Not picked' };
+    document.querySelectorAll('.pl-set').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var tr = b.closest('tr'), s = b.dataset.s;
+            tr.dataset.status = s;
+            tr.classList.toggle('done', s === 'picked'); tr.classList.toggle('cf', s === 'cant_find');
+            tr.querySelector('.pl-chip').textContent = LABEL[s];
+            recount();
+            save(tr, { status: s });
+            if (s === 'cant_find') { var ta = tr.querySelector('.pl-note'); if (ta && !ta.value) ta.focus(); }
         });
     });
     document.querySelectorAll('.pl-note').forEach(function (ta) {
@@ -148,8 +167,8 @@
             b.classList.add('active');
             var f = b.dataset.f;
             document.querySelectorAll('table.pl tbody tr').forEach(function (tr) {
-                var done = tr.classList.contains('done'), note = tr.dataset.note === '1';
-                tr.style.display = (f === 'all' || (f === 'todo' && !done) || (f === 'done' && done) || (f === 'notes' && note)) ? '' : 'none';
+                var st = tr.dataset.status || '', note = tr.dataset.note === '1';
+                tr.style.display = (f === 'all' || (f === 'todo' && st === '') || (f === 'done' && st === 'picked') || (f === 'cf' && st === 'cant_find') || (f === 'notes' && note)) ? '' : 'none';
             });
         });
     });
