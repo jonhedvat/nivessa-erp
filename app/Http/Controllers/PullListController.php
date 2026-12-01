@@ -126,7 +126,7 @@ class PullListController extends Controller
                 if ($store === 'hollywood' && preg_match('/^(FL|PICO|HWA?)\s*\d/i', $bin)) $where = 'Hollywood Warehouse';
             } elseif ($web) {
                 $inStock = (int) ($web['quantity'] ?? 0) > 0;
-                $where = $inStock ? 'Hollywood Warehouse (Discogs)' : 'Sold or not in stock: needs a replacement';
+                $where = $inStock ? 'Hollywood Warehouse' : 'Sold or not in stock: needs a replacement';
                 $section = trim((string) ($web['discogsLocation'] ?? '')) ?: ($r['section'] ?? '');
                 if (!$img && !empty($web['image'])) $img = $web['image'];
             } else {
@@ -167,7 +167,7 @@ class PullListController extends Controller
             $rows[] = $row;
         }
 
-        $order = ['Hollywood Warehouse' => 0, 'Hollywood Warehouse (Discogs)' => 1, 'Hollywood' => 2, 'Pico (bring to Hollywood)' => 3];
+        $order = ['Hollywood Warehouse' => 0, 'Hollywood Warehouse' => 1, 'Hollywood' => 2, 'Pico (bring to Hollywood)' => 3];
         // Within each store, walk the bins in order (FL62, FL65, FL338A...), then artist. Sarah 12/1/26.
         usort($rows, function ($a, $b) use ($order) {
             return (($order[$a['where']] ?? 9) <=> ($order[$b['where']] ?? 9))
