@@ -1071,6 +1071,7 @@ HTML;
                     <div id="bfc_calc_error" class="alert alert-danger" style="display:none;"></div>
                     <div class="pos-action-row">
                         <span class="bfc-step-help" style="margin-right:auto; align-self:center; max-width:520px;">Next you'll enter what you paid and get the seller's signature.</span>
+                        <button type="button" class="btn btn-default btn-lg" id="bfc_step1_draft_btn" style="border:2px solid #333; font-weight:700;"><i class="fa fa-save"></i> Save as draft</button>
                         <button type="submit" class="btn btn-primary btn-lg" id="bfc_save_continue_btn"><i class="fa fa-arrow-right"></i> <span id="bfc_save_continue_label">Save and continue</span></button>
                     </div>
 
@@ -2704,7 +2705,7 @@ HTML;
 
             // Final flush when the tab is hidden / closed — sendBeacon survives unload.
             function flushBeacon() {
-                if (submitting) return;
+                if (submitting || window.bfcDraftLeaving) return;
                 if (!hasContent() || !navigator.sendBeacon) return;
                 try {
                     var blob = new Blob([$form.serialize()], { type: 'application/x-www-form-urlencoded' });
@@ -3026,6 +3027,32 @@ HTML;
                     var msg = j.msg || (j.errors ? Object.values(j.errors)[0][0] : 'Could not send the text. Please call instead.');
                     $st.css('color', '#a94442').text(msg);
                 }).always(function () { $btn.prop('disabled', false); });
+            });
+
+            // Sarah 11/30: Save as draft on step 1. Waits for any running
+            // autosave (same offer_id, so no second draft), saves, then goes to
+            // Buy history where the draft can be reopened.
+            $('#bfc_step1_draft_btn').on('click', function () {
+                var $btn = $(this), $err = $('#bfc_calc_error');
+                $btn.prop('disabled', true).find('i').attr('class', 'fa fa-spinner fa-spin');
+                $err.hide();
+                if (window.bfcAutosaveCtl) window.bfcAutosaveCtl.pause(true);
+                function done() { if (window.bfcAutosaveCtl) window.bfcAutosaveCtl.pause(false); $btn.prop('disabled', false).find('i').attr('class', 'fa fa-save'); }
+                function send() {
+                    var data = $('#buy_offer_form').serialize() + '&save_draft=1';
+                    $.ajax({ url: @json(route('buy-from-customer.autosave')), method: 'POST', dataType: 'json', data: data })
+                        .done(function (r) {
+                            if (r && r.offer_id) $('#bfc_offer_id').val(r.offer_id);
+                            if (r && r.saved && r.redirect) { window.bfcDraftLeaving = true; window.location.href = r.redirect; return; }
+                            done();
+                        })
+                        .fail(function (x) {
+                            var j = (x && x.responseJSON) || {};
+                            $err.text(j.msg || 'Could not save the draft. Please try again.').show();
+                            done();
+                        });
+                }
+                if (window.bfcAutosaveCtl) { window.bfcAutosaveCtl.idle().always(send); } else { send(); }
             });
 
             $('#save_draft_buy_offer_form').on('submit', function (e) {

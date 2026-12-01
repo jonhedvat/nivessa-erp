@@ -907,7 +907,15 @@ class BuyFromCustomerController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        // Sarah 11/30: "Save as draft" button on step 1 posts here with
+        // save_draft=1. Same draft as autosave, but errors are shown and the
+        // cashier is sent to Buy history afterwards.
+        $explicit = $request->input('save_draft') === '1';
+
         if (!$this->autosaveHasContent($request)) {
+            if ($explicit) {
+                return response()->json(['saved' => false, 'msg' => 'Nothing to save yet. Enter the seller or at least one item first.'], 422);
+            }
             return response()->json(['saved' => false, 'offer_id' => $request->input('offer_id') ?: null]);
         }
 
@@ -915,6 +923,9 @@ class BuyFromCustomerController extends Controller
         // A late autosave (in-flight AJAX or tab-hide beacon) landing after the
         // offer was rejected/accepted must not spawn a new draft copy of it.
         if ($offerId && $this->offerIsFinalized($offerId)) {
+            if ($explicit) {
+                return response()->json(['saved' => false, 'msg' => 'This buy is already finished, so it can\'t go back to a draft.'], 422);
+            }
             return response()->json(['saved' => false, 'offer_id' => $offerId]);
         }
         try {
@@ -923,7 +934,16 @@ class BuyFromCustomerController extends Controller
             });
         } catch (\Throwable $e) {
             \Log::warning('BFC autosave failed: ' . $e->getMessage());
+            if ($explicit) {
+                return response()->json(['saved' => false, 'msg' => 'Could not save the draft. Please try again.'], 500);
+            }
             return response()->json(['saved' => false], 200);
+        }
+
+        if ($explicit) {
+            $label = $saved->buy_record_number ? ('Buy #' . $saved->buy_record_number) : 'Buy';
+            $request->session()->flash('status', ['success' => 1, 'msg' => $label . ' saved as a draft. Open it here to pick it back up.']);
+            return response()->json(['saved' => true, 'offer_id' => $saved->id, 'redirect' => route('buy-from-customer.history')]);
         }
 
         return response()->json(['saved' => true, 'offer_id' => $saved->id]);
