@@ -1,0 +1,914 @@
+{
+ "slug": "shondaland-1216",
+ "title": "Shondaland Holiday Party",
+ "due": "Wed 12/16/2026",
+ "customer": "Shondaland",
+ "steps": [
+  "Only pull once the deposit is in.",
+  "Pull the Hollywood warehouse bins first, then the Hollywood floor, then Pico. Pico records come back to Hollywood.",
+  "Keep all 100 together, bagged and labeled \"Shondaland 12/16\".",
+  "If a record is missing or sold, swap in something similar from the same section and write it in the note."
+ ],
+ "rows": [
+  {
+   "sku": "POS-39049",
+   "artist": "The Supremes",
+   "title": "The Supremes Sing Holland-Dozier-Holland",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL 62",
+   "client_price": 20,
+   "image": "https://i.discogs.com/TDnHBgYpbVCAUSynj-P1pTdl7EkxpRwaTz2ftyqwHlY/rs:fit/g:sm/q:90/h:450/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3ODU0/MDk5LTE3ODM3NzM2/NzUtODk3MS5qcGVn.jpeg"
+  },
+  {
+   "sku": "DISCOGS-3904098775",
+   "artist": "Carole King",
+   "title": "Tapestry",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL65",
+   "client_price": 20,
+   "image": "https://i.discogs.com/uQ2SeAyBl5jRxe8GDcbsaBwMQ1wf4XNHMzsRzqnXc3k/rs:fit/g:sm/q:90/h:496/w:496/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIwMTgw/NjQtMTQwNjcxNTg5/My05OTkzLmpwZWc.jpeg"
+  },
+  {
+   "sku": "DISCOGS-3904846768-1768771081891",
+   "artist": "Rick James",
+   "title": "Fire It Up",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL66",
+   "client_price": 20,
+   "image": "https://i.discogs.com/DSgeNfJnCNHCneCHTk97QI1yN7dR_U4MAiUjrwPjo70/rs:fit/g:sm/q:90/h:596/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTUzODQ0/MDUtMTM5MjA0NTk0/Ny0zMDYwLmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-39073",
+   "artist": "Bill Withers",
+   "title": "Making Music",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL68",
+   "client_price": 20,
+   "image": "https://i.discogs.com/ATz8e3-H4Jnk2WtsHcsglHFV2-XHMXbW65MXRyH52DI/rs:fit/g:sm/q:90/h:604/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE5MjUx/MzE2LTE2MjQ1NDQ4/OTYtMjEyNC5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-39134",
+   "artist": "Bill Withers",
+   "title": "Naked & Warm",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL 73",
+   "client_price": 20,
+   "image": "https://i.discogs.com/_vqLJ3yCbBSmcSXPZpBMDPVdFfxjvkIjNttttht-CiU/rs:fit/g:sm/q:90/h:301/w:300/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQ2Njk4/OTktMTM3MTcwNDYx/Mi0yMjU4LmpwZWc.jpeg"
+  },
+  {
+   "sku": "DISCOGS-3993874606",
+   "artist": "Elton John",
+   "title": "Madman Across The Water",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL338A",
+   "client_price": 20,
+   "image": null
+  },
+  {
+   "sku": "POS-38964",
+   "artist": "Rufus Featuring Chaka Khan",
+   "title": "Ask Rufus",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL347",
+   "client_price": 20,
+   "image": "https://i.discogs.com/Jl01QV3D1yiVY5uOrLhutPyk5VjwumxHN5zLv35gyLQ/rs:fit/g:sm/q:90/h:582/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwODU3/NzQxLTE1MDU0Njk4/ODItNzc4NS5qcGVn.jpeg"
+  },
+  {
+   "sku": "DISCOGS-4015358209",
+   "artist": "Marvin Gaye",
+   "title": "Live At The London Palladium",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL352",
+   "client_price": 20,
+   "image": null
+  },
+  {
+   "sku": "DISCOGS-4016536273",
+   "artist": "James Brown",
+   "title": "Bodyheat",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL355",
+   "client_price": 20,
+   "image": "https://i.discogs.com/zRCPG59gZX3jee8vcn53wWCX4XbVsrpgVGkxLUJjk3U/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQzMzYy/MS0xMzY5MTQyMDI5/LTQ2MzguanBlZw.jpeg"
+  },
+  {
+   "sku": "DISCOGS-4042492615",
+   "artist": "Aretha Franklin",
+   "title": "Jump To It",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL395",
+   "client_price": 20,
+   "image": null
+  },
+  {
+   "sku": "DISCOGS-4042488967",
+   "artist": "Sly & The Family Stone",
+   "title": "Greatest Hits",
+   "where": "Hollywood Warehouse",
+   "section": "Bin FL395",
+   "client_price": 20,
+   "image": "https://i.discogs.com/d8pq4A893f1z0G5kaDNFJesOVrDIRt9lgvYd0lHfRgQ/rs:fit/g:sm/q:90/h:600/w:599/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzODUw/NDkyLTE1NjI1MzIy/NzctMzU0MC5qcGVn.jpeg"
+  },
+  {
+   "sku": "DISCOGS-3823623836",
+   "artist": "The Temptations",
+   "title": "Masterpiece",
+   "where": "Hollywood Warehouse",
+   "section": "Bin PICO73",
+   "client_price": 20,
+   "image": "https://i.discogs.com/BxSyo0Yt2SwLkT_ZnQTN-1HQhj5Cllt-cG1ZmHaZGAk/rs:fit/g:sm/q:90/h:600/w:597/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcyNjc5/NS0xNTkzNDU2MDM4/LTMxNzcuanBlZw.jpeg"
+  },
+  {
+   "sku": "DISCOGS-4212525687",
+   "artist": "Elton John",
+   "title": "Captain Fantastic And The Brown Dirt Cowboy",
+   "where": "Hollywood Warehouse",
+   "section": "Bin PICO121D",
+   "client_price": 20,
+   "image": "https://i.discogs.com/fhKoy85m0xNKfcmPgPrClmM7GURK0a9K54D1vtQmf4A/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM5NDQ1/MC0xMzI3NjQ5NjEw/LmpwZWc.jpeg"
+  },
+  {
+   "sku": "0194397170511",
+   "artist": "Doja Cat",
+   "title": "Hot Pink",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Hip Hop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/YfZo5jY5zvZJnh0jUrydO1M9XpOU4y-xEhxI0KIR8Q8/rs:fit/g:sm/q:90/h:560/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5MzMx/MzgyLTE3MDM3OTEx/MjQtNTA0MC5wbmc.jpeg"
+  },
+  {
+   "sku": "801061505011",
+   "artist": "Drake",
+   "title": "Take Care",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Hip Hop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/pKI2DmVgKOalnDWCl8FrOM23fp3RIXQrtQqOI4UkjNg/rs:fit/g:sm/q:90/h:607/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM4OTEx/LTE2NTE2OTEwMjUt/NjkzNC5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-129101",
+   "artist": "Snoop Dogg",
+   "title": "Bush",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Hip Hop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/Tgrl-9gXMUcPObtb0w1X0oERruxZV_wDWJ--8zuy088/rs:fit/g:sm/q:90/h:594/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcxOTQw/NzEtMTQ0MzUzNjE2/My0xNTQ3LmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-20102",
+   "artist": "A Tribe Called Quest",
+   "title": "Midnight Marauders",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Hip Hop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/MpcaWd6V566t9TYEMK-jMrK-SLTu4qMrIPZqj82H9Nk/rs:fit/g:sm/q:90/h:604/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI0ODc3/ODA4LTE2NjYyMDY2/NTEtNjU5NS5qcGVn.jpeg"
+  },
+  {
+   "sku": "0078636633619",
+   "artist": "Wu-Tang Clan",
+   "title": "Enter The Wu-Tang (36 Chambers)",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Hip Hop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/WPTdrjHGGEhyHwj3nb7xRBxS5ZNrJq5ss1HyDmPb8C0/rs:fit/g:sm/q:90/h:600/w:595/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMDMy/NjA2LTE2MjYzMzgx/NTEtNjI3Ni5qcGVn.jpeg"
+  },
+  {
+   "sku": "0602577378485",
+   "artist": "Janet Jackson",
+   "title": "Control",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Pop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/Wnc44XOMPTi6htPqnzmQa2azkN4oCQQrGy30w1idkRQ/rs:fit/g:sm/q:90/h:563/w:569/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzNzMy/ODE4LTE1NjQyMTY0/OTctMjY5Ni5qcGVn.jpeg"
+  },
+  {
+   "sku": "FP18",
+   "artist": "KATSEYE",
+   "title": "Beautiful Chaos",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Pop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/bMNKD77Mnfpdj0hrwScvsWyhmQikdxELPAHanfEpCuA/rs:fit/g:sm/q:90/h:531/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE4ODMz/MC0xMzUyNjUzNDM3/LTMyNjkuanBlZw.jpeg"
+  },
+  {
+   "sku": "POS-42311",
+   "artist": "Olivia Dean",
+   "title": "The Art Of Loving",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Pop",
+   "client_price": 40,
+   "image": "https://i.discogs.com/mOU_FzcBj9ZB0LFcPIFXcq09D0FHucx8kPkI4487-ls/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM1MjEx/Njk0LTE3NzI0MDQ1/NTQtNjY4MS5qcGVn.jpeg"
+  },
+  {
+   "sku": "602438106417",
+   "artist": "Olivia Rodrigo",
+   "title": "SOUR",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Pop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/XXeGdEYiDI6UojaPP7at5Vn9RUEwYjK4Fp-okOqdb_Y/rs:fit/g:sm/q:90/h:534/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE4OTQ0/MzUwLTE2MjIzNzMy/MzktNTMwNy5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-56717",
+   "artist": "PinkPantheress",
+   "title": "Heaven Knows",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Pop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/JOaRMNy20bBGXJ0d6WIn19Uodjs3UVuQgT3wEk0Sxqw/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3MDIw/ODcwLTE3NzU3NTgy/MDMtNDEwNC5qcGVn.jpeg"
+  },
+  {
+   "sku": "0843930013548",
+   "artist": "Taylor Swift",
+   "title": "1989",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Pop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/fFj4pf_kPkjMaoUlh_7BRLmVTEBAmyQprxBET7JXB4I/rs:fit/g:sm/q:90/h:600/w:587/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMwNTYz/OTAyLTE3MTQ2NjEz/NzctOTE2MC5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-152999",
+   "artist": "Zara Larsson",
+   "title": "Midnight Sun (X) (150g)",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Pop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/kfwA0f3UF5sHhgmji-ImjNBYbH340rvrQiJjEuexM7A/rs:fit/g:sm/q:90/h:597/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM4MDkx/MTE3LTE3ODYxODIz/NjQtMTYyNy5wbmc.jpeg"
+  },
+  {
+   "sku": "656605031019",
+   "artist": "The War On Drugs",
+   "title": "Lost In The Dream",
+   "where": "Hollywood Store Floor",
+   "section": "Sealed Rock",
+   "client_price": 35,
+   "image": "https://i.discogs.com/hQpwZ-ZWJPo7h0RYemOJBqFSQkPYeG8oE_2nOAmM0eQ/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMwMjU1/NDcwLTE3MzYxMTAw/NjAtNTYzMi5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-152622",
+   "artist": "Al Green",
+   "title": "Call Me",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1789588262_6aaaf326cab16.jpg"
+  },
+  {
+   "sku": "POS-161263",
+   "artist": "Al Green",
+   "title": "Greatest Hits",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1792789844_6adbcd54cf8fa.jpg"
+  },
+  {
+   "sku": "POS-162634",
+   "artist": "Al Green",
+   "title": "Let's Stay Together",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793209324_6ae233ec4e145.jpg"
+  },
+  {
+   "sku": "POS-152793",
+   "artist": "Aretha Franklin",
+   "title": "Lady Soul",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1789683452_6aac66fc4045a.jpg"
+  },
+  {
+   "sku": "POS-170418",
+   "artist": "Aretha Franklin",
+   "title": "Take It Like You Give It",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1795720943_6b0886ef96bd1.jpg"
+  },
+  {
+   "sku": "POS-153648",
+   "artist": "Chaka Khan",
+   "title": "I Feel For You",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1790193394_6ab42ef284cf9.jpg"
+  },
+  {
+   "sku": "POS-162369",
+   "artist": "Chaka Khan",
+   "title": "Naughty",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793131092_6ae1025450a03.jpg"
+  },
+  {
+   "sku": "POS-164623",
+   "artist": "chic",
+   "title": "good times",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/ugAFoJGz7lZj3dRST78zQOPJBjWCYk5x2VvY0RTNf8Q/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTY4MzU2/NDQtMTQyNzgxMTU2/MC01NjI2LmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-147508",
+   "artist": "Chic",
+   "title": "Real People",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/MkVU8mpsfUFrXnaOsTSglR7iBlvFRyIKcTqA1G2WXZU/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzMTYz/MDAzLTE3NDAzMDUw/MzMtNDY5NS5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-147940",
+   "artist": "Chic",
+   "title": "Risqué",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1787525797_6a8b7aa5614eb.jpg"
+  },
+  {
+   "sku": "POS-147523",
+   "artist": "Diana Ross",
+   "title": "Why Do Fools Fall In Love",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/Pq3Xp0kvYSgxAabMHbUD3LCdZbbCALApDefeAUdeHmY/rs:fit/g:sm/q:90/h:586/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc5MDA2/MTgtMTQ1MTMzOTgz/OC04NjY0LmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-146814",
+   "artist": "Diana Ross, Marvin Gaye",
+   "title": "Diana & Marvin",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/nVsFJb1lp7ghlBhAPg63C85hfcTo0xFCBeCAWEbENwU/rs:fit/g:sm/q:90/h:612/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTY3NTkx/NzYtMTYwNjg1ODQw/OC0yNzIzLmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-160650",
+   "artist": "Dionne Warwick",
+   "title": "Promises, Promises",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1792615584_6ad924a0ad5ac.jpg"
+  },
+  {
+   "sku": "POS-162635",
+   "artist": "Earth, Wind & Fire",
+   "title": "Touch The World",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793209325_6ae233edd8942.jpg"
+  },
+  {
+   "sku": "POS-153215",
+   "artist": "The Isley Brothers",
+   "title": "Timeless",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1789960076_6ab09f8c393e3.jpg"
+  },
+  {
+   "sku": "POS-153209",
+   "artist": "The Jackson 5",
+   "title": "Third Album",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1789960074_6ab09f8a9b2e8.jpg"
+  },
+  {
+   "sku": "POS-169059",
+   "artist": "James Brown",
+   "title": "Talking Loud And Saying Nothing",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1794896681_6afbf32944bc1.jpg"
+  },
+  {
+   "sku": "POS-152633",
+   "artist": "Kool & The Gang",
+   "title": "Wild And Peaceful",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1789588266_6aaaf32a8e089.jpg"
+  },
+  {
+   "sku": "POS-146591",
+   "artist": "Roberta Flack",
+   "title": "Chapter Two",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/NYG4oe6SIhovsV0IA8T6imwvYrRjE0nfBH-C7m8WyNU/rs:fit/g:sm/q:90/h:445/w:500/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTYyMzky/ODgtMTQxNDQ5ODU4/OS0xNzg2LmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-152830",
+   "artist": "Roberta Flack",
+   "title": "First Take",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1789690244_6aac81846cc81.jpg"
+  },
+  {
+   "sku": "MMR002",
+   "artist": "Rockwell",
+   "title": "Somebody's Watching Me",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/CqzxsvrE3QIQ78bubSNisNK4otiPtrBa354xepDrylY/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM5NDg4/NjUtMTUxNDY2MDU3/Ni0yNjE5LmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-155921",
+   "artist": "Rufus & Chaka Khan",
+   "title": "Rufus Featuring Chaka Khan",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1791132586_6ac283aa429ee.jpg"
+  },
+  {
+   "sku": "POS-170891",
+   "artist": "Sam Cooke",
+   "title": "The Best Of Sam Cooke",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1795909111_6b0b65f7c5422.jpg"
+  },
+  {
+   "sku": "POS-162873",
+   "artist": "Smokey Robinson",
+   "title": "Deep In My Soul",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793307981_6ae3b54d7e6ed.jpg"
+  },
+  {
+   "sku": "POS-164176",
+   "artist": "Stephanie Mills",
+   "title": "What Cha Gonna Do With My Lovin'",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793731850_6aea2d0aead09.jpg"
+  },
+  {
+   "sku": "POS-162672",
+   "artist": "Stevie Wonder",
+   "title": "Looking Back",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793219608_6ae25c18d6abf.jpg"
+  },
+  {
+   "sku": "POS-162636",
+   "artist": "Stevie Wonder",
+   "title": "Stevie Wonder's Greatest Hits",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793209327_6ae233ef53145.jpg"
+  },
+  {
+   "sku": "POS-171134",
+   "artist": "The Supremes",
+   "title": "Anthology",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1796067626_6b0dd12a4b822.jpg"
+  },
+  {
+   "sku": "POS-155227",
+   "artist": "Teena Marie",
+   "title": "Robbery",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1790883662_6abeb74ed7910.jpg"
+  },
+  {
+   "sku": "POS-164597",
+   "artist": "Tina Turner",
+   "title": "Private Dancer",
+   "where": "Hollywood Store Floor",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/j-trUzFTQep8aY3IXOt07WFeO9wXT27D3coGAMK6cZ0/rs:fit/g:sm/q:90/h:916/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEyMjYx/NjMxLTE1MzQ4Njkz/NDAtOTE5Mi5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-153101",
+   "artist": "J. Cole",
+   "title": "2014 Forest Hills Drive",
+   "where": "Hollywood Store Floor",
+   "section": "Used Hip Hop",
+   "client_price": 30,
+   "image": "https://playlist.nivessa.com/uploads/img/1789887534_6aaf842ea9162.jpg"
+  },
+  {
+   "sku": "POS-53895",
+   "artist": "Lauryn Hill",
+   "title": "Lost Ones",
+   "where": "Hollywood Store Floor",
+   "section": "Used Hip Hop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/pXzjsW52LVyUTHQzsHfI7_sjyIqWLqV4s0j4EQZmkTs/rs:fit/g:sm/q:90/h:839/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMzOTQy/NjIxLTE3NDY4OTAw/MDEtMTI1Ni5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-52746",
+   "artist": "Lil' Kim",
+   "title": "Hard Core",
+   "where": "Hollywood Store Floor",
+   "section": "Used Hip Hop",
+   "client_price": 30,
+   "image": "https://i.discogs.com/q6g9Kl--I4jQBBauiIneG6HNDM8KVOU21gAaVWTeDdU/rs:fit/g:sm/q:90/h:601/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIyNjQ3/Ny0xNjc1NTA4NzEw/LTg2MTkuanBlZw.jpeg"
+  },
+  {
+   "sku": "POS-150512",
+   "artist": "Missy Elliott",
+   "title": "Work It",
+   "where": "Hollywood Store Floor",
+   "section": "Used Hip Hop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1788470321_6a99e431df9c2.jpg"
+  },
+  {
+   "sku": "POS-38969",
+   "artist": "Sugarhill Gang",
+   "title": "Rapper's Delight",
+   "where": "Hollywood Store Floor",
+   "section": "Used Hip Hop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/weshSP2RYWUYef9LENdSI26FnCphqIzAMO-nA7aj4rA/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc5MzA5/MjktMTQ1MTg3Mjk5/MS0yODU1LmpwZWc.jpeg"
+  },
+  {
+   "sku": "602498608531",
+   "artist": "Timbaland & Magoo",
+   "title": "Under Construction Part II",
+   "where": "Hollywood Store Floor",
+   "section": "Used Hip Hop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/im6mRhpY3cC_oM2AhnPa0YnQACamAmBz_cEclzumTL8/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTYxMjE2/MS0xNDYxMTg3MjQx/LTM4MzEuanBlZw.jpeg"
+  },
+  {
+   "sku": "POS-170406",
+   "artist": "A Tribe Called Quest",
+   "title": "The Low End Theory",
+   "where": "Hollywood Store Floor",
+   "section": "Used Hip Hop",
+   "client_price": 30,
+   "image": "https://playlist.nivessa.com/uploads/img/1795664557_6b07aaad8fef1.jpg"
+  },
+  {
+   "sku": "POS-163976",
+   "artist": "Tyler, The Creator",
+   "title": "Igor",
+   "where": "Hollywood Store Floor",
+   "section": "Used Hip Hop",
+   "client_price": 30,
+   "image": "https://playlist.nivessa.com/uploads/img/1793650201_6ae8ee19618fe.jpg"
+  },
+  {
+   "sku": "POS-158244",
+   "artist": "The Beatles",
+   "title": "Abbey Road",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1791836507_6acd415bc0c19.jpg"
+  },
+  {
+   "sku": "POS-162398",
+   "artist": "Billy Joel",
+   "title": "The Stranger",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793133850_6ae10d1a31368.jpg"
+  },
+  {
+   "sku": "POS-147253",
+   "artist": "Culture Club",
+   "title": "Colour By Numbers",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/sQUO29-BnRTt1fxB5HPGvlAUOoayqy3gXj5sHc707d0/rs:fit/g:sm/q:90/h:864/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE0MTY4/OTEwLTE1NjkxNDcy/NDctNzk3Mi5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-161993",
+   "artist": "Daryl Hall & John Oates",
+   "title": "Rock 'N Soul Part 1",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793036637_6adf915da03a6.jpg"
+  },
+  {
+   "sku": "5037637700169",
+   "artist": "Donna Summer",
+   "title": "Bad Girls",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/36sSlIzG1mu52YyqRDjy5vrqkboG3hmMdv8dMBv2JNI/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTg0MzYt/MTY2MTU5ODAxMC01/ODcwLmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-145081",
+   "artist": "Donna Summer",
+   "title": "The Wanderer",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1786564522_6a7ccfaa92e8a.jpg"
+  },
+  {
+   "sku": "11536",
+   "artist": "FLEETWOOD MAC LP",
+   "title": "FLEETWOOD MAC - FLEETWOOD MAC LP",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": null
+  },
+  {
+   "sku": "5016555850460",
+   "artist": "Harry Belafonte",
+   "title": "Calypso",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/6R96L9CIO62WzklZK-HKIfstNUGURSFE_5BkcqjpNZY/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIwMzcy/LTEyMDU4MTc2Mzku/anBlZw.jpeg"
+  },
+  {
+   "sku": "POS-153723",
+   "artist": "Janet Jackson",
+   "title": "Young Love",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1790204029_6ab4587d59095.jpg"
+  },
+  {
+   "sku": "POS-147889",
+   "artist": "The Marvelettes",
+   "title": "The Marvelettes",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/_C3MyhHmPXA-v7_lYDflcgI2GE2kCE8t8GAFecRCbks/rs:fit/g:sm/q:90/h:602/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzOTA3/NjQwLTE2MzcxODE5/NTktMTM2MS5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-164048",
+   "artist": "Michael Jackson",
+   "title": "Thriller",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793657905_6ae90c315aacb.jpg"
+  },
+  {
+   "sku": "POS-162638",
+   "artist": "Prince",
+   "title": "When Doves Cry",
+   "where": "Hollywood Store Floor",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1793211638_6ae23cf691450.jpg"
+  },
+  {
+   "sku": "POS-171018",
+   "artist": "Billy Joel",
+   "title": "Turnstiles",
+   "where": "Hollywood Store Floor",
+   "section": "Used Rock",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1796000345_6b0cca5986599.jpg"
+  },
+  {
+   "sku": "POS-171129",
+   "artist": "Bruce Springsteen",
+   "title": "Born To Run",
+   "where": "Hollywood Store Floor",
+   "section": "Used Rock",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1796067619_6b0dd1233cd55.jpg"
+  },
+  {
+   "sku": "POS-145903",
+   "artist": "Elton John",
+   "title": "Elton John",
+   "where": "Hollywood Store Floor",
+   "section": "Used Rock",
+   "client_price": 20,
+   "image": "https://i.discogs.com/Lmx-krE88n_yGN7-iZymc2SjBQSW5hSJnF_jIEzxVM8/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQ1OTg2/NDctMTM2OTcwMTEw/NC0yODU3LmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-170030",
+   "artist": "Jimi Hendrix",
+   "title": "Band Of Gypsys",
+   "where": "Hollywood Store Floor",
+   "section": "Used Rock",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1795463176_6b0498089a2d7.jpg"
+  },
+  {
+   "sku": "POS-146304",
+   "artist": "The Rolling Stones",
+   "title": "Between The Buttons",
+   "where": "Hollywood Store Floor",
+   "section": "Used Rock",
+   "client_price": 20,
+   "image": "https://i.discogs.com/wgogLplcU16qYJYsZXcpMhZssbtBncrKoTkQd-_YMYA/rs:fit/g:sm/q:90/h:596/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5NTU2/NTItMTc1OTU3Njc0/My05NzIyLmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-169760",
+   "artist": "Simon & Garfunkel",
+   "title": "Bookends",
+   "where": "Hollywood Store Floor",
+   "section": "Used Rock",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1795322553_6b0272b94d57d.jpg"
+  },
+  {
+   "sku": "POS-171132",
+   "artist": "Simon & Garfunkel",
+   "title": "Greatest Hits",
+   "where": "Hollywood Store Floor",
+   "section": "Used Rock",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1796067623_6b0dd12781a9e.jpg"
+  },
+  {
+   "sku": "POS-144676",
+   "artist": "Eddy Grant",
+   "title": "Killer On The Rampage",
+   "where": "Hollywood Store Floor",
+   "section": "Used Reggae",
+   "client_price": 20,
+   "image": "https://i.discogs.com/b4gVcF1WABMxgcRNn2s_jpN1NbqIaJPt20bLmWOhMdI/rs:fit/g:sm/q:90/h:583/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMjky/NjQ0LTE0OTQ3ODQ0/NTItODQxOS5qcGVn.jpeg"
+  },
+  {
+   "sku": "0194397763713",
+   "artist": "Mariah Carey",
+   "title": "Emotions",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Sealed Pop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/oNGMi19nLjtskHIkp7szObvaNAvqwFOam7xDpxvvaWw/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE2MjQw/NDc0LTE2MzkzODk2/OTYtMjM5MS5qcGVn.jpeg"
+  },
+  {
+   "sku": "0199584510118",
+   "artist": "Tyla",
+   "title": "A-Pop",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Sealed Pop",
+   "client_price": 35,
+   "image": "https://i.discogs.com/n_v7FmmdXgDeDctpvuyc0dx7zTtE7F1u7fmT59dFKCc/rs:fit/g:sm/q:90/h:590/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3OTk4/MTk4LTE3ODY0MTU3/MjctNDM3My5qcGVn.jpeg"
+  },
+  {
+   "sku": "P-18",
+   "artist": "Pointer Sisters",
+   "title": "Black & White",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://i.discogs.com/iZ9B3iOFdcHYbctu5Cwi-IqE5hdzhnfO_mzYIXYYm3E/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5MTQ4/NS0xMzAwOTk5NTM0/LmpwZWc.jpeg"
+  },
+  {
+   "sku": "POS-164815",
+   "artist": "Stevie Wonder",
+   "title": "Hotter Than July",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1794005459_6aee59d33058a.jpg"
+  },
+  {
+   "sku": "POS-171145",
+   "artist": "Stevie Wonder",
+   "title": "Stevie At The Beach",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used R&B / Soul / Funk",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1796072321_6b0de381c023e.jpg"
+  },
+  {
+   "sku": "POS-156442",
+   "artist": "Busta Rhymes",
+   "title": "When Disaster Strikes...",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Hip Hop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1791231496_6ac4060837e75.jpg"
+  },
+  {
+   "sku": "POS-165525",
+   "artist": "Whodini",
+   "title": "Freaks Come Out At Night",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Hip Hop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1794268985_6af25f394300b.jpg"
+  },
+  {
+   "sku": "POS-152342",
+   "artist": "Harry Belafonte",
+   "title": "Jump Up Calypso",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1789348004_6aa748a4dcd8b.jpg"
+  },
+  {
+   "sku": "S-PAM3901187.9",
+   "artist": "Janet Jackson",
+   "title": "When I Think Of You",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/7Qak5ece5bUt6RjtuwyUoNudLoqZ3POGxjzwTqMVMoU/rs:fit/g:sm/q:90/h:590/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMDA1/OTY0LTE0OTAwMjAy/OTAtNjUwNC5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-154902",
+   "artist": "Michael Jackson",
+   "title": "Dangerous",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1790709445_6abc0ec58eccc.jpg"
+  },
+  {
+   "sku": "POS-146041",
+   "artist": "Michael Jackson",
+   "title": "Off The Wall",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://i.discogs.com/tgXs58SbgZ3Lehx5mVQKr0MyGmPy_i3ogB5vgfjztoI/rs:fit/g:sm/q:90/h:600/w:382/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcyMTQ1/NTUtMTUzNDgxNzg5/NS02MDc4LmpwZWc.jpeg"
+  },
+  {
+   "sku": "88843-05507-28",
+   "artist": "Pharrell Williams",
+   "title": "G I R L",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Pop",
+   "client_price": 30,
+   "image": "https://i.discogs.com/PIfa8nEmj0MX0EsKsShC3b6bWwKue3eAgpYr8vNlvcE/rs:fit/g:sm/q:90/h:537/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMzMTc1/ODg0LTE3Mzk4ODEz/MjItMjU5Ny5qcGVn.jpeg"
+  },
+  {
+   "sku": "POS-155427",
+   "artist": "Prince",
+   "title": "Controversy",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1790974028_6ac0184cbd7e7.jpg"
+  },
+  {
+   "sku": "POS-169445",
+   "artist": "Prince",
+   "title": "I Wanna Be Your Lover",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1795126698_6aff75aace6a6.jpg"
+  },
+  {
+   "sku": "POS-160472",
+   "artist": "Prince And The Revolution",
+   "title": "Purple Rain",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Pop",
+   "client_price": 20,
+   "image": "https://playlist.nivessa.com/uploads/img/1792542784_6ad8084072d02.jpg"
+  },
+  {
+   "sku": "7044",
+   "artist": "Eddy Grant",
+   "title": "My Turn To Love You",
+   "where": "Pico Store (bring to Hollywood)",
+   "section": "Used Reggae",
+   "client_price": 20,
+   "image": "https://i.discogs.com/Lf60qhy03ydCa1UlqM6ujwGdeYMS0_tJA3TZX0OiXy8/rs:fit/g:sm/q:90/h:573/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE0MjAy/ODQ5LTE3NDQ4MzMw/ODgtNTMyNC5qcGVn.jpeg"
+  }
+ ]
+}
