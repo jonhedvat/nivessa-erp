@@ -17,7 +17,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL 62",
    "client_price": 20,
-   "image": "https://i.discogs.com/TDnHBgYpbVCAUSynj-P1pTdl7EkxpRwaTz2ftyqwHlY/rs:fit/g:sm/q:90/h:450/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3ODU0/MDk5LTE3ODM3NzM2/NzUtODk3MS5qcGVn.jpeg"
+   "image": "https://i.discogs.com/TDnHBgYpbVCAUSynj-P1pTdl7EkxpRwaTz2ftyqwHlY/rs:fit/g:sm/q:90/h:450/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3ODU0/MDk5LTE3ODM3NzM2/NzUtODk3MS5qcGVn.jpeg",
+   "erp_id": 39049,
+   "discogs_listing_id": null
   },
   {
    "sku": "DISCOGS-3904098775",
@@ -26,7 +28,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL65",
    "client_price": 20,
-   "image": "https://i.discogs.com/uQ2SeAyBl5jRxe8GDcbsaBwMQ1wf4XNHMzsRzqnXc3k/rs:fit/g:sm/q:90/h:496/w:496/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIwMTgw/NjQtMTQwNjcxNTg5/My05OTkzLmpwZWc.jpeg"
+   "image": "https://i.discogs.com/uQ2SeAyBl5jRxe8GDcbsaBwMQ1wf4XNHMzsRzqnXc3k/rs:fit/g:sm/q:90/h:496/w:496/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIwMTgw/NjQtMTQwNjcxNTg5/My05OTkzLmpwZWc.jpeg",
+   "erp_id": null,
+   "discogs_listing_id": "3904098775"
   },
   {
    "sku": "DISCOGS-3904846768-1768771081891",
@@ -35,7 +39,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL66",
    "client_price": 20,
-   "image": "https://i.discogs.com/DSgeNfJnCNHCneCHTk97QI1yN7dR_U4MAiUjrwPjo70/rs:fit/g:sm/q:90/h:596/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTUzODQ0/MDUtMTM5MjA0NTk0/Ny0zMDYwLmpwZWc.jpeg"
+   "image": "https://i.discogs.com/DSgeNfJnCNHCneCHTk97QI1yN7dR_U4MAiUjrwPjo70/rs:fit/g:sm/q:90/h:596/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTUzODQ0/MDUtMTM5MjA0NTk0/Ny0zMDYwLmpwZWc.jpeg",
+   "erp_id": null,
+   "discogs_listing_id": "3904846768"
   },
   {
    "sku": "POS-39073",
@@ -44,7 +50,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL68",
    "client_price": 20,
-   "image": "https://i.discogs.com/ATz8e3-H4Jnk2WtsHcsglHFV2-XHMXbW65MXRyH52DI/rs:fit/g:sm/q:90/h:604/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE5MjUx/MzE2LTE2MjQ1NDQ4/OTYtMjEyNC5qcGVn.jpeg"
+   "image": "https://i.discogs.com/ATz8e3-H4Jnk2WtsHcsglHFV2-XHMXbW65MXRyH52DI/rs:fit/g:sm/q:90/h:604/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE5MjUx/MzE2LTE2MjQ1NDQ4/OTYtMjEyNC5qcGVn.jpeg",
+   "erp_id": 39073,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-39134",
@@ -53,7 +61,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL 73",
    "client_price": 20,
-   "image": "https://i.discogs.com/_vqLJ3yCbBSmcSXPZpBMDPVdFfxjvkIjNttttht-CiU/rs:fit/g:sm/q:90/h:301/w:300/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQ2Njk4/OTktMTM3MTcwNDYx/Mi0yMjU4LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/_vqLJ3yCbBSmcSXPZpBMDPVdFfxjvkIjNttttht-CiU/rs:fit/g:sm/q:90/h:301/w:300/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQ2Njk4/OTktMTM3MTcwNDYx/Mi0yMjU4LmpwZWc.jpeg",
+   "erp_id": 39134,
+   "discogs_listing_id": null
   },
   {
    "sku": "DISCOGS-3993874606",
@@ -62,7 +72,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL338A",
    "client_price": 20,
-   "image": null
+   "image": null,
+   "erp_id": null,
+   "discogs_listing_id": "3993874606"
   },
   {
    "sku": "POS-38964",
@@ -71,7 +83,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL347",
    "client_price": 20,
-   "image": "https://i.discogs.com/Jl01QV3D1yiVY5uOrLhutPyk5VjwumxHN5zLv35gyLQ/rs:fit/g:sm/q:90/h:582/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwODU3/NzQxLTE1MDU0Njk4/ODItNzc4NS5qcGVn.jpeg"
+   "image": "https://i.discogs.com/Jl01QV3D1yiVY5uOrLhutPyk5VjwumxHN5zLv35gyLQ/rs:fit/g:sm/q:90/h:582/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwODU3/NzQxLTE1MDU0Njk4/ODItNzc4NS5qcGVn.jpeg",
+   "erp_id": 38964,
+   "discogs_listing_id": null
   },
   {
    "sku": "DISCOGS-4015358209",
@@ -80,7 +94,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL352",
    "client_price": 20,
-   "image": null
+   "image": null,
+   "erp_id": null,
+   "discogs_listing_id": "4015358209"
   },
   {
    "sku": "DISCOGS-4016536273",
@@ -89,7 +105,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL355",
    "client_price": 20,
-   "image": "https://i.discogs.com/zRCPG59gZX3jee8vcn53wWCX4XbVsrpgVGkxLUJjk3U/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQzMzYy/MS0xMzY5MTQyMDI5/LTQ2MzguanBlZw.jpeg"
+   "image": "https://i.discogs.com/zRCPG59gZX3jee8vcn53wWCX4XbVsrpgVGkxLUJjk3U/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQzMzYy/MS0xMzY5MTQyMDI5/LTQ2MzguanBlZw.jpeg",
+   "erp_id": null,
+   "discogs_listing_id": "4016536273"
   },
   {
    "sku": "DISCOGS-4042492615",
@@ -98,7 +116,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL395",
    "client_price": 20,
-   "image": null
+   "image": null,
+   "erp_id": null,
+   "discogs_listing_id": "4042492615"
   },
   {
    "sku": "DISCOGS-4042488967",
@@ -107,7 +127,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin FL395",
    "client_price": 20,
-   "image": "https://i.discogs.com/d8pq4A893f1z0G5kaDNFJesOVrDIRt9lgvYd0lHfRgQ/rs:fit/g:sm/q:90/h:600/w:599/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzODUw/NDkyLTE1NjI1MzIy/NzctMzU0MC5qcGVn.jpeg"
+   "image": "https://i.discogs.com/d8pq4A893f1z0G5kaDNFJesOVrDIRt9lgvYd0lHfRgQ/rs:fit/g:sm/q:90/h:600/w:599/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzODUw/NDkyLTE1NjI1MzIy/NzctMzU0MC5qcGVn.jpeg",
+   "erp_id": null,
+   "discogs_listing_id": "4042488967"
   },
   {
    "sku": "DISCOGS-3823623836",
@@ -116,7 +138,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin PICO73",
    "client_price": 20,
-   "image": "https://i.discogs.com/BxSyo0Yt2SwLkT_ZnQTN-1HQhj5Cllt-cG1ZmHaZGAk/rs:fit/g:sm/q:90/h:600/w:597/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcyNjc5/NS0xNTkzNDU2MDM4/LTMxNzcuanBlZw.jpeg"
+   "image": "https://i.discogs.com/BxSyo0Yt2SwLkT_ZnQTN-1HQhj5Cllt-cG1ZmHaZGAk/rs:fit/g:sm/q:90/h:600/w:597/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcyNjc5/NS0xNTkzNDU2MDM4/LTMxNzcuanBlZw.jpeg",
+   "erp_id": null,
+   "discogs_listing_id": "3823623836"
   },
   {
    "sku": "DISCOGS-4212525687",
@@ -125,7 +149,9 @@
    "where": "Hollywood Warehouse",
    "section": "Bin PICO121D",
    "client_price": 20,
-   "image": "https://i.discogs.com/fhKoy85m0xNKfcmPgPrClmM7GURK0a9K54D1vtQmf4A/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM5NDQ1/MC0xMzI3NjQ5NjEw/LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/fhKoy85m0xNKfcmPgPrClmM7GURK0a9K54D1vtQmf4A/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM5NDQ1/MC0xMzI3NjQ5NjEw/LmpwZWc.jpeg",
+   "erp_id": null,
+   "discogs_listing_id": "4212525687"
   },
   {
    "sku": "0194397170511",
@@ -134,7 +160,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Hip Hop",
    "client_price": 35,
-   "image": "https://i.discogs.com/YfZo5jY5zvZJnh0jUrydO1M9XpOU4y-xEhxI0KIR8Q8/rs:fit/g:sm/q:90/h:560/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5MzMx/MzgyLTE3MDM3OTEx/MjQtNTA0MC5wbmc.jpeg"
+   "image": "https://i.discogs.com/YfZo5jY5zvZJnh0jUrydO1M9XpOU4y-xEhxI0KIR8Q8/rs:fit/g:sm/q:90/h:560/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5MzMx/MzgyLTE3MDM3OTEx/MjQtNTA0MC5wbmc.jpeg",
+   "erp_id": 7558,
+   "discogs_listing_id": null
   },
   {
    "sku": "801061505011",
@@ -143,7 +171,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Hip Hop",
    "client_price": 35,
-   "image": "https://i.discogs.com/pKI2DmVgKOalnDWCl8FrOM23fp3RIXQrtQqOI4UkjNg/rs:fit/g:sm/q:90/h:607/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM4OTEx/LTE2NTE2OTEwMjUt/NjkzNC5qcGVn.jpeg"
+   "image": "https://i.discogs.com/pKI2DmVgKOalnDWCl8FrOM23fp3RIXQrtQqOI4UkjNg/rs:fit/g:sm/q:90/h:607/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM4OTEx/LTE2NTE2OTEwMjUt/NjkzNC5qcGVn.jpeg",
+   "erp_id": 12766,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-129101",
@@ -152,7 +182,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Hip Hop",
    "client_price": 35,
-   "image": "https://i.discogs.com/Tgrl-9gXMUcPObtb0w1X0oERruxZV_wDWJ--8zuy088/rs:fit/g:sm/q:90/h:594/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcxOTQw/NzEtMTQ0MzUzNjE2/My0xNTQ3LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/Tgrl-9gXMUcPObtb0w1X0oERruxZV_wDWJ--8zuy088/rs:fit/g:sm/q:90/h:594/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcxOTQw/NzEtMTQ0MzUzNjE2/My0xNTQ3LmpwZWc.jpeg",
+   "erp_id": 129101,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-20102",
@@ -161,7 +193,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Hip Hop",
    "client_price": 35,
-   "image": "https://i.discogs.com/MpcaWd6V566t9TYEMK-jMrK-SLTu4qMrIPZqj82H9Nk/rs:fit/g:sm/q:90/h:604/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI0ODc3/ODA4LTE2NjYyMDY2/NTEtNjU5NS5qcGVn.jpeg"
+   "image": "https://i.discogs.com/MpcaWd6V566t9TYEMK-jMrK-SLTu4qMrIPZqj82H9Nk/rs:fit/g:sm/q:90/h:604/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI0ODc3/ODA4LTE2NjYyMDY2/NTEtNjU5NS5qcGVn.jpeg",
+   "erp_id": 20102,
+   "discogs_listing_id": null
   },
   {
    "sku": "0078636633619",
@@ -170,7 +204,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Hip Hop",
    "client_price": 35,
-   "image": "https://i.discogs.com/WPTdrjHGGEhyHwj3nb7xRBxS5ZNrJq5ss1HyDmPb8C0/rs:fit/g:sm/q:90/h:600/w:595/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMDMy/NjA2LTE2MjYzMzgx/NTEtNjI3Ni5qcGVn.jpeg"
+   "image": "https://i.discogs.com/WPTdrjHGGEhyHwj3nb7xRBxS5ZNrJq5ss1HyDmPb8C0/rs:fit/g:sm/q:90/h:600/w:595/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMDMy/NjA2LTE2MjYzMzgx/NTEtNjI3Ni5qcGVn.jpeg",
+   "erp_id": 2131,
+   "discogs_listing_id": null
   },
   {
    "sku": "0602577378485",
@@ -179,7 +215,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Pop",
    "client_price": 35,
-   "image": "https://i.discogs.com/Wnc44XOMPTi6htPqnzmQa2azkN4oCQQrGy30w1idkRQ/rs:fit/g:sm/q:90/h:563/w:569/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzNzMy/ODE4LTE1NjQyMTY0/OTctMjY5Ni5qcGVn.jpeg"
+   "image": "https://i.discogs.com/Wnc44XOMPTi6htPqnzmQa2azkN4oCQQrGy30w1idkRQ/rs:fit/g:sm/q:90/h:563/w:569/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzNzMy/ODE4LTE1NjQyMTY0/OTctMjY5Ni5qcGVn.jpeg",
+   "erp_id": 10712,
+   "discogs_listing_id": null
   },
   {
    "sku": "FP18",
@@ -188,7 +226,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Pop",
    "client_price": 35,
-   "image": "https://i.discogs.com/bMNKD77Mnfpdj0hrwScvsWyhmQikdxELPAHanfEpCuA/rs:fit/g:sm/q:90/h:531/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE4ODMz/MC0xMzUyNjUzNDM3/LTMyNjkuanBlZw.jpeg"
+   "image": "https://i.discogs.com/bMNKD77Mnfpdj0hrwScvsWyhmQikdxELPAHanfEpCuA/rs:fit/g:sm/q:90/h:531/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE4ODMz/MC0xMzUyNjUzNDM3/LTMyNjkuanBlZw.jpeg",
+   "erp_id": 15693,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-42311",
@@ -197,7 +237,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Pop",
    "client_price": 40,
-   "image": "https://i.discogs.com/mOU_FzcBj9ZB0LFcPIFXcq09D0FHucx8kPkI4487-ls/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM1MjEx/Njk0LTE3NzI0MDQ1/NTQtNjY4MS5qcGVn.jpeg"
+   "image": "https://i.discogs.com/mOU_FzcBj9ZB0LFcPIFXcq09D0FHucx8kPkI4487-ls/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM1MjEx/Njk0LTE3NzI0MDQ1/NTQtNjY4MS5qcGVn.jpeg",
+   "erp_id": 42311,
+   "discogs_listing_id": null
   },
   {
    "sku": "602438106417",
@@ -206,7 +248,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Pop",
    "client_price": 35,
-   "image": "https://i.discogs.com/XXeGdEYiDI6UojaPP7at5Vn9RUEwYjK4Fp-okOqdb_Y/rs:fit/g:sm/q:90/h:534/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE4OTQ0/MzUwLTE2MjIzNzMy/MzktNTMwNy5qcGVn.jpeg"
+   "image": "https://i.discogs.com/XXeGdEYiDI6UojaPP7at5Vn9RUEwYjK4Fp-okOqdb_Y/rs:fit/g:sm/q:90/h:534/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE4OTQ0/MzUwLTE2MjIzNzMy/MzktNTMwNy5qcGVn.jpeg",
+   "erp_id": 408,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-56717",
@@ -215,7 +259,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Pop",
    "client_price": 35,
-   "image": "https://i.discogs.com/JOaRMNy20bBGXJ0d6WIn19Uodjs3UVuQgT3wEk0Sxqw/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3MDIw/ODcwLTE3NzU3NTgy/MDMtNDEwNC5qcGVn.jpeg"
+   "image": "https://i.discogs.com/JOaRMNy20bBGXJ0d6WIn19Uodjs3UVuQgT3wEk0Sxqw/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3MDIw/ODcwLTE3NzU3NTgy/MDMtNDEwNC5qcGVn.jpeg",
+   "erp_id": 56717,
+   "discogs_listing_id": null
   },
   {
    "sku": "0843930013548",
@@ -224,7 +270,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Pop",
    "client_price": 35,
-   "image": "https://i.discogs.com/fFj4pf_kPkjMaoUlh_7BRLmVTEBAmyQprxBET7JXB4I/rs:fit/g:sm/q:90/h:600/w:587/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMwNTYz/OTAyLTE3MTQ2NjEz/NzctOTE2MC5qcGVn.jpeg"
+   "image": "https://i.discogs.com/fFj4pf_kPkjMaoUlh_7BRLmVTEBAmyQprxBET7JXB4I/rs:fit/g:sm/q:90/h:600/w:587/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMwNTYz/OTAyLTE3MTQ2NjEz/NzctOTE2MC5qcGVn.jpeg",
+   "erp_id": 645,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-152999",
@@ -233,7 +281,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Pop",
    "client_price": 35,
-   "image": "https://i.discogs.com/kfwA0f3UF5sHhgmji-ImjNBYbH340rvrQiJjEuexM7A/rs:fit/g:sm/q:90/h:597/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM4MDkx/MTE3LTE3ODYxODIz/NjQtMTYyNy5wbmc.jpeg"
+   "image": "https://i.discogs.com/kfwA0f3UF5sHhgmji-ImjNBYbH340rvrQiJjEuexM7A/rs:fit/g:sm/q:90/h:597/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM4MDkx/MTE3LTE3ODYxODIz/NjQtMTYyNy5wbmc.jpeg",
+   "erp_id": 152999,
+   "discogs_listing_id": null
   },
   {
    "sku": "656605031019",
@@ -242,7 +292,9 @@
    "where": "Hollywood Store Floor",
    "section": "Sealed Rock",
    "client_price": 35,
-   "image": "https://i.discogs.com/hQpwZ-ZWJPo7h0RYemOJBqFSQkPYeG8oE_2nOAmM0eQ/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMwMjU1/NDcwLTE3MzYxMTAw/NjAtNTYzMi5qcGVn.jpeg"
+   "image": "https://i.discogs.com/hQpwZ-ZWJPo7h0RYemOJBqFSQkPYeG8oE_2nOAmM0eQ/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMwMjU1/NDcwLTE3MzYxMTAw/NjAtNTYzMi5qcGVn.jpeg",
+   "erp_id": 48,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-152622",
@@ -251,7 +303,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789588262_6aaaf326cab16.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1789588262_6aaaf326cab16.jpg",
+   "erp_id": 152622,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-161263",
@@ -260,7 +314,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1792789844_6adbcd54cf8fa.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1792789844_6adbcd54cf8fa.jpg",
+   "erp_id": 161263,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-162634",
@@ -269,7 +325,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793209324_6ae233ec4e145.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793209324_6ae233ec4e145.jpg",
+   "erp_id": 162634,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-152793",
@@ -278,7 +336,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789683452_6aac66fc4045a.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1789683452_6aac66fc4045a.jpg",
+   "erp_id": 152793,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-170418",
@@ -287,7 +347,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1795720943_6b0886ef96bd1.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1795720943_6b0886ef96bd1.jpg",
+   "erp_id": 170418,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-153648",
@@ -296,7 +358,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1790193394_6ab42ef284cf9.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1790193394_6ab42ef284cf9.jpg",
+   "erp_id": 153648,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-162369",
@@ -305,7 +369,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793131092_6ae1025450a03.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793131092_6ae1025450a03.jpg",
+   "erp_id": 162369,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-164623",
@@ -314,7 +380,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/ugAFoJGz7lZj3dRST78zQOPJBjWCYk5x2VvY0RTNf8Q/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTY4MzU2/NDQtMTQyNzgxMTU2/MC01NjI2LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/ugAFoJGz7lZj3dRST78zQOPJBjWCYk5x2VvY0RTNf8Q/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTY4MzU2/NDQtMTQyNzgxMTU2/MC01NjI2LmpwZWc.jpeg",
+   "erp_id": 164623,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-147508",
@@ -323,7 +391,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/MkVU8mpsfUFrXnaOsTSglR7iBlvFRyIKcTqA1G2WXZU/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzMTYz/MDAzLTE3NDAzMDUw/MzMtNDY5NS5qcGVn.jpeg"
+   "image": "https://i.discogs.com/MkVU8mpsfUFrXnaOsTSglR7iBlvFRyIKcTqA1G2WXZU/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzMTYz/MDAzLTE3NDAzMDUw/MzMtNDY5NS5qcGVn.jpeg",
+   "erp_id": 147508,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-147940",
@@ -332,7 +402,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1787525797_6a8b7aa5614eb.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1787525797_6a8b7aa5614eb.jpg",
+   "erp_id": 147940,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-147523",
@@ -341,7 +413,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/Pq3Xp0kvYSgxAabMHbUD3LCdZbbCALApDefeAUdeHmY/rs:fit/g:sm/q:90/h:586/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc5MDA2/MTgtMTQ1MTMzOTgz/OC04NjY0LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/Pq3Xp0kvYSgxAabMHbUD3LCdZbbCALApDefeAUdeHmY/rs:fit/g:sm/q:90/h:586/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc5MDA2/MTgtMTQ1MTMzOTgz/OC04NjY0LmpwZWc.jpeg",
+   "erp_id": 147523,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-146814",
@@ -350,7 +424,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/nVsFJb1lp7ghlBhAPg63C85hfcTo0xFCBeCAWEbENwU/rs:fit/g:sm/q:90/h:612/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTY3NTkx/NzYtMTYwNjg1ODQw/OC0yNzIzLmpwZWc.jpeg"
+   "image": "https://i.discogs.com/nVsFJb1lp7ghlBhAPg63C85hfcTo0xFCBeCAWEbENwU/rs:fit/g:sm/q:90/h:612/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTY3NTkx/NzYtMTYwNjg1ODQw/OC0yNzIzLmpwZWc.jpeg",
+   "erp_id": 146814,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-160650",
@@ -359,7 +435,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1792615584_6ad924a0ad5ac.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1792615584_6ad924a0ad5ac.jpg",
+   "erp_id": 160650,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-162635",
@@ -368,7 +446,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793209325_6ae233edd8942.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793209325_6ae233edd8942.jpg",
+   "erp_id": 162635,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-153215",
@@ -377,7 +457,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789960076_6ab09f8c393e3.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1789960076_6ab09f8c393e3.jpg",
+   "erp_id": 153215,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-153209",
@@ -386,7 +468,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789960074_6ab09f8a9b2e8.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1789960074_6ab09f8a9b2e8.jpg",
+   "erp_id": 153209,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-169059",
@@ -395,7 +479,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1794896681_6afbf32944bc1.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1794896681_6afbf32944bc1.jpg",
+   "erp_id": 169059,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-152633",
@@ -404,7 +490,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789588266_6aaaf32a8e089.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1789588266_6aaaf32a8e089.jpg",
+   "erp_id": 152633,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-146591",
@@ -413,7 +501,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/NYG4oe6SIhovsV0IA8T6imwvYrRjE0nfBH-C7m8WyNU/rs:fit/g:sm/q:90/h:445/w:500/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTYyMzky/ODgtMTQxNDQ5ODU4/OS0xNzg2LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/NYG4oe6SIhovsV0IA8T6imwvYrRjE0nfBH-C7m8WyNU/rs:fit/g:sm/q:90/h:445/w:500/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTYyMzky/ODgtMTQxNDQ5ODU4/OS0xNzg2LmpwZWc.jpeg",
+   "erp_id": 146591,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-152830",
@@ -422,7 +512,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789690244_6aac81846cc81.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1789690244_6aac81846cc81.jpg",
+   "erp_id": 152830,
+   "discogs_listing_id": null
   },
   {
    "sku": "MMR002",
@@ -431,7 +523,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/CqzxsvrE3QIQ78bubSNisNK4otiPtrBa354xepDrylY/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM5NDg4/NjUtMTUxNDY2MDU3/Ni0yNjE5LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/CqzxsvrE3QIQ78bubSNisNK4otiPtrBa354xepDrylY/rs:fit/g:sm/q:90/h:599/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM5NDg4/NjUtMTUxNDY2MDU3/Ni0yNjE5LmpwZWc.jpeg",
+   "erp_id": 142293,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-155921",
@@ -440,7 +534,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1791132586_6ac283aa429ee.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1791132586_6ac283aa429ee.jpg",
+   "erp_id": 155921,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-170891",
@@ -449,7 +545,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1795909111_6b0b65f7c5422.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1795909111_6b0b65f7c5422.jpg",
+   "erp_id": 170891,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-162873",
@@ -458,7 +556,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793307981_6ae3b54d7e6ed.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793307981_6ae3b54d7e6ed.jpg",
+   "erp_id": 162873,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-164176",
@@ -467,7 +567,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793731850_6aea2d0aead09.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793731850_6aea2d0aead09.jpg",
+   "erp_id": 164176,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-162672",
@@ -476,7 +578,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793219608_6ae25c18d6abf.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793219608_6ae25c18d6abf.jpg",
+   "erp_id": 162672,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-162636",
@@ -485,7 +589,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793209327_6ae233ef53145.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793209327_6ae233ef53145.jpg",
+   "erp_id": 162636,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-171134",
@@ -494,7 +600,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1796067626_6b0dd12a4b822.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1796067626_6b0dd12a4b822.jpg",
+   "erp_id": 171134,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-155227",
@@ -503,7 +611,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1790883662_6abeb74ed7910.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1790883662_6abeb74ed7910.jpg",
+   "erp_id": 155227,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-164597",
@@ -512,7 +622,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/j-trUzFTQep8aY3IXOt07WFeO9wXT27D3coGAMK6cZ0/rs:fit/g:sm/q:90/h:916/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEyMjYx/NjMxLTE1MzQ4Njkz/NDAtOTE5Mi5qcGVn.jpeg"
+   "image": "https://i.discogs.com/j-trUzFTQep8aY3IXOt07WFeO9wXT27D3coGAMK6cZ0/rs:fit/g:sm/q:90/h:916/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEyMjYx/NjMxLTE1MzQ4Njkz/NDAtOTE5Mi5qcGVn.jpeg",
+   "erp_id": 164597,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-153101",
@@ -521,7 +633,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Hip Hop",
    "client_price": 30,
-   "image": "https://playlist.nivessa.com/uploads/img/1789887534_6aaf842ea9162.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1789887534_6aaf842ea9162.jpg",
+   "erp_id": 153101,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-53895",
@@ -530,7 +644,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Hip Hop",
    "client_price": 20,
-   "image": "https://i.discogs.com/pXzjsW52LVyUTHQzsHfI7_sjyIqWLqV4s0j4EQZmkTs/rs:fit/g:sm/q:90/h:839/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMzOTQy/NjIxLTE3NDY4OTAw/MDEtMTI1Ni5qcGVn.jpeg"
+   "image": "https://i.discogs.com/pXzjsW52LVyUTHQzsHfI7_sjyIqWLqV4s0j4EQZmkTs/rs:fit/g:sm/q:90/h:839/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMzOTQy/NjIxLTE3NDY4OTAw/MDEtMTI1Ni5qcGVn.jpeg",
+   "erp_id": 53895,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-52746",
@@ -539,7 +655,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Hip Hop",
    "client_price": 30,
-   "image": "https://i.discogs.com/q6g9Kl--I4jQBBauiIneG6HNDM8KVOU21gAaVWTeDdU/rs:fit/g:sm/q:90/h:601/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIyNjQ3/Ny0xNjc1NTA4NzEw/LTg2MTkuanBlZw.jpeg"
+   "image": "https://i.discogs.com/q6g9Kl--I4jQBBauiIneG6HNDM8KVOU21gAaVWTeDdU/rs:fit/g:sm/q:90/h:601/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIyNjQ3/Ny0xNjc1NTA4NzEw/LTg2MTkuanBlZw.jpeg",
+   "erp_id": 52746,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-150512",
@@ -548,7 +666,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Hip Hop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1788470321_6a99e431df9c2.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1788470321_6a99e431df9c2.jpg",
+   "erp_id": 150512,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-38969",
@@ -557,7 +677,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Hip Hop",
    "client_price": 20,
-   "image": "https://i.discogs.com/weshSP2RYWUYef9LENdSI26FnCphqIzAMO-nA7aj4rA/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc5MzA5/MjktMTQ1MTg3Mjk5/MS0yODU1LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/weshSP2RYWUYef9LENdSI26FnCphqIzAMO-nA7aj4rA/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc5MzA5/MjktMTQ1MTg3Mjk5/MS0yODU1LmpwZWc.jpeg",
+   "erp_id": 38969,
+   "discogs_listing_id": null
   },
   {
    "sku": "602498608531",
@@ -566,7 +688,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Hip Hop",
    "client_price": 20,
-   "image": "https://i.discogs.com/im6mRhpY3cC_oM2AhnPa0YnQACamAmBz_cEclzumTL8/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTYxMjE2/MS0xNDYxMTg3MjQx/LTM4MzEuanBlZw.jpeg"
+   "image": "https://i.discogs.com/im6mRhpY3cC_oM2AhnPa0YnQACamAmBz_cEclzumTL8/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTYxMjE2/MS0xNDYxMTg3MjQx/LTM4MzEuanBlZw.jpeg",
+   "erp_id": 52485,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-170406",
@@ -575,7 +699,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Hip Hop",
    "client_price": 30,
-   "image": "https://playlist.nivessa.com/uploads/img/1795664557_6b07aaad8fef1.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1795664557_6b07aaad8fef1.jpg",
+   "erp_id": 170406,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-163976",
@@ -584,7 +710,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Hip Hop",
    "client_price": 30,
-   "image": "https://playlist.nivessa.com/uploads/img/1793650201_6ae8ee19618fe.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793650201_6ae8ee19618fe.jpg",
+   "erp_id": 163976,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-158244",
@@ -593,7 +721,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1791836507_6acd415bc0c19.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1791836507_6acd415bc0c19.jpg",
+   "erp_id": 158244,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-162398",
@@ -602,7 +732,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793133850_6ae10d1a31368.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793133850_6ae10d1a31368.jpg",
+   "erp_id": 162398,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-147253",
@@ -611,7 +743,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://i.discogs.com/sQUO29-BnRTt1fxB5HPGvlAUOoayqy3gXj5sHc707d0/rs:fit/g:sm/q:90/h:864/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE0MTY4/OTEwLTE1NjkxNDcy/NDctNzk3Mi5qcGVn.jpeg"
+   "image": "https://i.discogs.com/sQUO29-BnRTt1fxB5HPGvlAUOoayqy3gXj5sHc707d0/rs:fit/g:sm/q:90/h:864/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE0MTY4/OTEwLTE1NjkxNDcy/NDctNzk3Mi5qcGVn.jpeg",
+   "erp_id": 147253,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-161993",
@@ -620,7 +754,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793036637_6adf915da03a6.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793036637_6adf915da03a6.jpg",
+   "erp_id": 161993,
+   "discogs_listing_id": null
   },
   {
    "sku": "5037637700169",
@@ -629,7 +765,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://i.discogs.com/36sSlIzG1mu52YyqRDjy5vrqkboG3hmMdv8dMBv2JNI/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTg0MzYt/MTY2MTU5ODAxMC01/ODcwLmpwZWc.jpeg"
+   "image": "https://i.discogs.com/36sSlIzG1mu52YyqRDjy5vrqkboG3hmMdv8dMBv2JNI/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTg0MzYt/MTY2MTU5ODAxMC01/ODcwLmpwZWc.jpeg",
+   "erp_id": 45488,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-145081",
@@ -638,7 +776,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1786564522_6a7ccfaa92e8a.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1786564522_6a7ccfaa92e8a.jpg",
+   "erp_id": 145081,
+   "discogs_listing_id": null
   },
   {
    "sku": "11536",
@@ -647,7 +787,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": null
+   "image": null,
+   "erp_id": 11536,
+   "discogs_listing_id": null
   },
   {
    "sku": "5016555850460",
@@ -656,7 +798,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://i.discogs.com/6R96L9CIO62WzklZK-HKIfstNUGURSFE_5BkcqjpNZY/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIwMzcy/LTEyMDU4MTc2Mzku/anBlZw.jpeg"
+   "image": "https://i.discogs.com/6R96L9CIO62WzklZK-HKIfstNUGURSFE_5BkcqjpNZY/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIwMzcy/LTEyMDU4MTc2Mzku/anBlZw.jpeg",
+   "erp_id": 45497,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-153723",
@@ -665,7 +809,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1790204029_6ab4587d59095.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1790204029_6ab4587d59095.jpg",
+   "erp_id": 153723,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-147889",
@@ -674,7 +820,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://i.discogs.com/_C3MyhHmPXA-v7_lYDflcgI2GE2kCE8t8GAFecRCbks/rs:fit/g:sm/q:90/h:602/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzOTA3/NjQwLTE2MzcxODE5/NTktMTM2MS5qcGVn.jpeg"
+   "image": "https://i.discogs.com/_C3MyhHmPXA-v7_lYDflcgI2GE2kCE8t8GAFecRCbks/rs:fit/g:sm/q:90/h:602/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzOTA3/NjQwLTE2MzcxODE5/NTktMTM2MS5qcGVn.jpeg",
+   "erp_id": 147889,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-164048",
@@ -683,7 +831,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793657905_6ae90c315aacb.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793657905_6ae90c315aacb.jpg",
+   "erp_id": 164048,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-162638",
@@ -692,7 +842,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793211638_6ae23cf691450.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1793211638_6ae23cf691450.jpg",
+   "erp_id": 162638,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-171018",
@@ -701,7 +853,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Rock",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1796000345_6b0cca5986599.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1796000345_6b0cca5986599.jpg",
+   "erp_id": 171018,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-171129",
@@ -710,7 +864,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Rock",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1796067619_6b0dd1233cd55.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1796067619_6b0dd1233cd55.jpg",
+   "erp_id": 171129,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-145903",
@@ -719,7 +875,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Rock",
    "client_price": 20,
-   "image": "https://i.discogs.com/Lmx-krE88n_yGN7-iZymc2SjBQSW5hSJnF_jIEzxVM8/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQ1OTg2/NDctMTM2OTcwMTEw/NC0yODU3LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/Lmx-krE88n_yGN7-iZymc2SjBQSW5hSJnF_jIEzxVM8/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQ1OTg2/NDctMTM2OTcwMTEw/NC0yODU3LmpwZWc.jpeg",
+   "erp_id": 145903,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-170030",
@@ -728,7 +886,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Rock",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1795463176_6b0498089a2d7.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1795463176_6b0498089a2d7.jpg",
+   "erp_id": 170030,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-146304",
@@ -737,7 +897,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Rock",
    "client_price": 20,
-   "image": "https://i.discogs.com/wgogLplcU16qYJYsZXcpMhZssbtBncrKoTkQd-_YMYA/rs:fit/g:sm/q:90/h:596/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5NTU2/NTItMTc1OTU3Njc0/My05NzIyLmpwZWc.jpeg"
+   "image": "https://i.discogs.com/wgogLplcU16qYJYsZXcpMhZssbtBncrKoTkQd-_YMYA/rs:fit/g:sm/q:90/h:596/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5NTU2/NTItMTc1OTU3Njc0/My05NzIyLmpwZWc.jpeg",
+   "erp_id": 146304,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-169760",
@@ -746,7 +908,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Rock",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1795322553_6b0272b94d57d.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1795322553_6b0272b94d57d.jpg",
+   "erp_id": 169760,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-171132",
@@ -755,7 +919,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Rock",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1796067623_6b0dd12781a9e.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1796067623_6b0dd12781a9e.jpg",
+   "erp_id": 171132,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-144676",
@@ -764,7 +930,9 @@
    "where": "Hollywood Store Floor",
    "section": "Used Reggae",
    "client_price": 20,
-   "image": "https://i.discogs.com/b4gVcF1WABMxgcRNn2s_jpN1NbqIaJPt20bLmWOhMdI/rs:fit/g:sm/q:90/h:583/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMjky/NjQ0LTE0OTQ3ODQ0/NTItODQxOS5qcGVn.jpeg"
+   "image": "https://i.discogs.com/b4gVcF1WABMxgcRNn2s_jpN1NbqIaJPt20bLmWOhMdI/rs:fit/g:sm/q:90/h:583/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMjky/NjQ0LTE0OTQ3ODQ0/NTItODQxOS5qcGVn.jpeg",
+   "erp_id": 144676,
+   "discogs_listing_id": null
   },
   {
    "sku": "0194397763713",
@@ -773,7 +941,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Sealed Pop",
    "client_price": 35,
-   "image": "https://i.discogs.com/oNGMi19nLjtskHIkp7szObvaNAvqwFOam7xDpxvvaWw/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE2MjQw/NDc0LTE2MzkzODk2/OTYtMjM5MS5qcGVn.jpeg"
+   "image": "https://i.discogs.com/oNGMi19nLjtskHIkp7szObvaNAvqwFOam7xDpxvvaWw/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE2MjQw/NDc0LTE2MzkzODk2/OTYtMjM5MS5qcGVn.jpeg",
+   "erp_id": 8704,
+   "discogs_listing_id": null
   },
   {
    "sku": "0199584510118",
@@ -782,7 +952,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Sealed Pop",
    "client_price": 35,
-   "image": "https://i.discogs.com/n_v7FmmdXgDeDctpvuyc0dx7zTtE7F1u7fmT59dFKCc/rs:fit/g:sm/q:90/h:590/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3OTk4/MTk4LTE3ODY0MTU3/MjctNDM3My5qcGVn.jpeg"
+   "image": "https://i.discogs.com/n_v7FmmdXgDeDctpvuyc0dx7zTtE7F1u7fmT59dFKCc/rs:fit/g:sm/q:90/h:590/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM3OTk4/MTk4LTE3ODY0MTU3/MjctNDM3My5qcGVn.jpeg",
+   "erp_id": 137599,
+   "discogs_listing_id": null
   },
   {
    "sku": "P-18",
@@ -791,7 +963,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/iZ9B3iOFdcHYbctu5Cwi-IqE5hdzhnfO_mzYIXYYm3E/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5MTQ4/NS0xMzAwOTk5NTM0/LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/iZ9B3iOFdcHYbctu5Cwi-IqE5hdzhnfO_mzYIXYYm3E/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5MTQ4/NS0xMzAwOTk5NTM0/LmpwZWc.jpeg",
+   "erp_id": 28197,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-164815",
@@ -800,7 +974,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1794005459_6aee59d33058a.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1794005459_6aee59d33058a.jpg",
+   "erp_id": 164815,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-171145",
@@ -809,7 +985,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1796072321_6b0de381c023e.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1796072321_6b0de381c023e.jpg",
+   "erp_id": 171145,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-156442",
@@ -818,7 +996,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Hip Hop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1791231496_6ac4060837e75.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1791231496_6ac4060837e75.jpg",
+   "erp_id": 156442,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-165525",
@@ -827,7 +1007,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Hip Hop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1794268985_6af25f394300b.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1794268985_6af25f394300b.jpg",
+   "erp_id": 165525,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-152342",
@@ -836,7 +1018,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1789348004_6aa748a4dcd8b.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1789348004_6aa748a4dcd8b.jpg",
+   "erp_id": 152342,
+   "discogs_listing_id": null
   },
   {
    "sku": "S-PAM3901187.9",
@@ -845,7 +1029,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://i.discogs.com/7Qak5ece5bUt6RjtuwyUoNudLoqZ3POGxjzwTqMVMoU/rs:fit/g:sm/q:90/h:590/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMDA1/OTY0LTE0OTAwMjAy/OTAtNjUwNC5qcGVn.jpeg"
+   "image": "https://i.discogs.com/7Qak5ece5bUt6RjtuwyUoNudLoqZ3POGxjzwTqMVMoU/rs:fit/g:sm/q:90/h:590/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEwMDA1/OTY0LTE0OTAwMjAy/OTAtNjUwNC5qcGVn.jpeg",
+   "erp_id": 21717,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-154902",
@@ -854,7 +1040,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1790709445_6abc0ec58eccc.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1790709445_6abc0ec58eccc.jpg",
+   "erp_id": 154902,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-146041",
@@ -863,7 +1051,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://i.discogs.com/tgXs58SbgZ3Lehx5mVQKr0MyGmPy_i3ogB5vgfjztoI/rs:fit/g:sm/q:90/h:600/w:382/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcyMTQ1/NTUtMTUzNDgxNzg5/NS02MDc4LmpwZWc.jpeg"
+   "image": "https://i.discogs.com/tgXs58SbgZ3Lehx5mVQKr0MyGmPy_i3ogB5vgfjztoI/rs:fit/g:sm/q:90/h:600/w:382/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTcyMTQ1/NTUtMTUzNDgxNzg5/NS02MDc4LmpwZWc.jpeg",
+   "erp_id": 146041,
+   "discogs_listing_id": null
   },
   {
    "sku": "88843-05507-28",
@@ -872,7 +1062,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Pop",
    "client_price": 30,
-   "image": "https://i.discogs.com/PIfa8nEmj0MX0EsKsShC3b6bWwKue3eAgpYr8vNlvcE/rs:fit/g:sm/q:90/h:537/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMzMTc1/ODg0LTE3Mzk4ODEz/MjItMjU5Ny5qcGVn.jpeg"
+   "image": "https://i.discogs.com/PIfa8nEmj0MX0EsKsShC3b6bWwKue3eAgpYr8vNlvcE/rs:fit/g:sm/q:90/h:537/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMzMTc1/ODg0LTE3Mzk4ODEz/MjItMjU5Ny5qcGVn.jpeg",
+   "erp_id": 121232,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-155427",
@@ -881,7 +1073,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1790974028_6ac0184cbd7e7.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1790974028_6ac0184cbd7e7.jpg",
+   "erp_id": 155427,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-169445",
@@ -890,7 +1084,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1795126698_6aff75aace6a6.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1795126698_6aff75aace6a6.jpg",
+   "erp_id": 169445,
+   "discogs_listing_id": null
   },
   {
    "sku": "POS-160472",
@@ -899,7 +1095,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Pop",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1792542784_6ad8084072d02.jpg"
+   "image": "https://playlist.nivessa.com/uploads/img/1792542784_6ad8084072d02.jpg",
+   "erp_id": 160472,
+   "discogs_listing_id": null
   },
   {
    "sku": "7044",
@@ -908,7 +1106,9 @@
    "where": "Pico Store (bring to Hollywood)",
    "section": "Used Reggae",
    "client_price": 20,
-   "image": "https://i.discogs.com/Lf60qhy03ydCa1UlqM6ujwGdeYMS0_tJA3TZX0OiXy8/rs:fit/g:sm/q:90/h:573/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE0MjAy/ODQ5LTE3NDQ4MzMw/ODgtNTMyNC5qcGVn.jpeg"
+   "image": "https://i.discogs.com/Lf60qhy03ydCa1UlqM6ujwGdeYMS0_tJA3TZX0OiXy8/rs:fit/g:sm/q:90/h:573/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTE0MjAy/ODQ5LTE3NDQ4MzMw/ODgtNTMyNC5qcGVn.jpeg",
+   "erp_id": 50314,
+   "discogs_listing_id": null
   }
  ]
 }

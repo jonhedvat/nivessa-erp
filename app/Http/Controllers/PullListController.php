@@ -51,13 +51,34 @@ class PullListController extends Controller
         foreach (['condition', 'sleeve_condition'] as $c) {
             if (Schema::hasColumn('products', $c)) $cols[] = 'p.' . $c;
         }
-        $products = DB::table('products as p')
+        // The list's SKUs are the website's (POS-12345 / DISCOGS-...), so match
+        // on the ERP product id first, then the Discogs listing id, then sku.
+        $erpIds = array_values(array_filter(array_map(fn ($r) => (int) ($r['erp_id'] ?? 0), $spec['rows'])));
+        $dlIds = array_values(array_filter(array_map(fn ($r) => (string) ($r['discogs_listing_id'] ?? ''), $spec['rows'])));
+        $hasDl = Schema::hasColumn('products', 'discogs_listing_id');
+        if ($hasDl) $cols[] = 'p.discogs_listing_id';
+        $found = DB::table('products as p')
             ->where('p.business_id', $business_id)
-            ->whereIn('p.sku', $skus)
-            ->select($cols)
-            ->get()->keyBy('sku');
+            ->where(function ($q) use ($skus, $erpIds, $dlIds, $hasDl) {
+                $q->whereIn('p.sku', $skus);
+                if ($erpIds) $q->orWhereIn('p.id', $erpIds);
+                if ($hasDl && $dlIds) $q->orWhereIn('p.discogs_listing_id', $dlIds);
+            })
+            ->select($cols)->get();
+        $byId = $found->keyBy('id');
+        $bySku = $found->keyBy('sku');
+        $byDl = $hasDl ? $found->filter(fn ($p) => !empty($p->discogs_listing_id))->keyBy('discogs_listing_id') : collect();
+        $products = [];
+        foreach ($spec['rows'] as $r) {
+            $sku = (string) $r['sku'];
+            $p = (!empty($r['erp_id']) ? ($byId[(int) $r['erp_id']] ?? null) : null)
+                ?? (!empty($r['discogs_listing_id']) ? ($byDl[(string) $r['discogs_listing_id']] ?? null) : null)
+                ?? ($bySku[$sku] ?? null);
+            if ($p) $products[$sku] = $p;
+        }
+        $products = collect($products);
 
-        $ids = $products->pluck('id')->all();
+        $ids = $products->pluck('id')->unique()->values()->all();
         $prices = $ids ? DB::table('variations')->whereIn('product_id', $ids)->whereNull('deleted_at')
             ->select('product_id', DB::raw('MAX(sell_price_inc_tax) as price'), DB::raw('MAX(default_purchase_price) as cost'))
             ->groupBy('product_id')->get()->keyBy('product_id') : collect();
