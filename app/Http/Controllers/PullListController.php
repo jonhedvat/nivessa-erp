@@ -116,7 +116,11 @@ class PullListController extends Controller
                 $store = $storeOf[$p->id] ?? null;
                 $where = $store === 'hollywood' ? 'Hollywood' : ($store === 'pico' ? 'Pico (bring to Hollywood)' : 'Sold or not in stock: needs a replacement');
                 $bin = trim((string) (($p->bin_position ?? '') ?: ($p->listing_location ?? '')));
+                // ERP has no bin for some warehouse records: keep the bin from the list.
+                if ($bin === '' && preg_match('/^Bin\s+(.+)$/i', (string) ($r['section'] ?? ''), $bm)) $bin = trim($bm[1]);
                 $section = $bin !== '' ? $bin : (string) ($subNames[$p->sub_category_id ?? 0] ?? ($r['section'] ?? ''));
+                // Warehouse bins (FL##, Pico## are all at Hollywood) get their own group.
+                if ($store === 'hollywood' && preg_match('/^(FL|PICO|HWA?)\s*\d/i', $bin)) $where = 'Hollywood Warehouse';
             } elseif ($web) {
                 $inStock = (int) ($web['quantity'] ?? 0) > 0;
                 $where = $inStock ? 'Hollywood Warehouse (Discogs)' : 'Sold or not in stock: needs a replacement';
@@ -157,7 +161,7 @@ class PullListController extends Controller
             $rows[] = $row;
         }
 
-        $order = ['Hollywood Warehouse (Discogs)' => 0, 'Hollywood' => 1, 'Pico (bring to Hollywood)' => 2];
+        $order = ['Hollywood Warehouse' => 0, 'Hollywood Warehouse (Discogs)' => 1, 'Hollywood' => 2, 'Pico (bring to Hollywood)' => 3];
         // Within each store, walk the bins in order (FL62, FL65, FL338A...), then artist. Sarah 12/1/26.
         usort($rows, function ($a, $b) use ($order) {
             return (($order[$a['where']] ?? 9) <=> ($order[$b['where']] ?? 9))
