@@ -174,15 +174,16 @@
    "discogs_listing_id": null
   },
   {
-   "sku": "801061505011",
+   "sku": "0602527867960",
    "artist": "Drake",
    "title": "Take Care",
    "where": "Hollywood Store Floor",
    "section": "Sealed Hip Hop",
    "client_price": 35,
-   "image": "https://i.discogs.com/pKI2DmVgKOalnDWCl8FrOM23fp3RIXQrtQqOI4UkjNg/rs:fit/g:sm/q:90/h:607/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTM4OTEx/LTE2NTE2OTEwMjUt/NjkzNC5qcGVn.jpeg",
-   "erp_id": 12766,
-   "discogs_listing_id": null
+   "image": "https://i.discogs.com/FxHDRdo6oEjxGTZB7W4SjSvEFia-2Wfecl45cg2v3NA/rs:fit/g:sm/q:90/h:595/w:599/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI1ODE2/ODcwLTE2NzQxNDIw/ODQtMzc5Ni5qcGVn.jpeg",
+   "erp_id": 624,
+   "discogs_listing_id": null,
+   "replaces": "a Take Care copy that was never counted"
   },
   {
    "sku": "POS-129101",
@@ -670,27 +671,28 @@
    "discogs_listing_id": null
   },
   {
-   "sku": "ST-2358",
-   "artist": "The Beatles",
-   "title": "Beatles VI",
+   "sku": "5013705210907",
+   "artist": "Marlena Shaw",
+   "title": "Let Me In Your Life",
    "where": "Hollywood Store Floor",
-   "section": "Used Pop",
+   "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/T0AFcytD8AChdxvCWII6wp0Neh2t8l8726bwDz8MP58/rs:fit/g:sm/q:90/h:606/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTg0NzI5/NzAtMTYxMjcyMzg2/MC04ODc0LmpwZWc.jpeg",
-   "erp_id": 41608,
+   "image": "https://i.discogs.com/S6ZwwtPjpBnFstQQ0tVZQUGWYP7rBuTMLauag5OrXSA/rs:fit/g:sm/q:90/h:298/w:300/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTgzNTM3/LTEyOTMwMzMyMTUu/anBlZw.jpeg",
+   "erp_id": 13424,
    "discogs_listing_id": null,
-   "replaces": "The Beatles - Abbey Road (sold)"
+   "replaces": "The Beatles - Beatles VI (rock, never counted)"
   },
   {
-   "sku": "POS-162398",
-   "artist": "Billy Joel",
-   "title": "The Stranger",
+   "sku": "731456847511",
+   "artist": "Montell Jordan",
+   "title": "Let's Ride",
    "where": "Hollywood Store Floor",
-   "section": "Used Pop",
+   "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1793133850_6ae10d1a31368.jpg",
-   "erp_id": 162398,
-   "discogs_listing_id": null
+   "image": "https://i.discogs.com/gOgEjRwYcVJ8t7riK_eT5CC_0H-rE0kkI2zwibgLwXw/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMxNzcw/NS0xMzgwNDA0MDQ4/LTg4OTcuanBlZw.jpeg",
+   "erp_id": 38290,
+   "discogs_listing_id": null,
+   "replaces": "Billy Joel - The Stranger (rock, never counted)"
   },
   {
    "sku": "POS-147253",
@@ -803,26 +805,28 @@
    "discogs_listing_id": null
   },
   {
-   "sku": "POS-171018",
-   "artist": "Billy Joel",
-   "title": "Turnstiles",
+   "sku": "POS-152606",
+   "artist": "Mtume",
+   "title": "Juicy Fruit",
    "where": "Hollywood Store Floor",
-   "section": "Used Rock",
+   "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1796000345_6b0cca5986599.jpg",
-   "erp_id": 171018,
-   "discogs_listing_id": null
+   "image": "https://playlist.nivessa.com/uploads/img/1789588256_6aaaf32058ede.jpg",
+   "erp_id": 152606,
+   "discogs_listing_id": null,
+   "replaces": "Billy Joel - Turnstiles (rock, never counted)"
   },
   {
-   "sku": "POS-171129",
-   "artist": "Bruce Springsteen",
-   "title": "Born To Run",
+   "sku": "ET002",
+   "artist": "Maxwell",
+   "title": "Til The Cops Come Knockin'",
    "where": "Hollywood Store Floor",
-   "section": "Used Rock",
+   "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1796067619_6b0dd1233cd55.jpg",
-   "erp_id": 171129,
-   "discogs_listing_id": null
+   "image": "https://i.discogs.com/J1Ri_KTmGvLvbrPnsoo6-p3Fh8jiSeqzOZ-5rRbhEzY/rs:fit/g:sm/q:90/h:438/w:435/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTc5MDY0/LTExNDYwMDE4NTEu/anBlZw.jpeg",
+   "erp_id": 55069,
+   "discogs_listing_id": null,
+   "replaces": "Bruce Springsteen - Born To Run (rock, never counted)"
   },
   {
    "sku": "POS-145903",
@@ -836,37 +840,40 @@
    "discogs_listing_id": null
   },
   {
-   "sku": "POS-170030",
-   "artist": "Jimi Hendrix",
-   "title": "Band Of Gypsys",
+   "sku": "EPC80566",
+   "artist": "LaBelle",
+   "title": "Nightbirds",
    "where": "Hollywood Store Floor",
-   "section": "Used Rock",
+   "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1795463176_6b0498089a2d7.jpg",
-   "erp_id": 170030,
-   "discogs_listing_id": null
+   "image": "https://i.discogs.com/jg-6eK6R5GOnV1KLDvN4mmto7BID5DhXeYEYjICqXoM/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTIzMTgz/ODEtMTM4MjQwMjI4/OC02OTUxLmpwZWc.jpeg",
+   "erp_id": 132762,
+   "discogs_listing_id": null,
+   "replaces": "Jimi Hendrix - Band Of Gypsys (rock, never counted)"
   },
   {
-   "sku": "POS-146304",
-   "artist": "The Rolling Stones",
-   "title": "Between The Buttons",
+   "sku": "AS-11501",
+   "artist": "Klymaxx",
+   "title": "Never Underestimate The Power Of A Woman",
    "where": "Hollywood Store Floor",
-   "section": "Used Rock",
+   "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://i.discogs.com/wgogLplcU16qYJYsZXcpMhZssbtBncrKoTkQd-_YMYA/rs:fit/g:sm/q:90/h:596/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI5NTU2/NTItMTc1OTU3Njc0/My05NzIyLmpwZWc.jpeg",
-   "erp_id": 146304,
-   "discogs_listing_id": null
+   "image": "https://i.discogs.com/zGDTTWfF1cGJ460ICoTFyy_LQsYcmJ5FWP4_KB_bewo/rs:fit/g:sm/q:90/h:602/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTU0NTIz/Ni0xNTM3MjIyNjk5/LTI4MDcuanBlZw.jpeg",
+   "erp_id": 46165,
+   "discogs_listing_id": null,
+   "replaces": "The Rolling Stones - Between The Buttons (rock, never counted)"
   },
   {
-   "sku": "POS-169760",
-   "artist": "Simon & Garfunkel",
-   "title": "Bookends",
+   "sku": "TOKO32",
+   "artist": "Ohio Players",
+   "title": "Honey",
    "where": "Hollywood Store Floor",
-   "section": "Used Rock",
+   "section": "Used R&B / Soul / Funk",
    "client_price": 20,
-   "image": "https://playlist.nivessa.com/uploads/img/1795322553_6b0272b94d57d.jpg",
-   "erp_id": 169760,
-   "discogs_listing_id": null
+   "image": "https://i.discogs.com/E0Prs9zPGoR0-rCyJsZR5tKwxqZ65K7ddeitEny46Ac/rs:fit/g:sm/q:90/h:600/w:600/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTI0ODg4/MDMtMTYzNDgxMjky/OS02Mjc2LmpwZWc.jpeg",
+   "erp_id": 13676,
+   "discogs_listing_id": null,
+   "replaces": "Simon & Garfunkel - Bookends (rock, never counted)"
   },
   {
    "sku": "POS-171132",
