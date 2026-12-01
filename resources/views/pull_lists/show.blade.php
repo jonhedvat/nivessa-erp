@@ -26,6 +26,8 @@
     table.pl tr.cf td { background:#fdecec; }
     td.pl-action { width:150px; min-width:150px; }
     td.pl-status { width:110px; }
+    table.pl td.pl-action, table.pl td.pl-status, table.pl th:nth-child(1), table.pl th:nth-child(2) { border-right:2px solid #3B2E2A; }
+    table.pl th:nth-child(1), table.pl th:nth-child(2) { border-right-color:#FFEE94; }
     .pl-btns { display:flex; gap:6px; }
     .pl-btns button { flex:1; border:0; border-radius:4px; padding:6px 4px; font-size:12px; font-weight:700; white-space:nowrap; color:#fff; }
     .pl-b-pick { background:#2e7d32; } .pl-b-cf { background:#b91c1c; }
