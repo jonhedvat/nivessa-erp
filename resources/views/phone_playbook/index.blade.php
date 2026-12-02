@@ -161,6 +161,20 @@
 .pp-shell .say a:hover, .pp-shell .note a:hover, .pp-shell .lede a:hover, .pp-shell .facts a:hover, .pp-shell .flow a:hover, .pp-shell .dd a:hover, .pp-shell .pp-foot a:hover { text-decoration-color: var(--d-high); }
 .pp-shell .branch-card { text-decoration: none; }
 .pp-shell .pp-foot { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--d-line); font-size: 12.5px; color: var(--d-ink-3); }
+/* finder: search + situation list + collapsible cards (12/01/26) */
+.pp-shell .pp-find { position: sticky; top: 0; z-index: 5; background: var(--d-bg); padding: 10px 0 10px; margin: 0 0 8px; border-bottom: 1px solid var(--d-line); }
+.pp-shell .pp-find input { width: 100%; font: inherit; font-size: 16px; padding: 11px 14px; border: 1px solid var(--d-line-2); border-radius: var(--d-radius-sm); background: var(--d-surface); }
+.pp-shell .pp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 128px; overflow-y: auto; }
+.pp-shell .pp-chip { font: inherit; font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--d-line-2); background: var(--d-surface); color: var(--d-ink); cursor: pointer; }
+.pp-shell .pp-chip.high { background: var(--d-accent-soft); border-color: var(--d-accent-deep); }
+.pp-shell .pp-chip.on { background: #DCEBFF; border-color: #8DB6EA; }
+.pp-shell .card.pp-fold > h3 { cursor: pointer; margin: 0 !important; color: var(--d-ink); font-size: 15px; text-transform: none; letter-spacing: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pp-shell .card.pp-fold > h3::after { content: "+"; font-size: 20px; font-weight: 700; color: var(--d-accent-text); }
+.pp-shell .card.pp-fold.open > h3::after { content: "\2212"; }
+.pp-shell .card.pp-fold:not(.open) > :not(h3) { display: none; }
+.pp-shell .card.pp-fold.open > h3 { margin-bottom: 10px !important; }
+.pp-shell .pp-copy { font: inherit; font-size: 12px; font-weight: 700; margin-top: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--d-line-2); background: var(--d-surface-2); color: var(--d-ink); cursor: pointer; }
+.pp-shell .pp-none { display: none; font-size: 14px; color: var(--d-ink-2); padding: 8px 2px; }
 </style>
 
 @php
@@ -184,12 +198,18 @@
         <h1>Answering Phones &amp; Texts</h1>
     </header>
 
+    <div class="pp-find" id="pp-find">
+        <input type="search" id="pp-q" placeholder="Type what the customer wants, like hold, refund, shipping, sell" autocomplete="off">
+        <div class="pp-chips" id="pp-chips"></div>
+        <p class="pp-none" id="pp-none">No match. Try another word, or ask Sarah.</p>
+    </div>
+
     {{-- Rewritten 10/12 for new staff (Insha): one job, one card per question, Oct hours. --}}
     <section id="job">
         <div class="sec-head"><span class="sec-num">1</span><h2>Your job</h2></div>
         <ol class="flow">
             <li><strong>Reply fast and warm.</strong><span class="sub">Calls: &ldquo;Thanks for calling Nivessa Records! How can I help you?&rdquo; Texts: &ldquo;Hi! Thanks for reaching out to Nivessa Records. What are you looking for?&rdquo;</span></li>
-            <li><strong>Please provide a direct answer the same day.</strong><span class="sub">If you don't know it, say you're checking in with the staff at the store and then come back with the answer. Please do not leave a customer without a reply.</span></li>
+            <li><strong>Please provide a direct answer the same day.</strong><span class="sub">Find the answer first (check the ERP, then Slack the person on shift), then send one reply with the answer and a next step. Never leave a customer without a reply.</span></li>
             <li><strong>Invite them in.</strong><span class="sub">End with a reason to visit or buy: &ldquo;Want us to hold it for you?&rdquo; or &ldquo;See you soon!&rdquo;</span></li>
         </ol>
     </section>
@@ -237,7 +257,7 @@
             <h3 style="margin-top:0">&ldquo;Where's my order?&rdquo; <span class="prio high">Most important</span></h3>
             <div class="qa">
                 <p class="q">Reply</p>
-                <span class="say">What's your name or order number? I'll check on it right now.</span>
+                <span class="say">Hi! What's your name or order number?</span>
                 <p class="note">Look it up in the ERP Orders page or ask Nick, then text them the real status the same day.</p>
             </div>
             <div class="qa">
@@ -249,7 +269,7 @@
             <h3 style="margin-top:0">Refund or cancel an order <span class="prio high">Most important</span></h3>
             <div class="qa">
                 <p class="q">Reply</p>
-                <span class="say">Looking into this for you, I'll reach back out to you with an update today.</span>
+                <p class="note">Don't reply until Jon has decided. Ask Jon, then send one reply with his answer (see &ldquo;Something on their order sold out&rdquo; and &ldquo;Where's my refund?&rdquo; below).</p>
                 <p class="note">All refunds and cancellations must be approved by Jon. Never tell the customer yes or no until Jon approves. Saying yes and then no really upsets customers. Once Jon answers, text the customer the same day.</p>
             </div>
         </div>
@@ -258,6 +278,11 @@
             <div class="qa">
                 <p class="q">Reply right away</p>
                 <span class="say">So sorry about the hassle, I'm here to help. Can you tell me what happened?</span>
+            </div>
+            <div class="qa">
+                <p class="q">Make it right</p>
+                <span class="say">Hi [name], this is [your name] from Nivessa. I'm so sorry for the trouble with your [order / visit]. I've added a $5 credit to your account for your next visit or order. We'd love to help you find something great, so just call or text us anytime if there's a record you're looking for, happy to help.</span>
+                <p class="note">Add the credit in the ERP first. Don't explain whose fault it was, and don't bring up refunds.</p>
                 <p class="note">Don't argue or make excuses. If you can't fix it, message Sarah the same day.</p>
             </div>
         </div>
@@ -524,14 +549,6 @@
                 <p class="note">Never share anyone's personal phone number or email.</p>
             </div>
         </div>
-        <div class="card" id="hardcase" style="margin-top:14px">
-            <h3 style="margin-top:0">Selling, and they push for a price by text <span class="prio high">Most important</span></h3>
-            <div class="qa">
-                <p class="q">Reply</p>
-                <span class="say">Thanks for reaching out! Please bring them to either store, Hollywood (6434 Hollywood Blvd) or Pico (5770 W Pico Blvd), and we'll give you a quote on the spot.</span>
-                <p class="note">Never price by text, even if they send photos or ask again.</p>
-            </div>
-        </div>
         <div class="card" id="notavail" style="margin-top:14px">
             <h3 style="margin-top:0">We can't get it</h3>
             <div class="qa">
@@ -554,28 +571,12 @@
                 <p class="note">Add the $5 credit on their contact page in the ERP before you send this.</p>
             </div>
         </div>
-        <div class="card" id="eventbook" style="margin-top:14px">
-            <h3 style="margin-top:0">Someone wants to book an event</h3>
-            <div class="qa">
-                <p class="q">Reply</p>
-                <span class="say">Hi [name], we'd love to host your event! We have turntables so people can listen before they pick their records, and you can come early to set up. I'm connecting you with Sarah, who handles our events.</span>
-                <p class="note">Reply personally and warmly first. Never send only a link.</p>
-            </div>
-        </div>
         <div class="card" id="latereply" style="margin-top:14px">
             <h3 style="margin-top:0">Nobody answered them</h3>
             <div class="qa">
                 <p class="q">Reply</p>
                 <span class="say">Hi [name], apologies for the delay here! Are you still looking for [title]?</span>
                 <p class="note">Even a late reply can win them back. Send it as soon as you find the thread.</p>
-            </div>
-        </div>
-        <div class="card" id="upset" style="margin-top:14px">
-            <h3 style="margin-top:0">Something went wrong for them</h3>
-            <div class="qa">
-                <p class="q">Reply</p>
-                <span class="say">Hi [name], this is [your name] from Nivessa. I'm so sorry for the trouble with your [order / visit]. I've added a $5 credit to your account for your next visit or order. We'd love to help you find something great, so just call or text us anytime if there's a record you're looking for, happy to help.</span>
-                <p class="note">Add the credit in the ERP first. Don't explain whose fault it was, and don't bring up refunds.</p>
             </div>
         </div>
         <div class="card" id="never" style="margin-top:14px">
@@ -643,4 +644,43 @@
 
     <div class="pp-foot">Nivessa Records &middot; Hollywood &amp; Pico &middot; <a href="https://nivessa.com" target="_blank" rel="noopener">nivessa.com</a></div>
 </div>
+<script>
+(function () {
+    var shell = document.querySelector('.pp-shell'); if (!shell) return;
+    var cards = Array.prototype.slice.call(shell.querySelectorAll('.card[id]')).filter(function (c) { return c.querySelector(':scope > h3') && c.id !== 'never'; });
+    var chips = document.getElementById('pp-chips'), q = document.getElementById('pp-q'), none = document.getElementById('pp-none');
+    function open(c, on) { c.classList.toggle('open', on); }
+    cards.forEach(function (c) {
+        c.classList.add('pp-fold');
+        var h = c.querySelector(':scope > h3');
+        var title = h.childNodes[0] ? h.childNodes[0].textContent.trim() : h.textContent.trim();
+        h.addEventListener('click', function () { open(c, !c.classList.contains('open')); });
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'pp-chip' + (h.querySelector('.prio.high') ? ' high' : ''); b.textContent = title;
+        b.addEventListener('click', function () { q.value = ''; filter(); open(c, true); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); window.scrollBy(0, -170); });
+        c._chip = b; chips.appendChild(b);
+        c.querySelectorAll('.say').forEach(function (s) {
+            var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'pp-copy'; btn.textContent = 'Copy text';
+            btn.addEventListener('click', function () { if (navigator.clipboard) navigator.clipboard.writeText(s.innerText.trim()); btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy text'; }, 1500); });
+            s.insertAdjacentElement('afterend', btn);
+        });
+    });
+    function filter() {
+        var t = q.value.trim().toLowerCase(), shown = 0;
+        cards.forEach(function (c) {
+            var hit = !t || c.textContent.toLowerCase().indexOf(t) !== -1;
+            c.style.display = hit ? '' : 'none'; c._chip.style.display = hit ? '' : 'none';
+            open(c, !!t && hit); if (hit) shown++;
+        });
+        shell.querySelectorAll('section').forEach(function (s) {
+            if (!s.querySelector('.card.pp-fold')) { s.style.display = t ? 'none' : ''; return; }
+            var any = Array.prototype.some.call(s.querySelectorAll('.card.pp-fold'), function (c) { return c.style.display !== 'none'; });
+            s.style.display = any ? '' : 'none';
+        });
+        none.style.display = shown ? 'none' : 'block';
+    }
+    q.addEventListener('input', filter);
+    var hash = location.hash.slice(1), target = hash && document.getElementById(hash);
+    if (target && target.classList.contains('pp-fold')) { open(target, true); setTimeout(function () { target.scrollIntoView(); window.scrollBy(0, -170); }, 50); }
+})();
+</script>
 @endsection
