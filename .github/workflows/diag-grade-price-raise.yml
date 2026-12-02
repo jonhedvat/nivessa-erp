@@ -67,6 +67,10 @@ jobs:
             $grades = [['', ''], ['Near Mint (NM or M-)', 'Near Mint (NM or M-)'], ['Mint (M)', 'Mint (M)'], ['Very Good Plus (VG+)', 'Very Good Plus (VG+)'], ['Very Good (VG)', ''], ['Very Good (VG)', 'Generic'], ['Good Plus (G+)', 'Good (G)'], ['Near Mint (NM or M-)', 'No Cover']];
             foreach ($titles as $t) {
               echo "\n== {$t->artist} - {$t->name} ({$t->cat}) typed \$$price\n";
+              if (!empty($t->discogs_release_id)) {
+                $dgm = new ReflectionMethod($ctl, 'guardDiscogsData'); $dgm->setAccessible(true);
+                echo '  discogs raw (uncapped): ' . json_encode($dgm->invoke($ctl, $bid, (int) $t->discogs_release_id)) . "\n";
+              }
               foreach ($grades as [$md, $sl]) {
                 $r = $m->invoke($ctl, $bid, ['name' => $t->name, 'artist' => $t->artist, 'category' => $t->cat, 'condition' => $md, 'sleeve_condition' => $sl, 'price' => $price]);
                 echo sprintf("  %-22s / %-22s -> %s\n", $md ?: '(no grade)', $sl ?: '(no sleeve)', $r ? sprintf('sales %d median $%s graded $%s factor %s => %s %s', $r['sales'], $r['median'], $r['grade_median'], $r['grade_factor'], $r['suggested'] ? 'RAISE to $' . $r['suggested'] : 'no raise', $r['grade'] ? '[' . $r['grade'] . ']' : '') : 'no history');
