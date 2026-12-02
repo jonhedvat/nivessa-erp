@@ -1,0 +1,70 @@
+# READ-ONLY (2026-12-02): find any sale / note / Clover payment that mentions
+# some words (e.g. a title rung up as a manual item instead of the product).
+# Searches sale lines (product name/artist/note), sale notes, products
+# (incl. deleted), and Clover payment payloads. No writes.
+name: Diag text search sales
+
+on:
+  workflow_dispatch:
+    inputs:
+      words:
+        description: "Words that must all appear (e.g. actual air)"
+        required: true
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Search (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_WORDS: ${{ github.event.inputs.words }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: DIAG_WORDS
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DIAG_WORDS
+            php artisan tinker --no-ansi <<'PHP'
+            $words = array_values(array_filter(preg_split('/\s+/', mb_strtolower(trim((string) getenv('DIAG_WORDS'))))));
+            $S = \Illuminate\Support\Facades\Schema::class; $DB = \Illuminate\Support\Facades\DB::class;
+            $loc = $DB::table('business_locations')->pluck('name', 'id');
+            $uname = function ($id) use ($DB) { $u = $DB::table('users')->where('id', $id)->first(['first_name', 'last_name']); return $u ? trim($u->first_name . ' ' . $u->last_name) : (string) $id; };
+            $match = function ($q, $expr) use ($words) { foreach ($words as $w) { $q->whereRaw("LOWER($expr) LIKE ?", ['%' . $w . '%']); } return $q; };
+            $tslCols = array_values(array_filter(['product_name', 'product_artist', 'sell_line_note'], fn($c) => $S::hasColumn('transaction_sell_lines', $c)));
+            $expr = "CONCAT_WS(' '," . implode(',', array_map(fn($c) => "COALESCE(l.$c,'')", $tslCols)) . ")";
+            echo "== sale lines (cols: " . implode(',', $tslCols) . ")\n";
+            $q = $DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->leftJoin('products as p', 'p.id', '=', 'l.product_id');
+            foreach ($match($q, $expr)->orderBy('t.transaction_date')->limit(100)->get(['t.id', 't.type', 't.status', 't.invoice_no', 't.transaction_date', 't.location_id', 't.created_by', 't.additional_notes', 'l.product_id', 'p.name as pname', 'l.quantity', 'l.unit_price_inc_tax', $DB::raw("$expr as txt")]) as $r)
+                echo "  {$r->transaction_date} {$r->type}/{$r->status} inv {$r->invoice_no} #{$r->id} @ " . ($loc[$r->location_id] ?? $r->location_id) . " by " . $uname($r->created_by) . " | line '{$r->txt}' product #{$r->product_id} ({$r->pname}) qty " . (float) $r->quantity . " \$" . (float) $r->unit_price_inc_tax . " | note " . mb_substr((string) $r->additional_notes, 0, 120) . "\n";
+            echo "== sale/transaction notes\n";
+            $tCols = array_values(array_filter(['additional_notes', 'staff_note'], fn($c) => $S::hasColumn('transactions', $c)));
+            $texpr = "CONCAT_WS(' '," . implode(',', array_map(fn($c) => "COALESCE(t.$c,'')", $tCols)) . ")";
+            foreach ($match($DB::table('transactions as t'), $texpr)->orderBy('t.transaction_date')->limit(50)->get(['t.id', 't.type', 't.status', 't.invoice_no', 't.ref_no', 't.transaction_date', 't.location_id', 't.created_by', $DB::raw("$texpr as txt")]) as $r)
+                echo "  {$r->transaction_date} {$r->type}/{$r->status} inv {$r->invoice_no} ref {$r->ref_no} #{$r->id} @ " . ($loc[$r->location_id] ?? $r->location_id) . " by " . $uname($r->created_by) . " | " . mb_substr($r->txt, 0, 200) . "\n";
+            echo "== products (incl. inactive)\n";
+            foreach ($match($DB::table('products as p'), "CONCAT_WS(' ',COALESCE(p.artist,''),p.name)")->limit(50)->get(['p.id', 'p.artist', 'p.name', 'p.is_inactive', 'p.created_at', 'p.created_by']) as $r)
+                echo "  #{$r->id} {$r->artist} / {$r->name} inactive {$r->is_inactive} created {$r->created_at} by " . $uname($r->created_by) . "\n";
+            if ($S::hasTable('clover_payments')) {
+                echo "== clover payments\n";
+                foreach ($match($DB::table('clover_payments as c'), "COALESCE(c.raw_payload,'')")->orderBy('c.paid_at')->limit(30)->get(['c.id', 'c.paid_at', 'c.location_id', 'c.amount', 'c.clover_order_id']) as $r)
+                    echo "  {$r->paid_at} @ " . ($loc[$r->location_id] ?? $r->location_id) . " \${$r->amount} order {$r->clover_order_id}\n";
+            }
+            echo "=== done ===\n";
+            PHP
