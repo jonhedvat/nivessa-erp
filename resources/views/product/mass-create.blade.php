@@ -2711,7 +2711,7 @@ a, b, c, d, e</textarea>
     function storePriceNote(sp) {
         return 'Our store sold this ' + sp.sales + '\u00d7 (median $' + Number(sp.median).toFixed(2)
             + ', $' + Number(sp.low).toFixed(2) + '\u2013$' + Number(sp.high).toFixed(2) + ')'
-            + (sp.grade ? '; lowered for this copy\u2019s grade (' + sp.grade + ')' : '');
+            + (sp.grade ? '; adjusted for this copy\u2019s grade (' + sp.grade + ')' : '');
     }
 
     // Show preview of parsed products

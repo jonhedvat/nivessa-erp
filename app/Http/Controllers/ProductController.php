@@ -49,10 +49,10 @@ class ProductController extends Controller
     /**
      * Sarah 2026-12-02: when the ERP raises a price to what our store sells it
      * for, scale it by the copy's record + jacket grade. Our sold copies are
-     * mostly VG+ or better, so VG+ / NM / Mint / Sealed = 1.0 and worse copies
-     * get less. Ungraded counts as VG+.
+     * counted as VG+ (1.0); worse copies get less, NM / Mint records more
+     * (Sarah 2026-12-02, high-grade Isaac Hayes). Ungraded counts as VG+.
      */
-    const MEDIA_GRADE_FACTOR = ['M' => 1.0, 'NM' => 1.0, 'VG+' => 1.0, 'VG' => 0.75, 'G+' => 0.55, 'G' => 0.45, 'F' => 0.25, 'P' => 0.2];
+    const MEDIA_GRADE_FACTOR = ['M' => 1.4, 'NM' => 1.25, 'VG+' => 1.0, 'VG' => 0.75, 'G+' => 0.55, 'G' => 0.45, 'F' => 0.25, 'P' => 0.2];
     const SLEEVE_GRADE_FACTOR = ['M' => 1.0, 'NM' => 1.0, 'VG+' => 1.0, 'VG' => 0.9, 'G+' => 0.8, 'G' => 0.75, 'F' => 0.65, 'P' => 0.6, 'GENERIC' => 0.75, 'NOCOVER' => 0.6];
 
     /** "Very Good Plus (VG+)" / "vg+" / "Near Mint (NM or M-)" / "No Cover" -> "VG+" / "VG+" / "NM" / "NOCOVER"; '' when unknown. */
@@ -60,7 +60,7 @@ class ProductController extends Controller
     {
         $g = strtoupper(trim((string) $grade));
         if ($g === '') return '';
-        if (strpos($g, 'SEAL') !== false) return 'M';
+        if (strpos($g, 'SEAL') !== false) return 'SEALED';
         if (strpos($g, 'GENERIC') !== false) return 'GENERIC';
         if (preg_match('/NO\s*COVER|NOCOVER/', $g)) return 'NOCOVER';
         if (preg_match('/\(([^)]*)\)/', $g, $m)) $g = trim($m[1]);
@@ -83,13 +83,13 @@ class ProductController extends Controller
         return round($m * $s, 4);
     }
 
-    /** Short label for notes: "VG / G+ sleeve", "" when both are VG+ or better / ungraded. */
+    /** Short label for notes: "VG record, G+ sleeve"; "" when the grade doesn't change the price. */
     public static function gradeLabel($media, $sleeve = null)
     {
         $parts = [];
         $mc = self::gradeCode($media);
         $sc = self::gradeCode($sleeve);
-        if ($mc !== '' && (self::MEDIA_GRADE_FACTOR[$mc] ?? 1.0) < 1.0) $parts[] = $mc . ' record';
+        if ($mc !== '' && (self::MEDIA_GRADE_FACTOR[$mc] ?? 1.0) != 1.0) $parts[] = $mc . ' record';
         if ($sc !== '' && (self::SLEEVE_GRADE_FACTOR[$sc] ?? 1.0) < 1.0) {
             $parts[] = $sc === 'GENERIC' ? 'generic sleeve' : ($sc === 'NOCOVER' ? 'no cover' : $sc . ' sleeve');
         }
@@ -5782,6 +5782,15 @@ class ProductController extends Controller
             // 5+ of our own sales = we know what it gets here; Discogs' grade
             // value only counts when our track record is thin.
             $ownTrack = $store && (int) ($store['sales'] ?? 0) >= 5;
+            // Sarah 2026-12-02: a VG+ / NM / Mint copy can be worth Discogs money even
+            // when the copies we've sold were beat up (Hot Buttered Soul VG+ $50 vs our
+            // $10 median). For high grades the Discogs value still counts toward
+            // "Too high?", so a well-graded copy isn't talked down to beat-up prices.
+            $highGrade = in_array(self::gradeCode($item['condition'] ?? ''), ['VG+', 'NM', 'M'], true);
+            $highRefs = [];
+            if ($ownTrack && $highGrade && !empty($discogsOut['value'])) {
+                $highRefs['Discogs ' . $discogsOut['grade']] = $discogsOut['value'];
+            }
             if (!empty($discogsOut['value']) && !$ownTrack) {
                 $refs['Discogs ' . $discogsOut['grade']] = $discogsOut['value'];
             }
@@ -5847,11 +5856,12 @@ class ProductController extends Controller
             // Way above market: over 2.5x the most generous signal and $15+ over.
             $high = false;
             $highSuggested = null;
-            if (!$reasons && $refs) {
-                $top = max($refs);
+            $allHigh = $refs + $highRefs;
+            if (!$reasons && $allHigh) {
+                $top = max($allHigh);
                 if ($top > 0 && $price > $top * 2.5 && $price - $top >= 15) {
                     $high = true;
-                    $reasons[] = array_search($top, $refs) . ' ~$' . number_format($top, 2);
+                    $reasons[] = array_search($top, $allHigh) . ' ~$' . number_format($top, 2);
                     $highSuggested = max(0.99, ceil($top * 1.25) - 0.01);
                 }
             }
