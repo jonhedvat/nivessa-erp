@@ -733,6 +733,8 @@
                   @if($activeTab === 'cant_find')
                     @php [$cfN, $cfAll] = \App\Http\Controllers\WebsiteOrdersController::cantFindCount($o); @endphp
                     <span style="display:block;margin-top:5px;font-size:12px;font-weight:700;color:#b91c1c;">{{ $cfN >= $cfAll ? 'Whole order' : 'Part of order' }}: {{ $cfN }} of {{ $cfAll }} can't find</span>
+                    @php $cfDays = !empty($o['createdAt']) ? intdiv(max(0, time() - strtotime($o['createdAt'])), 86400) : 0; @endphp
+                    <span style="display:inline-block;margin-top:5px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;color:#000;background:{{ $cfDays > 2 ? '#fecaca' : '#dbeafe' }};">Waiting {{ $cfDays }} {{ $cfDays === 1 ? 'day' : 'days' }}</span>
                   @endif
                   @if(($o['fulfillment_method'] ?? null) === 'pickup' && !in_array($status, ['picked_up', 'delivered', 'cancelled'], true) && !$isArchived)
                     @if($rowIsPreorder)

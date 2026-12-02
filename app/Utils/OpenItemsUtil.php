@@ -319,7 +319,8 @@ Reply with only a JSON object mapping each ID to its label, like {"12":"done","4
             }
             $id = (string) ($o['_id'] ?? '');
             $created = strtotime((string) ($o['createdAt'] ?? '')) ?: 0;
-            if (!$created || $created < now()->subDays(60)->timestamp) {
+            // Can't-find orders stay until someone decides, however old (bug #14)
+            if (!$created || ($created < now()->subDays(60)->timestamp && !WebsiteOrdersController::inTab($o, 'cant_find'))) {
                 continue;
             }
             $name = (string) (($o['display_name'] ?? '') ?: (($o['shippingAddress'][0]['name'] ?? '') ?: ($o['user_id']['name'] ?? '')));
