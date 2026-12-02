@@ -5796,10 +5796,13 @@ class ProductController extends Controller
             // when the copies we've sold were beat up (Hot Buttered Soul VG+ $50 vs our
             // $10 median). For high grades the Discogs value still counts toward
             // "Too high?", so a well-graded copy isn't talked down to beat-up prices.
-            $highGrade = in_array(self::gradeCode($item['condition'] ?? ''), ['VG+', 'NM', 'M'], true);
+            // Any staff-graded copy: "Too high?" also weighs Discogs' full (uncapped)
+            // value for that grade, so it only warns when above both (VG copy at $25
+            // with Discogs VG $21.45 is fine even if ours went for $8).
             $highRefs = [];
-            if ($ownTrack && $highGrade && !empty($discogsOut['value'])) {
-                $highRefs['Discogs ' . $discogsOut['grade']] = $discogsOut['value'];
+            $gradedLabel = $discogsOut['grade'] ?? null;
+            if ($dg && $gradedLabel && self::gradeCode($item['condition'] ?? '') !== '' && !empty($dg['grades'][$gradedLabel])) {
+                $highRefs['Discogs ' . $gradedLabel] = (float) $dg['grades'][$gradedLabel];
             }
             if (!empty($discogsOut['value']) && !$ownTrack) {
                 $refs['Discogs ' . $discogsOut['grade']] = $discogsOut['value'];
