@@ -51,20 +51,16 @@ jobs:
             $expr = "CONCAT_WS(' '," . implode(',', array_map(fn($c) => "COALESCE(l.$c,'')", $tslCols)) . ")";
             echo "== sale lines (cols: " . implode(',', $tslCols) . ")\n";
             $q = $DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->leftJoin('products as p', 'p.id', '=', 'l.product_id');
-            foreach ($match($q, $expr)->orderBy('t.transaction_date')->limit(100)->get(['t.id', 't.type', 't.status', 't.invoice_no', 't.transaction_date', 't.location_id', 't.created_by', 't.additional_notes', 'l.product_id', 'p.name as pname', 'l.quantity', 'l.unit_price_inc_tax', $DB::raw("$expr as txt")]) as $r)
-                echo "  {$r->transaction_date} {$r->type}/{$r->status} inv {$r->invoice_no} #{$r->id} @ " . ($loc[$r->location_id] ?? $r->location_id) . " by " . $uname($r->created_by) . " | line '{$r->txt}' product #{$r->product_id} ({$r->pname}) qty " . (float) $r->quantity . " \$" . (float) $r->unit_price_inc_tax . " | note " . mb_substr((string) $r->additional_notes, 0, 120) . "\n";
+            foreach ($match($q, $expr)->orderBy('t.transaction_date')->limit(100)->get(['t.id', 't.type', 't.status', 't.invoice_no', 't.transaction_date', 't.location_id', 't.created_by', 't.additional_notes', 'l.product_id', 'p.name as pname', 'l.quantity', 'l.unit_price_inc_tax', $DB::raw("$expr as txt")]) as $r) echo "  {$r->transaction_date} {$r->type}/{$r->status} inv {$r->invoice_no} #{$r->id} @ " . ($loc[$r->location_id] ?? $r->location_id) . " by " . $uname($r->created_by) . " | line '{$r->txt}' product #{$r->product_id} ({$r->pname}) qty " . (float) $r->quantity . " \$" . (float) $r->unit_price_inc_tax . " | note " . mb_substr((string) $r->additional_notes, 0, 120) . "\n";
             echo "== sale/transaction notes\n";
             $tCols = array_values(array_filter(['additional_notes', 'staff_note'], fn($c) => $S::hasColumn('transactions', $c)));
             $texpr = "CONCAT_WS(' '," . implode(',', array_map(fn($c) => "COALESCE(t.$c,'')", $tCols)) . ")";
-            foreach ($match($DB::table('transactions as t'), $texpr)->orderBy('t.transaction_date')->limit(50)->get(['t.id', 't.type', 't.status', 't.invoice_no', 't.ref_no', 't.transaction_date', 't.location_id', 't.created_by', $DB::raw("$texpr as txt")]) as $r)
-                echo "  {$r->transaction_date} {$r->type}/{$r->status} inv {$r->invoice_no} ref {$r->ref_no} #{$r->id} @ " . ($loc[$r->location_id] ?? $r->location_id) . " by " . $uname($r->created_by) . " | " . mb_substr($r->txt, 0, 200) . "\n";
+            foreach ($match($DB::table('transactions as t'), $texpr)->orderBy('t.transaction_date')->limit(50)->get(['t.id', 't.type', 't.status', 't.invoice_no', 't.ref_no', 't.transaction_date', 't.location_id', 't.created_by', $DB::raw("$texpr as txt")]) as $r) echo "  {$r->transaction_date} {$r->type}/{$r->status} inv {$r->invoice_no} ref {$r->ref_no} #{$r->id} @ " . ($loc[$r->location_id] ?? $r->location_id) . " by " . $uname($r->created_by) . " | " . mb_substr($r->txt, 0, 200) . "\n";
             echo "== products (incl. inactive)\n";
-            foreach ($match($DB::table('products as p'), "CONCAT_WS(' ',COALESCE(p.artist,''),p.name)")->limit(50)->get(['p.id', 'p.artist', 'p.name', 'p.is_inactive', 'p.created_at', 'p.created_by']) as $r)
-                echo "  #{$r->id} {$r->artist} / {$r->name} inactive {$r->is_inactive} created {$r->created_at} by " . $uname($r->created_by) . "\n";
+            foreach ($match($DB::table('products as p'), "CONCAT_WS(' ',COALESCE(p.artist,''),p.name)")->limit(50)->get(['p.id', 'p.artist', 'p.name', 'p.is_inactive', 'p.created_at', 'p.created_by']) as $r) echo "  #{$r->id} {$r->artist} / {$r->name} inactive {$r->is_inactive} created {$r->created_at} by " . $uname($r->created_by) . "\n";
             if ($S::hasTable('clover_payments')) {
                 echo "== clover payments\n";
-                foreach ($match($DB::table('clover_payments as c'), "COALESCE(c.raw_payload,'')")->orderBy('c.paid_at')->limit(30)->get(['c.id', 'c.paid_at', 'c.location_id', 'c.amount', 'c.clover_order_id']) as $r)
-                    echo "  {$r->paid_at} @ " . ($loc[$r->location_id] ?? $r->location_id) . " \${$r->amount} order {$r->clover_order_id}\n";
+                foreach ($match($DB::table('clover_payments as c'), "COALESCE(c.raw_payload,'')")->orderBy('c.paid_at')->limit(30)->get(['c.id', 'c.paid_at', 'c.location_id', 'c.amount', 'c.clover_order_id']) as $r) echo "  {$r->paid_at} @ " . ($loc[$r->location_id] ?? $r->location_id) . " \${$r->amount} order {$r->clover_order_id}\n";
             }
             echo "=== done ===\n";
             PHP
