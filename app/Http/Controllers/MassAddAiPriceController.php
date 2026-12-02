@@ -173,6 +173,8 @@ class MassAddAiPriceController extends Controller
             . "Some items come with 'Our sales' lines: what we actually sold that item for. Price in line with them unless they are clearly a different item. 'Web' lines are live Discogs (VG+ suggested price, based on sales) and eBay (estimated sold price, 80% of the asking median).\n\n"
             . "You must answer by calling the price_items tool once with every numbered item, each exactly once, with n set to its item number. price is a plain number. "
             . "condition is the grade ONLY if staff wrote one (Sealed, M, NM, VG+, VG, G+, G, F, P), otherwise an empty string. "
+            . "When staff give two grades (e.g. 'VG+ G+'), the first is the record/disc and the second is the sleeve/jacket/case. "
+            . "sleeve_condition is the sleeve/jacket grade ONLY if staff wrote one (M, NM, VG+, VG, G+, G, F, P, Generic, No Cover), otherwise an empty string. "
             . "confidence is 'low' if you are not sure of the exact pressing, edition or condition, otherwise 'high'. "
             . "high_value is true if the item could be worth $40 or more used. edition_unclear is true if the exact pressing or edition is hard to tell apart. "
             . "If something is not music (a toy, a book, a card), use the closest category from the list.\n\n"
@@ -414,6 +416,11 @@ class MassAddAiPriceController extends Controller
                         if ($webPrice && $webPrice > $floor) $floor = $webPrice;
                     }
                 }
+                // Sarah 2026-12-02: our sales floor is for a VG+ copy; scale it to this
+                // copy's record + sleeve grade (a VG record isn't raised to VG+ money).
+                if ($h && !$isCard && $floor > 0) {
+                    $floor = round($floor * \App\Http\Controllers\ProductController::gradePriceFactor($cond, $clean($r['sleeve_condition'] ?? '')), 2);
+                }
                 $cs = $isCard && empty($r['premium']) ? $statFor($cat, $sub) : null;
                 if ($isCard && $h) {
                     // Sarah 2026-11-19: cards sit longer than records; the 30-day "fast" tier
@@ -465,14 +472,15 @@ class MassAddAiPriceController extends Controller
                     // it lower by accident" - we sold this same item for more: use our price.
                     $price = $floor;
                     $notes[] = $histNote($price);
-                } elseif (!$h && !$isCard && $ai > 0 && stripos($cat, '7"') !== 0 && !in_array(strtoupper($cond), ['G+', 'G', 'F', 'P'], true)) {
+                } elseif (!$h && !$isCard && $ai > 0 && stripos($cat, '7"') !== 0 && !in_array(\App\Http\Controllers\ProductController::gradeCode($cond), ['G+', 'G', 'F', 'P'], true)) {
                     // Sarah 2026-11-16: the AI runs about a third low on sealed vinyl / CDs
                     // and cassettes. No exact history for this item, so never go below
                     // what three quarters of our sales in its category + genre went for.
                     // 45s are left out (it made them worse), and so is anything graded G+ or lower.
                     $cs = $statFor($cat, $sub);
-                    if ($cs && $ai < $cs['p25']) {
-                        $price = (float) $cs['p25'];
+                    $p25 = $cs ? round($cs['p25'] * \App\Http\Controllers\ProductController::gradePriceFactor($cond, $clean($r['sleeve_condition'] ?? '')), 2) : 0;
+                    if ($cs && $ai < $p25) {
+                        $price = (float) $p25;
                         $notes[] = ['item' => $name . ($artist !== '' ? ' - ' . $artist : ''), 'low' => true, 'ai' => $ai, 'price' => $price,
                             'sales' => $cs['sales'], 'median' => $cs['median'], 'kind' => $cat . ($sub !== '' ? ' > ' . $sub : '')];
                     }
@@ -486,8 +494,9 @@ class MassAddAiPriceController extends Controller
                     $price = (float) $min;
                 }
 
-                // Name | Artist | Category | Subcategory | SKU | Price | Bin | Location | Media grade
-                $lines[] = implode(' | ', [$name, $artist, $cat, $sub, '', $price > 0 ? number_format($price, 2, '.', '') : '', '', '', $cond]);
+                // Name | Artist | Category | Subcategory | SKU | Price | Bin | Location | Media grade | Sleeve grade
+                $sleeveCond = $clean($r['sleeve_condition'] ?? '');
+                $lines[] = implode(' | ', [$name, $artist, $cat, $sub, '', $price > 0 ? number_format($price, 2, '.', '') : '', '', '', $cond, $sleeveCond]);
                 $aiPrices[] = $ai > 0 ? number_format($ai, 2, '.', '') : ''; // before our-sales / minimum / card changes (undo button)
             }
             if (empty($lines)) {
@@ -522,6 +531,7 @@ class MassAddAiPriceController extends Controller
                                 'subcategory' => ['type' => 'string'],
                                 'price' => ['type' => 'number'],
                                 'condition' => ['type' => 'string'],
+                                'sleeve_condition' => ['type' => 'string'],
                                 'confidence' => ['type' => 'string', 'enum' => ['high', 'low']],
                                 'high_value' => ['type' => 'boolean'],
                                 'edition_unclear' => ['type' => 'boolean'],

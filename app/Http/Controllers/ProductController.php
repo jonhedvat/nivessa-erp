@@ -46,6 +46,56 @@ class ProductController extends Controller
     const SEVEN_INCH_MIN_PRICE = 5.00;
     const SEVEN_INCH_CATEGORY = '/7"|7 inch|45 ?rpm|\\b45s\\b/i';
 
+    /**
+     * Sarah 2026-12-02: when the ERP raises a price to what our store sells it
+     * for, scale it by the copy's record + jacket grade. Our sold copies are
+     * mostly VG+ or better, so VG+ / NM / Mint / Sealed = 1.0 and worse copies
+     * get less. Ungraded counts as VG+.
+     */
+    const MEDIA_GRADE_FACTOR = ['M' => 1.0, 'NM' => 1.0, 'VG+' => 1.0, 'VG' => 0.75, 'G+' => 0.55, 'G' => 0.45, 'F' => 0.25, 'P' => 0.2];
+    const SLEEVE_GRADE_FACTOR = ['M' => 1.0, 'NM' => 1.0, 'VG+' => 1.0, 'VG' => 0.9, 'G+' => 0.8, 'G' => 0.75, 'F' => 0.65, 'P' => 0.6, 'GENERIC' => 0.75, 'NOCOVER' => 0.6];
+
+    /** "Very Good Plus (VG+)" / "vg+" / "Near Mint (NM or M-)" / "No Cover" -> "VG+" / "VG+" / "NM" / "NOCOVER"; '' when unknown. */
+    public static function gradeCode($grade)
+    {
+        $g = strtoupper(trim((string) $grade));
+        if ($g === '') return '';
+        if (strpos($g, 'SEAL') !== false) return 'M';
+        if (strpos($g, 'GENERIC') !== false) return 'GENERIC';
+        if (preg_match('/NO\s*COVER|NOCOVER/', $g)) return 'NOCOVER';
+        if (preg_match('/\(([^)]*)\)/', $g, $m)) $g = trim($m[1]);
+        if (preg_match('/^(NM|M-)\b/', $g) || strpos($g, 'NEAR MINT') !== false) return 'NM';
+        if (preg_match('/^(M|MINT)$/', $g)) return 'M';
+        if (preg_match('/^VG\s*\+$|^VERY GOOD PLUS$/', $g)) return 'VG+';
+        if (preg_match('/^VG$|^VERY GOOD$/', $g)) return 'VG';
+        if (preg_match('/^G\s*\+$|^GOOD PLUS$/', $g)) return 'G+';
+        if (preg_match('/^G$|^GOOD$/', $g)) return 'G';
+        if (preg_match('/^F$|^FAIR$/', $g)) return 'F';
+        if (preg_match('/^P$|^POOR$/', $g)) return 'P';
+        return '';
+    }
+
+    /** Price multiplier for a copy's media + sleeve grade vs a VG+ copy (1.0 = no change). */
+    public static function gradePriceFactor($media, $sleeve = null)
+    {
+        $m = self::MEDIA_GRADE_FACTOR[self::gradeCode($media)] ?? 1.0;
+        $s = self::SLEEVE_GRADE_FACTOR[self::gradeCode($sleeve)] ?? 1.0;
+        return round($m * $s, 4);
+    }
+
+    /** Short label for notes: "VG / G+ sleeve", "" when both are VG+ or better / ungraded. */
+    public static function gradeLabel($media, $sleeve = null)
+    {
+        $parts = [];
+        $mc = self::gradeCode($media);
+        $sc = self::gradeCode($sleeve);
+        if ($mc !== '' && (self::MEDIA_GRADE_FACTOR[$mc] ?? 1.0) < 1.0) $parts[] = $mc . ' record';
+        if ($sc !== '' && (self::SLEEVE_GRADE_FACTOR[$sc] ?? 1.0) < 1.0) {
+            $parts[] = $sc === 'GENERIC' ? 'generic sleeve' : ($sc === 'NOCOVER' ? 'no cover' : $sc . ' sleeve');
+        }
+        return implode(', ', $parts);
+    }
+
     // Sarah 2026-11-17: minimum price per "Category > Subcategory" for Mass
     // Add (Discogs rows + eBay/AI Bulk Entry). From diag-price-floor.yml:
     // items priced under these sold no better in 90 days (usually worse), so
@@ -5467,27 +5517,43 @@ class ProductController extends Controller
             ->where('t.transaction_date', '>=', now()->subYears(2))
             ->where('tsl.unit_price_inc_tax', '>', 0);
 
-        $prices = $q->orderByDesc('t.transaction_date')
+        $sold = $q->leftJoin('products as sp', 'sp.id', '=', 'tsl.product_id')
+            ->orderByDesc('t.transaction_date')
             ->limit(200)
-            ->pluck('tsl.unit_price_inc_tax')
-            ->map(function ($v) { return round((float) $v, 2); })
-            ->sort()
-            ->values()
-            ->all();
+            ->get(['tsl.unit_price_inc_tax as price', 'sp.condition as media', 'sp.sleeve_condition as sleeve']);
 
-        $n = count($prices);
+        $n = $sold->count();
         if ($n < 3) {
             return null;
         }
-        $median = $n % 2 ? $prices[intdiv($n, 2)] : round(($prices[$n / 2 - 1] + $prices[$n / 2]) / 2, 2);
+        $med = function (array $a) {
+            sort($a);
+            $c = count($a);
+            return $c % 2 ? $a[intdiv($c, 2)] : round(($a[$c / 2 - 1] + $a[$c / 2]) / 2, 2);
+        };
+        $prices = $sold->map(function ($r) { return round((float) $r->price, 2); })->sort()->values()->all();
+        $median = $med($prices);
 
-        $out = ['sales' => $n, 'median' => $median, 'low' => $prices[0], 'high' => $prices[$n - 1], 'suggested' => null];
+        // Sarah 2026-12-02: use this copy's record + jacket grade. Each sale is first
+        // brought to a VG+ price using the grade it was sold at (when we know it),
+        // then scaled to this copy's grade. A VG record in a generic sleeve doesn't
+        // get raised to what our VG+ copies sold for.
+        $factor = self::gradePriceFactor($item['condition'] ?? '', $item['sleeve_condition'] ?? '');
+        $adjusted = $sold->map(function ($r) use ($factor) {
+            $f = self::gradePriceFactor($r->media, $r->sleeve);
+            return round((float) $r->price / max($f, 0.2) * $factor, 2);
+        })->sort()->values()->all();
+        $adjMedian = $med($adjusted);
+
+        $out = ['sales' => $n, 'median' => $median, 'low' => $prices[0], 'high' => $prices[$n - 1], 'suggested' => null,
+            'grade_factor' => $factor, 'grade' => self::gradeLabel($item['condition'] ?? '', $item['sleeve_condition'] ?? ''),
+            'grade_median' => $adjMedian];
 
         if ($entered > 0) {
-            $above = count(array_filter($prices, function ($p) use ($entered) { return $p > $entered; }));
+            $above = count(array_filter($adjusted, function ($p) use ($entered) { return $p > $entered; }));
             // "Consistently higher": 3/4 of sales above, and worth at least $1 / 10% more.
-            if ($above / $n >= 0.75 && $median >= $entered + 1 && $median >= $entered * 1.10) {
-                $out['suggested'] = $median;
+            if ($above / $n >= 0.75 && $adjMedian >= $entered + 1 && $adjMedian >= $entered * 1.10) {
+                $out['suggested'] = $adjMedian;
                 $out['above'] = $above;
             }
         }
@@ -5708,7 +5774,8 @@ class ProductController extends Controller
                 $store = null;
             }
             if ($store && !empty($store['median'])) {
-                $refs['Our sales'] = (float) $store['median'];
+                // Grade-adjusted (Sarah 2026-12-02): a VG copy is held to VG money.
+                $refs['Our sales'] = (float) ($store['grade_median'] ?? $store['median']);
             }
             // 5+ of our own sales = we know what it gets here; Discogs' grade
             // value only counts when our track record is thin.

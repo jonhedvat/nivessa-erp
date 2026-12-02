@@ -2133,6 +2133,7 @@ a, b, c, d, e</textarea>
                 bin_position: '',
                 listing_location: '',
                 condition: '',
+                sleeve_condition: '',
                 raw_line: line,
                 lineNumber: index + 1
             };
@@ -2150,6 +2151,7 @@ a, b, c, d, e</textarea>
                 const parts = line.split('\t').map(p => p.trim());
                 product.name = parts[0] || '';
                 product.condition = parts[8] || ''; // optional 9th: media grade
+                product.sleeve_condition = parts[9] || ''; // optional 10th: sleeve grade
                 product.artist = parts[1] || '';
                 product.category = parts[2] || '';
                 product.subcategory = parts[3] || '';
@@ -2163,6 +2165,7 @@ a, b, c, d, e</textarea>
                 const parts = line.split('|').map(p => p.trim());
                 product.name = parts[0] || '';
                 product.condition = parts[8] || ''; // optional 9th: media grade (Store or Online? sends it)
+                product.sleeve_condition = parts[9] || ''; // optional 10th: sleeve grade (Price it sends it)
                 product.artist = parts[1] || '';
                 product.category = parts[2] || '';
                 product.subcategory = parts[3] || '';
@@ -2354,6 +2357,7 @@ a, b, c, d, e</textarea>
             sku: $.trim($row.find('input[name*="[sku]"]').val() || ''),
             discogs_release_id: $.trim($row.find('input[name*="[discogs_release_id]"]').val() || ''),
             condition: $row.find('.massadd_condition').val() || '',
+            sleeve_condition: $row.find('.massadd_sleeve_condition').val() || '',
             category_id: $row.find('.category-select').val() || '',
             category: $.trim($row.find('.category-combo-select option:selected').text() || ''),
         };
@@ -2598,6 +2602,7 @@ a, b, c, d, e</textarea>
             category:    p.category || '',
             subcategory: p.subcategory || '',
             condition:   p.condition || '',
+            sleeve_condition: p.sleeve_condition || '',
             price:       p.price || '',
             discogs_release_id: p.discogs_release_id || '',
         }));
@@ -2620,6 +2625,42 @@ a, b, c, d, e</textarea>
             });
         });
     }
+
+    // Sarah 2026-12-02: the "we sell at $X" raise uses the record + sleeve grade.
+    // Changing either grade on a raised row (price untouched since) redoes it.
+    $(document).on('change', '.massadd_condition, .massadd_sleeve_condition', function () {
+        const $row = $(this).closest('.product-row');
+        const $price = $row.find('input[name*="[single_dsp_inc_tax]"]');
+        const from = $price.data('storeRaiseFrom'), to = $price.data('storeRaiseTo');
+        if (from === undefined || Number($price.val()).toFixed(2) !== Number(to).toFixed(2)) return;
+        lookupBulkPastSales([{
+            name: $.trim($row.find('.product-name-autocomplete').val() || ''),
+            artist: $.trim($row.find('input[name*="[artist]"]').val() || ''),
+            sku: $.trim($row.find('input[name*="[sku]"]').val() || ''),
+            category: $.trim($row.find('.category-combo-select option:selected').text() || ''),
+            condition: $row.find('.massadd_condition').val() || '',
+            sleeve_condition: $row.find('.massadd_sleeve_condition').val() || '',
+            price: from,
+            discogs_release_id: $.trim($row.find('input[name*="[discogs_release_id]"]').val() || ''),
+        }]).then(function (results) {
+            if (!results) return;
+            if (Number($price.val()).toFixed(2) !== Number(to).toFixed(2)) return; // edited meanwhile
+            const sp = results[0] && results[0].store_price;
+            if (sp && sp.suggested) {
+                const np = Number(sp.suggested).toFixed(2);
+                $price.val(np).trigger('change');
+                markStorePriceRaised($price, from, np, storePriceNote(sp));
+                $price.data('storeRaiseTo', np);
+            } else {
+                // Not worth raising at this grade: back to the price before the raise.
+                $price.val(from).trigger('change').removeClass('erp-price-changed').removeData('erpOrigPrice')
+                    .removeData('storeRaiseFrom').removeData('storeRaiseTo')
+                    .css({ 'border-color': '', 'background': '' }).removeAttr('title');
+                $price.siblings('.store-price-raised').remove();
+                refreshErpUndoBar();
+            }
+        });
+    });
 
     // Green price + "was $X" note on a table row whose price we raised.
     function markStorePriceRaised($input, fromPrice, toPrice, note) {
@@ -2669,7 +2710,8 @@ a, b, c, d, e</textarea>
 
     function storePriceNote(sp) {
         return 'Our store sold this ' + sp.sales + '\u00d7 (median $' + Number(sp.median).toFixed(2)
-            + ', $' + Number(sp.low).toFixed(2) + '\u2013$' + Number(sp.high).toFixed(2) + ')';
+            + ', $' + Number(sp.low).toFixed(2) + '\u2013$' + Number(sp.high).toFixed(2) + ')'
+            + (sp.grade ? '; lowered for this copy\u2019s grade (' + sp.grade + ')' : '');
     }
 
     // Show preview of parsed products
@@ -2874,6 +2916,7 @@ a, b, c, d, e</textarea>
                         const serverChanged = aiOrig !== null && Number(aiOrig) > 0 && Math.abs(Number(aiOrig) - Number(productData.store_price_from || productData.price)) > 0.009;
                         if (productData.store_price_from) {
                             markStorePriceRaised($sp, serverChanged ? aiOrig : productData.store_price_from, productData.price, productData.store_price_note);
+                            $sp.data('storeRaiseFrom', String(productData.store_price_from)).data('storeRaiseTo', Number(productData.price).toFixed(2));
                         } else if (serverChanged) {
                             markStorePriceRaised($sp, aiOrig, productData.price, 'The ERP changed the AI price (our sales, category minimum or card pricing).');
                             $sp.siblings('.store-price-raised').text('AI said $' + aiOrig + ' \u2014 ERP set $' + Number(productData.price).toFixed(2));
@@ -2886,6 +2929,13 @@ a, b, c, d, e</textarea>
                         const raw = String(productData.condition).trim(), g = GR[raw.toUpperCase()] || raw;
                         const $cond = $row.find('.massadd_condition');
                         if ($cond.find('option').filter(function () { return this.value === g; }).length) $cond.val(g);
+                    }
+                    // Sleeve grade (optional 10th field).
+                    if (productData.sleeve_condition) {
+                        const SG = { 'M': 'Mint (M)', 'NM': 'Near Mint (NM or M-)', 'M-': 'Near Mint (NM or M-)', 'VG+': 'Very Good Plus (VG+)', 'VG': 'Very Good (VG)', 'G+': 'Good Plus (G+)', 'G': 'Good (G)', 'F': 'Fair (F)', 'P': 'Poor (P)', 'GENERIC': 'Generic', 'NO COVER': 'No Cover', 'NOCOVER': 'No Cover' };
+                        const raw = String(productData.sleeve_condition).trim(), g = SG[raw.toUpperCase()] || raw;
+                        const $sl = $row.find('.massadd_sleeve_condition');
+                        if ($sl.find('option').filter(function () { return this.value === g; }).length) $sl.val(g);
                     }
 
                     // Reinitialize Select2
@@ -3605,6 +3655,7 @@ a, b, c, d, e</textarea>
                             sku: discogsData.sku || '',
                             category: catText,
                             condition: cond || '',
+                            sleeve_condition: sleeve || '',
                             price: price,
                             discogs_release_id: discogsData.discogs_release_id || '',
                         }]).then(function (results) {
@@ -3614,6 +3665,7 @@ a, b, c, d, e</textarea>
                             const newPrice = Number(sp.suggested).toFixed(2);
                             $price.val(newPrice).trigger('change');
                             markStorePriceRaised($price, price, newPrice, storePriceNote(sp));
+                            $price.data('storeRaiseFrom', String(price)).data('storeRaiseTo', newPrice);
                             toastr.info('Raised ' + (productTitle || 'item') + ' from $' + price + ' to $' + newPrice + ': our store usually sells it for that.');
                         });
                     }
