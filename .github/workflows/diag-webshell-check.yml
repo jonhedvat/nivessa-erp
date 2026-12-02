@@ -46,6 +46,7 @@ jobs:
           port: ${{ steps.flags.outputs.ssh_port }}
           script_stop: false
           command_timeout: 180s
+          script: |
             cd /www/playlist.nivessa.com/app || exit 0
             echo "=== whoami / web user ==="; whoami; ps -eo user,comm | grep -E "nginx|php-fpm|apache|httpd" | sort | uniq -c | head
             echo "=== nginx php location blocks ==="
