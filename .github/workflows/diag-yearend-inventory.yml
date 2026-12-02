@@ -1,0 +1,64 @@
+name: Diag year-end inventory estimate (read-only)
+on:
+  workflow_dispatch:
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: "Inventory by category, counted vs ERP (read-only)"
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            // READ-ONLY. Per location and category: ERP on-hand qty, and for titles counted
+            // on the shelf-count tool since 10/16/26 12:14 (year-end window) the counted qty instead.
+            $biz = (int) \DB::table('business')->value('id');
+            $counts = app(\App\Services\ReorderService::class)->loadState($biz)['counts'] ?? [];
+            $from = '2026-10-16 12:14:00';
+            foreach ([2=>'hollywood',1=>'pico',15=>'warehouse'] as $loc=>$name) {
+              $erp = \DB::table('variation_location_details as d')->join('products as p','p.id','=','d.product_id')->leftJoin('categories as c','c.id','=','p.category_id')
+                ->where('d.location_id',$loc)->where('p.is_inactive',0)->where('p.enable_stock',1)
+                ->groupBy('p.id','c.name')->selectRaw("p.id, coalesce(c.name,'(none)') cat, sum(d.qty_available) q, max(coalesce((select default_purchase_price from variations v where v.product_id=p.id limit 1),0)) dpp")->get()->keyBy('id');
+              $cnt = [];
+              foreach ($counts as $k=>$c) { [$l,$pid] = array_map('intval', explode(':',$k)); if ($l===$loc && !empty($c['at']) && $c['at'] >= $from) $cnt[$pid] = (int)($c['qty'] ?? 0); }
+              $cats = [];
+              $missingCat = \DB::table('products as p')->leftJoin('categories as c','c.id','=','p.category_id')->whereIn('p.id', array_keys(array_diff_key($cnt, $erp->all())))->pluck(\DB::raw("coalesce(c.name,'(none)')"),'p.id');
+              foreach ($erp as $pid=>$r) { $cat=$r->cat; $cats[$cat] = $cats[$cat] ?? ['titles'=>0,'erp_qty'=>0,'counted_titles'=>0,'counted_qty'=>0,'erp_qty_of_counted'=>0,'est_qty'=>0,'erp_cost'=>0];
+                $q=(float)$r->q; $cats[$cat]['titles']++; $cats[$cat]['erp_qty']+=max(0,$q); $cats[$cat]['erp_cost']+=max(0,$q)*(float)$r->dpp;
+                if (isset($cnt[$pid])) { $cats[$cat]['counted_titles']++; $cats[$cat]['counted_qty']+=$cnt[$pid]; $cats[$cat]['erp_qty_of_counted']+=max(0,$q); $cats[$cat]['est_qty']+=$cnt[$pid]; }
+                else $cats[$cat]['est_qty']+=max(0,$q); }
+              foreach ($missingCat as $pid=>$cat) { $cats[$cat] = $cats[$cat] ?? ['titles'=>0,'erp_qty'=>0,'counted_titles'=>0,'counted_qty'=>0,'erp_qty_of_counted'=>0,'est_qty'=>0,'erp_cost'=>0]; $cats[$cat]['counted_titles']++; $cats[$cat]['counted_qty']+=$cnt[$pid]; $cats[$cat]['est_qty']+=$cnt[$pid]; }
+              uasort($cats, function($a,$b){return $b['erp_qty']<=>$a['erp_qty'];});
+              echo "=== $name counts_in_window=".count($cnt)."\n";
+              foreach ($cats as $cat=>$v) { if ($v['erp_qty']==0 && $v['counted_qty']==0) continue; $v['erp_cost']=round($v['erp_cost'],2); echo "CAT|$name|$cat|".json_encode($v)."\n"; }
+            }
+            PHP
