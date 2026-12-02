@@ -7075,48 +7075,71 @@ class ProductController extends Controller
                 'location' => $location
             ];
 
-            $result = $this->discogs()->createListing($productData);
+            // Discogs has no quantity on a listing: one listing = one copy. So a
+            // qty of N creates N listings (Sarah 2026-12-02), capped at what the
+            // picked store has, and moves that many copies to Discogs Warehouse.
+            $qty = max(1, (int) $req->input('qty', 1));
+            $qty = $fromStore ? min($qty, (int) floor($fromStore['qty'])) : 1;
+            $qty = min($qty, 20);
+            $listingIds = [];
+            $failMsg = null;
+            for ($i = 0; $i < $qty; $i++) {
+                $result = $this->discogs()->createListing($productData);
+                if (empty($result['success'])) {
+                    $failMsg = $result['msg'] ?? 'Failed to list product to Discogs';
+                    break;
+                }
+                $listingIds[] = $result['listing_id'] ?? null;
+            }
+            $listed = count($listingIds);
 
-            if ($result['success']) {
+            if ($listed > 0) {
                 // Persist listing info only if the optional tracking columns were
                 // migrated on this DB — the products listing_status migration may
                 // not have been run, and a missing column would otherwise turn a
                 // successful Discogs listing into a confusing "Unknown column" error.
+                $lastId = end($listingIds) ?: null;
                 if (\Schema::hasColumn('products', 'discogs_listing_id')) {
-                    $product->discogs_listing_id = $result['listing_id'] ?? null;
+                    $product->discogs_listing_id = $lastId;
                 }
                 if (\Schema::hasColumn('products', 'listing_status')) {
-                    $product->listing_status = !empty($result['listing_id']) ? 'listed' : 'error';
+                    $product->listing_status = $lastId ? 'listed' : 'error';
                 }
                 $product->save();
 
-                // Move the picked store's copy into Discogs Warehouse as a real
+                // Move the picked store's copies into Discogs Warehouse as a real
                 // stock transfer (shows in Stock History / Stock Transfers).
-                $msg = 'Listed on Discogs.';
+                $msg = $listed === 1 ? 'Listed on Discogs.' : 'Listed ' . $listed . ' copies on Discogs.';
+                if ($failMsg) {
+                    $msg .= ' Stopped after ' . $listed . ' of ' . $qty . ': ' . $failMsg;
+                }
                 if ($fromStore && $discogsLoc && $variation) {
+                    $copies = $listed === 1 ? '1 copy' : $listed . ' copies';
                     try {
                         $user = auth()->user();
-                        $note = 'Listed on Discogs' . (!empty($result['listing_id']) ? ' (listing ' . $result['listing_id'] . ')' : '')
+                        $ids = array_filter($listingIds);
+                        $note = 'Listed on Discogs' . ($ids ? ' (listing ' . implode(', ', $ids) . ')' : '')
                             . ' — location: ' . $location . ' — by ' . trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? ''));
-                        DB::transaction(function () use ($businessId, $fromStore, $discogsLoc, $product, $variation, $note, $user) {
+                        DB::transaction(function () use ($businessId, $fromStore, $discogsLoc, $product, $variation, $note, $user, $listed) {
                             app(\App\Http\Controllers\BinMoveController::class)->transfer(
                                 $businessId, $fromStore['id'], (int) $discogsLoc->id,
-                                [['product_id' => $product->id, 'variation_id' => $variation->id, 'qty' => 1,
+                                [['product_id' => $product->id, 'variation_id' => $variation->id, 'qty' => $listed,
                                   'price' => (float) ($variation->default_purchase_price ?? 0)]],
                                 $note, (int) $user->id
                             );
                         });
-                        $msg .= ' 1 copy moved from ' . $fromStore['name'] . ' to ' . $discogsLoc->name . ' (location: ' . $location . ').';
+                        $msg .= ' ' . $copies . ' moved from ' . $fromStore['name'] . ' to ' . $discogsLoc->name . ' (location: ' . $location . ').';
                     } catch (\Throwable $e) {
                         \Log::error('Discogs list stock move failed for product ' . $product->id . ': ' . $e->getMessage());
-                        $msg .= ' But moving the copy out of ' . $fromStore['name'] . ' failed — do a stock transfer to ' . $discogsLoc->name . ' by hand.';
+                        $msg .= ' But moving ' . $copies . ' out of ' . $fromStore['name'] . ' failed — do a stock transfer to ' . $discogsLoc->name . ' by hand.';
                     }
                 }
 
                 return response()->json([
                     'success' => true,
                     'msg' => $msg,
-                    'listing_id' => $result['listing_id'] ?? null
+                    'listing_id' => $lastId,
+                    'listing_ids' => $listingIds,
                 ]);
             } else {
                 if (\Schema::hasColumn('products', 'listing_status')) {
@@ -7126,7 +7149,7 @@ class ProductController extends Controller
 
                 return response()->json([
                     'success' => false,
-                    'msg' => $result['msg'] ?? 'Failed to list product to Discogs'
+                    'msg' => $failMsg ?? 'Failed to list product to Discogs'
                 ]);
             }
         } catch (\Exception $e) {

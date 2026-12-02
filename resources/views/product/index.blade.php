@@ -2048,10 +2048,12 @@
             if (needsStore) {
                 storeHtml = '<div class="form-group"><label>Which store\'s copy is going on Discogs? <span class="text-danger">*</span></label>';
                 stores.forEach(function(st, i) {
-                    storeHtml += '<div class="radio" style="margin-top:4px;"><label><input type="radio" name="discogs_in_store" value="' + st.id + '"'
+                    storeHtml += '<div class="radio" style="margin-top:4px;"><label><input type="radio" name="discogs_in_store" value="' + st.id + '" data-qty="' + Math.floor(+st.qty) + '"'
                         + (stores.length === 1 ? ' checked' : '') + '> <strong>' + esc(st.name) + '</strong> <span class="text-muted">(' + (+st.qty) + ' in stock)</span></label></div>';
                 });
-                storeHtml += '<p class="help-block">1 copy moves from that store to ' + esc(result.discogs_location || 'Discogs Warehouse') + ' in the ERP.</p></div>';
+                storeHtml += '</div><div class="form-group"><label>How many copies? <span class="text-danger">*</span></label>'
+                    + '<input type="number" class="form-control" id="discogs_in_qty" min="1" step="1" value="1" style="max-width:120px;">'
+                    + '<p class="help-block" id="discogs_qty_help">Discogs makes one listing per copy. Each copy moves from that store to ' + esc(result.discogs_location || 'Discogs Warehouse') + ' in the ERP.</p></div>';
             }
 
             $('#discogs_listing_modal').remove();
@@ -2090,6 +2092,12 @@
                     data.from_location_id = $('input[name="discogs_in_store"]:checked').val() || '';
                     if (!data.from_location_id) { toastr.warning('Pick which store the copy is coming from.'); return; }
                     if (!data.location) { toastr.warning('Enter where this copy will be.'); return; }
+                    var maxQty = +($('input[name="discogs_in_store"]:checked').data('qty')) || 1;
+                    data.qty = parseInt($('#discogs_in_qty').val(), 10) || 0;
+                    if (data.qty < 1) { toastr.warning('Enter how many copies.'); return; }
+                    if (data.qty > maxQty) { toastr.warning('That store only has ' + maxQty + '.'); return; }
+                    if (data.qty > 20) { toastr.warning('20 at a time max.'); return; }
+                    if (data.qty > 1 && !confirm('Create ' + data.qty + ' live Discogs listings (one per copy)?')) { return; }
                 }
                 if (missing.indexOf('discogs_release_id') !== -1 && !data.discogs_release_id) { toastr.warning('Enter the Discogs release ID.'); return; }
                 if (missing.indexOf('condition') !== -1 && !data.condition) { toastr.warning('Pick a media grade.'); return; }
@@ -2098,6 +2106,13 @@
                 submitDiscogsListing(productId, data, $link);
             });
 
+            var syncQtyMax = function() {
+                var mx = Math.min(20, +($('input[name="discogs_in_store"]:checked').data('qty')) || 1);
+                $('#discogs_in_qty').attr('max', mx);
+                if ((+$('#discogs_in_qty').val() || 1) > mx) { $('#discogs_in_qty').val(mx); }
+            };
+            $(document).off('change.dgqty').on('change.dgqty', 'input[name="discogs_in_store"]', syncQtyMax);
+            syncQtyMax();
             $('#discogs_listing_modal').modal('show');
         }
 
