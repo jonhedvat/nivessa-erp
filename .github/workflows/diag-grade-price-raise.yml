@@ -53,7 +53,7 @@ jobs:
             $price = (string) (getenv('DIAG_PRICE') ?: '5');
             $name = trim((string) getenv('DIAG_NAME'));
             if ($name !== '') {
-              $titles = \DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->where('p.name', $name)->limit(1)->get(['p.name', 'p.artist', 'c.name as cat']);
+              $titles = \DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->where('p.name', $name)->whereNotNull('p.discogs_release_id')->where('p.discogs_release_id', '>', 0)->orderByDesc('p.id')->limit(1)->get(['p.name', 'p.artist', 'c.name as cat', 'c.id as cat_id', 'p.discogs_release_id']);
             } else {
               $titles = \DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')
                 ->join('products as p', 'p.id', '=', 'l.product_id')->join('categories as c', 'c.id', '=', 'p.category_id')
@@ -64,12 +64,21 @@ jobs:
             }
             $ctl = app(\App\Http\Controllers\ProductController::class);
             $m = new ReflectionMethod($ctl, 'bulkEntryStorePriceCheck'); $m->setAccessible(true);
-            $grades = [['', ''], ['Very Good Plus (VG+)', 'Very Good Plus (VG+)'], ['Very Good (VG)', ''], ['Very Good (VG)', 'Generic'], ['Good Plus (G+)', 'Good (G)'], ['Near Mint (NM or M-)', 'No Cover']];
+            $grades = [['', ''], ['Near Mint (NM or M-)', 'Near Mint (NM or M-)'], ['Mint (M)', 'Mint (M)'], ['Very Good Plus (VG+)', 'Very Good Plus (VG+)'], ['Very Good (VG)', ''], ['Very Good (VG)', 'Generic'], ['Good Plus (G+)', 'Good (G)'], ['Near Mint (NM or M-)', 'No Cover']];
             foreach ($titles as $t) {
               echo "\n== {$t->artist} - {$t->name} ({$t->cat}) typed \$$price\n";
               foreach ($grades as [$md, $sl]) {
                 $r = $m->invoke($ctl, $bid, ['name' => $t->name, 'artist' => $t->artist, 'category' => $t->cat, 'condition' => $md, 'sleeve_condition' => $sl, 'price' => $price]);
                 echo sprintf("  %-22s / %-22s -> %s\n", $md ?: '(no grade)', $sl ?: '(no sleeve)', $r ? sprintf('sales %d median $%s graded $%s factor %s => %s %s', $r['sales'], $r['median'], $r['grade_median'], $r['grade_factor'], $r['suggested'] ? 'RAISE to $' . $r['suggested'] : 'no raise', $r['grade'] ? '[' . $r['grade'] . ']' : '') : 'no history');
+                if (!empty($t->discogs_release_id)) {
+                  $sess = app('session')->driver(); $sess->put('user.business_id', $bid);
+                  $item = ['idx' => '0', 'price' => $price, 'name' => $t->name, 'artist' => $t->artist, 'discogs_release_id' => (string) $t->discogs_release_id,
+                    'condition' => $md, 'sleeve_condition' => $sl, 'category_id' => (string) $t->cat_id, 'category' => $t->cat];
+                  $req = Illuminate\Http\Request::create('/product/mass-create/price-guard', 'POST', ['items' => [$item]]);
+                  $req->setLaravelSession($sess); app()->instance('request', $req);
+                  try { $g = $ctl->massCreatePriceGuard($req)->getData(true)['results']['0'] ?? null; } catch (\Throwable $e) { $g = ['err' => $e->getMessage()]; }
+                  echo '      guard: ' . ($g ? (($g['high'] ?? false) ? 'TOO HIGH' : (($g['flag'] ?? false) ? 'TOO LOW' : 'ok')) . ' ' . implode('; ', $g['reasons'] ?? []) . (isset($g['suggested']) && $g['suggested'] ? ' -> $' . $g['suggested'] : '') . (isset($g['err']) ? ' ERR ' . $g['err'] : '') : 'none') . "\n";
+                }
               }
             }
             // Mass Add page compiles
