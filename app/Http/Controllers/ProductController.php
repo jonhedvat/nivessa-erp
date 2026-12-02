@@ -75,6 +75,12 @@ class ProductController extends Controller
         return '';
     }
 
+    /** Staff graded the record VG+ / NM / Mint (not sealed, not blank). */
+    public static function gradeSkipsLowestCap($grade)
+    {
+        return in_array(self::gradeCode($grade), ['VG+', 'NM', 'M'], true);
+    }
+
     /** Price multiplier for a copy's media + sleeve grade vs a VG+ copy (1.0 = no change). */
     public static function gradePriceFactor($media, $sleeve = null)
     {
@@ -5692,7 +5698,10 @@ class ProductController extends Controller
         }
         $label = $cond === 'Sealed' ? 'Mint (M)' : ($cond !== '' ? $cond : 'Very Good Plus (VG+)');
         $val = $dg['grades'][$label] ?? null;
-        if ($val !== null && !empty($dg['lowest'])) {
+        // Sarah 2026-12-02: the cheapest copy listed is usually a beat-up one, so the
+        // 3x-cheapest cap only applies to VG and below / ungraded. A graded VG+/NM/M
+        // copy keeps Discogs' value for its grade (Hot Buttered Soul VG+ $30.99, not $5.97).
+        if ($val !== null && !empty($dg['lowest']) && !self::gradeSkipsLowestCap($cond)) {
             $val = min($val, round($dg['lowest'] * 3, 2));
         }
         $note = $val !== null ? 'Discogs ' . ($cond === 'Sealed' ? 'sealed (Mint)' : $label) . ' ~$' . number_format($val, 2) : null;
@@ -5754,7 +5763,8 @@ class ProductController extends Controller
             if ($dg) {
                 $label = $sealed ? 'Mint (M)' : ($cond !== '' && $cond !== 'Sealed' ? $cond : 'Very Good Plus (VG+)');
                 $val = $dg['grades'][$label] ?? null;
-                if ($val !== null && !empty($dg['lowest'])) {
+                // Graded VG+/NM/M: no 3x-cheapest-copy cap (see massCreateBuyPriceEstimate).
+                if ($val !== null && !empty($dg['lowest']) && !self::gradeSkipsLowestCap($cond)) {
                     $val = min($val, round($dg['lowest'] * 3, 2));
                 }
                 $discogsOut = [
