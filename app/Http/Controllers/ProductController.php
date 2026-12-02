@@ -7027,6 +7027,13 @@ class ProductController extends Controller
                 if ($st['id'] === $fromLocId) { $fromStore = $st; }
             }
 
+            // Default Discogs listing notes (buyers see these); the popup shows
+            // them in a Notes box staff can edit (Sarah 2026-12-02).
+            $defaultComments = trim((string) ($product->product_description ?? ''));
+            if ($isSealed) {
+                $defaultComments = trim('Sealed. ' . $defaultComments);
+            }
+
             $missing = [];
             if (empty($releaseId)) $missing[] = 'discogs_release_id';
             if ($media === '' && !$isSealed) $missing[] = 'condition';
@@ -7044,6 +7051,7 @@ class ProductController extends Controller
                         'condition' => $media,
                         'sleeve_condition' => $sleeve,
                         'location' => $location,
+                        'comments' => $defaultComments,
                     ],
                     'stores' => $stores,
                     'discogs_location' => $discogsLoc->name ?? null,
@@ -7058,10 +7066,10 @@ class ProductController extends Controller
             if ($sleeve === '' || $sleeve === 'Sealed') {
                 $sleeve = $isSealed ? 'Mint (M)' : 'Not Graded';
             }
-            $comments = trim((string) ($product->product_description ?? ''));
-            if ($isSealed) {
-                $comments = trim('Sealed. ' . $comments);
-            }
+            // Notes typed in the popup win, even if cleared to empty.
+            $comments = $req->has('notes')
+                ? mb_substr(trim((string) $req->input('notes')), 0, 2000)
+                : $defaultComments;
 
             $productData = [
                 'release_id' => (int) $releaseId,

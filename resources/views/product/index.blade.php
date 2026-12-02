@@ -2075,6 +2075,9 @@
                 + '<div class="form-group"><label>' + (needsStore ? 'Where will this copy be? (bin / shelf)' : 'Location') + (needsStore ? ' <span class="text-danger">*</span>' : star('location')) + '</label>'
                 + '<input type="text" class="form-control" id="discogs_in_location" placeholder="e.g. Warehouse A-12" value="' + esc(p.location || '') + '">'
                 + (needsStore ? '<p class="help-block">Saved on the product in the ERP and shown on the Discogs listing.</p>' : '') + '</div>'
+                + '<div class="form-group"><label>Notes</label>'
+                + '<textarea class="form-control" id="discogs_in_notes" rows="3" maxlength="2000" placeholder="e.g. Small corner ding on sleeve, hype sticker intact">' + esc(p.comments || '') + '</textarea>'
+                + '<p class="help-block">Shown to buyers on the Discogs listing.</p></div>'
                 + '</div>'
                 + '<div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>'
                 + '<button type="button" class="btn btn-primary" id="discogs_listing_submit">Save &amp; list on Discogs</button></div>'
@@ -2086,7 +2089,8 @@
                     discogs_release_id: $.trim($('#discogs_in_release').val()),
                     condition: $('#discogs_in_condition').val(),
                     sleeve_condition: $('#discogs_in_sleeve').val(),
-                    location: $.trim($('#discogs_in_location').val())
+                    location: $.trim($('#discogs_in_location').val()),
+                    notes: $.trim($('#discogs_in_notes').val())
                 };
                 if (needsStore) {
                     data.from_location_id = $('input[name="discogs_in_store"]:checked').val() || '';
