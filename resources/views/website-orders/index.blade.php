@@ -1065,11 +1065,11 @@
                     <span class="wo-fm-pill pickup" @if(!\App\Http\Controllers\WebsiteOrdersController::knownPickupLocation($o)) style="background:#fee2e2;color:#991b1b;" @endif>Pickup ({{ \App\Http\Controllers\WebsiteOrdersController::pickupLocationLabel($o) }})</span>
                   @else
                     <span class="wo-fm-pill shipping">Shipping</span>
-                    @if(($o['ship_speed'] ?? null) === 'priority')
+                    @if(\App\Http\Controllers\WebsiteOrdersController::shipSpeedLabel($o))
                       @if(in_array($status, ['shipped', 'delivered', 'email_sent'], true))
-                        <span class="wo-fm-pill" style="background:#fee2e2;color:#991b1b;font-weight:700;">Shipped Priority</span>
+                        <span class="wo-fm-pill" style="background:#fee2e2;color:#991b1b;font-weight:700;">Shipped {{ \App\Http\Controllers\WebsiteOrdersController::shipSpeedLabel($o) }}</span>
                       @else
-                        <span class="wo-fm-pill" style="background:#fee2e2;color:#991b1b;font-weight:700;" title="Customer paid for USPS Priority Mail. Buy a Priority Mail label for this order.">PRIORITY: ship Priority Mail</span>
+                        <span class="wo-fm-pill" style="background:#fee2e2;color:#991b1b;font-weight:700;" title="Customer paid for this shipping. Buy this label for the order.">PAID: ship {{ \App\Http\Controllers\WebsiteOrdersController::shipSpeedLabel($o) }}</span>
                       @endif
                     @endif
                     @php
@@ -1101,7 +1101,7 @@
                       @endif
                       <button type="button" class="wo-onote-open" onclick="woShipPaidEdit('{{ $o['_id'] }}', '{{ $woShipPaid === null ? '' : number_format((float) $woShipPaid, 2, '.', '') }}')">Edit</button>
                     </div>
-                    @if(($o['ship_speed'] ?? null) === 'priority' && !empty($o['priority_packages']))
+                    @if(\App\Http\Controllers\WebsiteOrdersController::shipSpeedLabel($o) && !empty($o['priority_packages']))
                       @foreach($o['priority_packages'] as $pp)
                         <div style="font-size:12px;color:#000;">{{ ($pp['store'] ?? '') === 'pico' ? 'Pico' : 'Hollywood' }} package: ${{ number_format((float) ($pp['price'] ?? 0), 2) }}</div>
                       @endforeach

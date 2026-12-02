@@ -133,7 +133,7 @@ class MorningPullsNotifier
                 $n = 0;
                 foreach (($o['items'] ?? []) as $it) if (empty($it['cancelled']) && empty($it['is_gift_card'])) $n += max(1, (int) ($it['quantity'] ?? 1));
                 $lines[] = '• ' . self::orderRef($o) . ' · ' . $n . ' item' . ($n === 1 ? '' : 's')
-                    . (($o['ship_speed'] ?? null) === 'priority' ? ' · *PRIORITY*' : '') . self::note($o, true);
+                    . (\App\Http\Controllers\WebsiteOrdersController::shipSpeedLabel($o) ? ' · *' . strtoupper(\App\Http\Controllers\WebsiteOrdersController::shipSpeedLabel($o)) . '*' : '') . self::note($o, true);
             }
         }
 

@@ -2038,6 +2038,22 @@ class WebsiteOrdersController extends Controller
         return in_array($o['pickup_location'] ?? '', ['hollywood', 'pico'], true);
     }
 
+    // Paid shipping service on a website order ("UPS 2nd Day Air"), or null
+    // for standard shipping. Website server: utils/priorityShipping.js.
+    public static function shipSpeedLabel($o)
+    {
+        $speed = $o['ship_speed'] ?? null;
+        $intl = (($o['shippingAddress'][0]['country'] ?? 'United States') ?: 'United States') !== 'United States';
+        $labels = [
+            'priority' => $intl ? 'USPS Priority Mail International' : 'USPS Priority Mail',
+            'ground_advantage' => 'USPS Ground Advantage',
+            'ups_ground' => 'UPS Ground',
+            'ups_2day' => 'UPS 2nd Day Air',
+            'ups_next_day' => 'UPS Next Day Air Saver',
+        ];
+        return $labels[$speed] ?? null;
+    }
+
     public static function pickupLocationLabel(array $o): string
     {
         $map = ['hollywood' => 'Hollywood', 'pico' => 'Pico'];
@@ -2229,7 +2245,7 @@ class WebsiteOrdersController extends Controller
             $due = (new \DateTime($o['createdAt']))->setTimezone($tz)->modify('+2 days');
         } else {
             $due = (new \DateTime($o['createdAt']))->setTimezone($tz);
-            $n = ($o['ship_speed'] ?? null) === 'priority' ? 1 : 2;
+            $n = in_array($o['ship_speed'] ?? null, ['priority', 'ups_2day', 'ups_next_day'], true) ? 1 : 2;
             while ($n > 0) { $due->modify('+1 day'); if ((int) $due->format('N') < 6) $n--; }
         }
         $today = (new \DateTime('now', $tz))->format('Y-m-d');
