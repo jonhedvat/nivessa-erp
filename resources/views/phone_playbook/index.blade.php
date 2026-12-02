@@ -202,7 +202,7 @@
             <h3 style="margin-top:0">&ldquo;Do you have this record?&rdquo; <span class="prio high">Most important</span></h3>
             <div class="qa">
                 <p class="q">First reply</p>
-                <span class="say">Hi [name]! It's [your name] from Nivessa. Let me check that for you, and I'll text you back within the hour.</span>
+                <span class="say">Hi [name]! It's [your name] from Nivessa. Let me check that for you, and I'll text you back as soon as I know.</span>
                 <p class="note">Always text back within 1 hour, even if you are still checking (see &ldquo;Still checking&rdquo; below). First check the ERP, then have the person on shift confirm it's on the shelf, at both stores. If one store doesn't have it, the other one might. If it's only in the warehouse, only Nick can confirm it.</p>
             </div>
             <div class="qa">
@@ -318,7 +318,7 @@
             <h3 style="margin-top:0">Still checking after an hour <span class="prio high">Most important</span></h3>
             <div class="qa">
                 <p class="q">Reply</p>
-                <span class="say">Hi [name], still checking on this with the store. I'll text you back by [time] today.</span>
+                <span class="say">Hi [name], still checking on this with the store. I'll text you back as soon as I know.</span>
                 <p class="note">Never leave &ldquo;Looking this up&rdquo; without a real answer. If you promised a time, text by that time even if the answer is no.</p>
             </div>
         </div>
