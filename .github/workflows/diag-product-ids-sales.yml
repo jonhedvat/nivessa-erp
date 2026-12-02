@@ -1,0 +1,70 @@
+# READ-ONLY diagnostic: for a list of product ids (comma/space separated, ranges
+# like 149289-149313 ok), print name, price, current stock and every final sale
+# (date, store, price, cashier). No writes.
+name: Diag product ids sales
+
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: "Product ids, e.g. 149289-149313, 149350 149351"
+        required: true
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Product id sales (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_IDS: ${{ github.event.inputs.ids }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          envs: DIAG_IDS
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/diag-product-ids-sales.php <<'PHP'
+            <?php
+            require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $ids = [];
+            foreach (preg_split('/[\s,]+/', trim((string) getenv('DIAG_IDS'))) as $tok) {
+              if (preg_match('/^(\d+)-(\d+)$/', $tok, $m)) { for ($i = (int) $m[1]; $i <= (int) $m[2] && count($ids) < 2000; $i++) $ids[] = $i; }
+              elseif (ctype_digit($tok)) $ids[] = (int) $tok;
+            }
+            $loc = \DB::table('business_locations')->pluck('name', 'id');
+            $users = \DB::table('users')->get(['id', 'first_name', 'last_name'])->keyBy('id');
+            $uname = fn ($id) => isset($users[$id]) ? trim($users[$id]->first_name . ' ' . $users[$id]->last_name) : (string) $id;
+            $prods = \DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->whereIn('p.id', $ids)->orderBy('p.id')
+              ->get(['p.id', 'p.artist', 'p.name', 'c.name as cat']);
+            $sold = 0;
+            foreach ($prods as $p) {
+              $price = \DB::table('variations')->where('product_id', $p->id)->value('sell_price_inc_tax');
+              $stock = (float) \DB::table('variation_location_details')->where('product_id', $p->id)->sum('qty_available');
+              $sales = \DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')
+                ->where('l.product_id', $p->id)->where('t.type', 'sell')->where('t.status', 'final')->orderBy('t.transaction_date')
+                ->get(['t.transaction_date', 't.invoice_no', 't.location_id', 't.created_by', 'l.quantity', 'l.quantity_returned', 'l.unit_price_inc_tax']);
+              if ($sales->count()) $sold++;
+              echo sprintf("%d | %s - %s | %s | list \$%s | stock %s | %s\n", $p->id, $p->artist, $p->name, $p->cat, round((float) $price, 2), $stock, $sales->count() ? 'SOLD' : 'not sold');
+              foreach ($sales as $s) echo sprintf("    %s inv %s @ %s \$%s x%s (ret %s) by %s\n", $s->transaction_date, $s->invoice_no, $loc[$s->location_id] ?? $s->location_id, round((float) $s->unit_price_inc_tax, 2), (float) $s->quantity, (float) $s->quantity_returned, $uname($s->created_by));
+            }
+            echo "=== {$sold} of {$prods->count()} sold ===\n";
+            PHP
+            php /tmp/diag-product-ids-sales.php
+            rm -f /tmp/diag-product-ids-sales.php
+            echo "=== done ==="
