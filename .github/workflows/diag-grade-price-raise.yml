@@ -1,0 +1,80 @@
+# READ-ONLY: shows how the Mass Add "our store sells it for $X" raise changes
+# with record + sleeve grade. Picks used-vinyl titles we've sold 5+ times (or
+# the name you give), runs the live check at each grade, and compiles the
+# Mass Add page. No writes.
+name: Diag grade-aware price raise
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Optional exact product name to test (else top used-vinyl sellers)"
+        required: false
+        default: ""
+      price:
+        description: "Price staff typed"
+        required: false
+        default: "5"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Grade raise check (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_NAME: ${{ github.event.inputs.name }}
+          DIAG_PRICE: ${{ github.event.inputs.price }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          envs: DIAG_NAME,DIAG_PRICE
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/diag-grade-raise.php <<'PHP'
+            <?php
+            require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $bid = (int) \DB::table('business')->value('id');
+            $price = (string) (getenv('DIAG_PRICE') ?: '5');
+            $name = trim((string) getenv('DIAG_NAME'));
+            if ($name !== '') {
+              $titles = \DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->where('p.name', $name)->limit(1)->get(['p.name', 'p.artist', 'c.name as cat']);
+            } else {
+              $titles = \DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')
+                ->join('products as p', 'p.id', '=', 'l.product_id')->join('categories as c', 'c.id', '=', 'p.category_id')
+                ->where('t.type', 'sell')->where('t.status', 'final')->where('c.name', 'Vinyl - Used')
+                ->where('t.transaction_date', '>=', now()->subYears(2))->where('l.unit_price_inc_tax', '>', 0)
+                ->groupBy('p.name', 'p.artist', 'c.name')->havingRaw('COUNT(*) >= 5')->orderByRaw('COUNT(*) DESC')->limit(4)
+                ->get([\DB::raw('p.name'), \DB::raw('p.artist'), \DB::raw('c.name as cat')]);
+            }
+            $ctl = app(\App\Http\Controllers\ProductController::class);
+            $m = new ReflectionMethod($ctl, 'bulkEntryStorePriceCheck'); $m->setAccessible(true);
+            $grades = [['', ''], ['Very Good Plus (VG+)', 'Very Good Plus (VG+)'], ['Very Good (VG)', ''], ['Very Good (VG)', 'Generic'], ['Good Plus (G+)', 'Good (G)'], ['Near Mint (NM or M-)', 'No Cover']];
+            foreach ($titles as $t) {
+              echo "\n== {$t->artist} - {$t->name} ({$t->cat}) typed \$$price\n";
+              foreach ($grades as [$md, $sl]) {
+                $r = $m->invoke($ctl, $bid, ['name' => $t->name, 'artist' => $t->artist, 'category' => $t->cat, 'condition' => $md, 'sleeve_condition' => $sl, 'price' => $price]);
+                echo sprintf("  %-22s / %-22s -> %s\n", $md ?: '(no grade)', $sl ?: '(no sleeve)', $r ? sprintf('sales %d median $%s graded $%s factor %s => %s %s', $r['sales'], $r['median'], $r['grade_median'], $r['grade_factor'], $r['suggested'] ? 'RAISE to $' . $r['suggested'] : 'no raise', $r['grade'] ? '[' . $r['grade'] . ']' : '') : 'no history');
+              }
+            }
+            // Mass Add page compiles
+            try { \Blade::compileString(file_get_contents(resource_path('views/product/mass-create.blade.php'))); echo "\nblade mass-create compiles OK\n"; } catch (\Throwable $e) { echo "\nBLADE ERROR " . $e->getMessage() . "\n"; }
+            PHP
+            php /tmp/diag-grade-raise.php
+            rm -f /tmp/diag-grade-raise.php
+            echo "=== done ==="
