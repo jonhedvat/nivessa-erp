@@ -1,6 +1,10 @@
 name: Diag COGS Oct-Nov 2026 by cost source (read-only)
 on:
   workflow_dispatch:
+    inputs:
+      months:
+        description: 'Comma list of YYYY-MM'
+        default: '2026-10,2026-11'
 concurrency:
   group: production-diag
   cancel-in-progress: false
@@ -28,21 +32,25 @@ jobs:
           exit 0
       - name: Cost of goods by source (read-only)
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          MONTHS: ${{ inputs.months }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ steps.flags.outputs.ssh_port }}
+          envs: MONTHS
           script_stop: false
           command_timeout: 180s
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
+            export MONTHS
             php artisan tinker --no-ansi <<'PHP'
             // READ-ONLY. For each store and month: split sold lines into
             // mapped (linked to a purchase line), unmapped stock items, no-stock items,
             // and lines with no product at all (e.g. 'Unrecorded item (register glitch)').
-            $months = [['2026-10-01','2026-10-31'],['2026-11-01','2026-11-30']];
+            $months = array_map(function($m){$d=\Carbon\Carbon::parse(trim($m).'-01');return [$d->toDateString(),$d->copy()->endOfMonth()->toDateString()];}, explode(',', getenv('MONTHS') ?: '2026-10,2026-11'));
             foreach ([2=>'hollywood',1=>'pico'] as $loc=>$name) foreach ($months as [$a,$b]) {
               $base = \DB::table('transaction_sell_lines as l')->join('transactions as t','t.id','=','l.transaction_id')
                 ->where('t.type','sell')->where('t.status','final')->where('t.location_id',$loc)
