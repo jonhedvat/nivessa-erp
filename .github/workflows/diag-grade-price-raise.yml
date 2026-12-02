@@ -77,7 +77,7 @@ jobs:
                   $req = Illuminate\Http\Request::create('/product/mass-create/price-guard', 'POST', ['items' => [$item]]);
                   $req->setLaravelSession($sess); app()->instance('request', $req);
                   try { $g = $ctl->massCreatePriceGuard($req)->getData(true)['results']['0'] ?? null; } catch (\Throwable $e) { $g = ['err' => $e->getMessage()]; }
-                  echo '      guard: ' . ($g ? (($g['high'] ?? false) ? 'TOO HIGH' : (($g['flag'] ?? false) ? 'TOO LOW' : 'ok')) . ' ' . implode('; ', $g['reasons'] ?? []) . (isset($g['suggested']) && $g['suggested'] ? ' -> $' . $g['suggested'] : '') . (isset($g['err']) ? ' ERR ' . $g['err'] : '') : 'none') . "\n";
+                  echo '      guard: ' . ($g ? (($g['high'] ?? false) ? 'TOO HIGH' : (($g['flag'] ?? false) ? 'TOO LOW' : 'ok')) . ' ' . implode('; ', $g['reasons'] ?? []) . (isset($g['suggested']) && $g['suggested'] ? ' -> $' . $g['suggested'] : '') . (isset($g['err']) ? ' ERR ' . $g['err'] : '') : 'none') . ' | discogs ' . json_encode($g['discogs'] ?? null) . ' unchecked ' . json_encode($g['unchecked'] ?? null) . "\n";
                 }
               }
             }
