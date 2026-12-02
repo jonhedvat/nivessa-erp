@@ -55,7 +55,7 @@ jobs:
               echo "no-product lines: ".json_encode($noprod)."\n";
               foreach ((clone $base)->whereNull('l.product_id')->selectRaw('l.product_name, count(*) n, round(sum((l.quantity-l.quantity_returned)*l.unit_price),2) rev')->groupBy('l.product_name')->orderByDesc('rev')->limit(5)->get() as $r) echo "   ".json_encode($r)."\n";
               $rows = (clone $base)->join('products as p','p.id','=','l.product_id')->leftJoin('variations as v','v.id','=','l.variation_id')->leftJoin('categories as c','c.id','=','p.category_id')
-                ->leftJoin(\DB::raw('(select sell_line_id, sum(quantity-qty_returned) q, sum((quantity-qty_returned)*pl.purchase_price_inc_tax) cost, sum((quantity-qty_returned)*pl.purchase_price) cost_ex from transaction_sell_lines_purchase_lines tspl join purchase_lines pl on pl.id=tspl.purchase_line_id group by sell_line_id) m'),'m.sell_line_id','=','l.id')
+                ->leftJoin(\DB::raw('(select sell_line_id, sum(tspl.quantity-tspl.qty_returned) q, sum((tspl.quantity-tspl.qty_returned)*pl.purchase_price_inc_tax) cost, sum((tspl.quantity-tspl.qty_returned)*pl.purchase_price) cost_ex from transaction_sell_lines_purchase_lines tspl join purchase_lines pl on pl.id=tspl.purchase_line_id group by sell_line_id) m'),'m.sell_line_id','=','l.id')
                 ->selectRaw("case when p.enable_stock=0 then 'no_stock' when m.sell_line_id is null then 'unmapped' else 'mapped' end kind, count(*) n, round(sum((l.quantity-l.quantity_returned)*l.unit_price),2) rev, round(sum((l.quantity-l.quantity_returned)*l.unit_price_inc_tax),2) rev_inc, round(sum(m.cost),2) mapped_cost_inc, round(sum(m.cost_ex),2) mapped_cost_ex, round(sum(case when m.sell_line_id is null then (l.quantity-l.quantity_returned)*coalesce(v.default_purchase_price,0) else 0 end),2) default_cost_ex")
                 ->groupBy('kind')->get();
               foreach ($rows as $r) echo "product lines: ".json_encode($r)."\n";
@@ -66,7 +66,7 @@ jobs:
                 ->groupBy('cat')->orderByDesc('rev')->limit(10)->get() as $r) echo "   ".json_encode($r)."\n";
               echo "  mapped by category (top 10):\n";
               foreach ((clone $base)->join('products as p','p.id','=','l.product_id')->leftJoin('categories as c','c.id','=','p.category_id')
-                ->join(\DB::raw('(select sell_line_id, sum((quantity-qty_returned)*pl.purchase_price) cost_ex from transaction_sell_lines_purchase_lines tspl join purchase_lines pl on pl.id=tspl.purchase_line_id group by sell_line_id) m'),'m.sell_line_id','=','l.id')
+                ->join(\DB::raw('(select sell_line_id, sum((tspl.quantity-tspl.qty_returned)*pl.purchase_price) cost_ex from transaction_sell_lines_purchase_lines tspl join purchase_lines pl on pl.id=tspl.purchase_line_id group by sell_line_id) m'),'m.sell_line_id','=','l.id')
                 ->selectRaw("coalesce(c.name,'(none)') cat, count(*) n, round(sum((l.quantity-l.quantity_returned)*l.unit_price),2) rev, round(sum(m.cost_ex),2) cost")
                 ->groupBy('cat')->orderByDesc('rev')->limit(10)->get() as $r) echo "   ".json_encode($r)."\n";
             }
