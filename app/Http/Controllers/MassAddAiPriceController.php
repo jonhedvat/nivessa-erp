@@ -419,7 +419,8 @@ class MassAddAiPriceController extends Controller
                 // Sarah 2026-12-02: our sales floor is for a VG+ copy; scale it to this
                 // copy's record + sleeve grade (a VG record isn't raised to VG+ money).
                 if ($h && !$isCard && $floor > 0) {
-                    $floor = round($floor * \App\Http\Controllers\ProductController::gradePriceFactor($cond, $clean($r['sleeve_condition'] ?? '')), 2);
+                    $gf = \App\Http\Controllers\ProductController::gradePriceFactor($cond, $clean($r['sleeve_condition'] ?? ''));
+                    if ($gf < 1) $floor = (float) max(1, round($floor * $gf));
                 }
                 $cs = $isCard && empty($r['premium']) ? $statFor($cat, $sub) : null;
                 if ($isCard && $h) {
@@ -478,7 +479,8 @@ class MassAddAiPriceController extends Controller
                     // what three quarters of our sales in its category + genre went for.
                     // 45s are left out (it made them worse), and so is anything graded G+ or lower.
                     $cs = $statFor($cat, $sub);
-                    $p25 = $cs ? round($cs['p25'] * \App\Http\Controllers\ProductController::gradePriceFactor($cond, $clean($r['sleeve_condition'] ?? '')), 2) : 0;
+                    $gf = \App\Http\Controllers\ProductController::gradePriceFactor($cond, $clean($r['sleeve_condition'] ?? ''));
+                    $p25 = $cs ? ($gf < 1 ? (float) max(1, round($cs['p25'] * $gf)) : $cs['p25']) : 0;
                     if ($cs && $ai < $p25) {
                         $price = (float) $p25;
                         $notes[] = ['item' => $name . ($artist !== '' ? ' - ' . $artist : ''), 'low' => true, 'ai' => $ai, 'price' => $price,

@@ -5544,6 +5544,8 @@ class ProductController extends Controller
             return round((float) $r->price / max($f, 0.2) * $factor, 2);
         })->sort()->values()->all();
         $adjMedian = $med($adjusted);
+        // Lowered for grade: whole dollars like the shelf ($21.94 -> $22).
+        if ($adjMedian != $median) $adjMedian = max(1, round($adjMedian));
 
         $out = ['sales' => $n, 'median' => $median, 'low' => $prices[0], 'high' => $prices[$n - 1], 'suggested' => null,
             'grade_factor' => $factor, 'grade' => self::gradeLabel($item['condition'] ?? '', $item['sleeve_condition'] ?? ''),
