@@ -1118,7 +1118,9 @@ class ProductController extends Controller
                             }
                         }
                         if ($listed) {
-                            return '<span class="label label-success" title="Found in your Discogs For Sale inventory"><i class="fa fa-check"></i> Listed</span>';
+                            // Other copies can still be listed (one Discogs listing per copy).
+                            return '<span class="label label-success" title="Found in your Discogs For Sale inventory"><i class="fa fa-check"></i> Listed</span>'
+                                . ' <a href="#" data-id="' . $row->id . '" data-listed="1" class="btn btn-xs btn-default list-to-discogs" title="List another copy on Discogs"><i class="fa fa-music"></i> +1</a>';
                         }
                     }
                     return '<a href="#" data-id="' . $row->id . '" class="btn btn-xs btn-default list-to-discogs"><i class="fa fa-music"></i> Discogs</a>';
@@ -6998,10 +7000,38 @@ class ProductController extends Controller
             $catNames = strtolower(($product->category->name ?? '') . ' ' . ($product->sub_category->name ?? ''));
             $isSealed = $media === 'Sealed' || ($media === '' && strpos($catNames, 'sealed') !== false);
 
+            // Which store's copy goes to Discogs (Sarah 2026-12-02): the copy is
+            // moved out of that store into the Discogs Warehouse location, so
+            // the stock column shows where every copy is. Staff pick the store
+            // and type where the copy will sit; both are asked every time.
+            $businessId = (int) $product->business_id;
+            $variation = $product->variations()->first();
+            $discogsLoc = BusinessLocation::where('business_id', $businessId)
+                ->where('name', 'like', '%Discogs%')->orderBy('id')->first();
+            $stores = [];
+            if ($discogsLoc && $variation && $product->enable_stock) {
+                $stores = DB::table('variation_location_details as vld')
+                    ->join('business_locations as bl', 'bl.id', '=', 'vld.location_id')
+                    ->where('vld.variation_id', $variation->id)
+                    ->where('vld.location_id', '!=', $discogsLoc->id)
+                    ->where('vld.qty_available', '>=', 1)
+                    ->orderBy('bl.name')
+                    ->select('bl.id', 'bl.name', 'vld.qty_available as qty')
+                    ->get()
+                    ->map(function ($r) { return ['id' => (int) $r->id, 'name' => $r->name, 'qty' => (float) $r->qty]; })
+                    ->all();
+            }
+            $fromLocId = (int) $req->input('from_location_id', 0);
+            $fromStore = null;
+            foreach ($stores as $st) {
+                if ($st['id'] === $fromLocId) { $fromStore = $st; }
+            }
+
             $missing = [];
             if (empty($releaseId)) $missing[] = 'discogs_release_id';
             if ($media === '' && !$isSealed) $missing[] = 'condition';
             if ($location === '') $missing[] = 'location';
+            if (!empty($stores) && !$fromStore) $missing[] = 'store';
             if (!empty($missing)) {
                 return response()->json([
                     'success' => false,
@@ -7015,12 +7045,13 @@ class ProductController extends Controller
                         'sleeve_condition' => $sleeve,
                         'location' => $location,
                     ],
-                    'msg' => 'Missing ' . implode(', ', str_replace(['discogs_release_id', 'condition'], ['Discogs release ID', 'media grade'], $missing)) . ' — fill it in and list again.'
+                    'stores' => $stores,
+                    'discogs_location' => $discogsLoc->name ?? null,
+                    'msg' => 'Missing ' . implode(', ', str_replace(['discogs_release_id', 'condition', 'store'], ['Discogs release ID', 'media grade', 'which store'], $missing)) . ' — fill it in and list again.'
                 ]);
             }
 
             // Price lives on the variation, not the product row.
-            $variation = $product->variations()->first();
             $price = $variation->sell_price_inc_tax ?? $variation->default_sell_price ?? 0;
 
             $media = $isSealed ? 'Mint (M)' : $media;
@@ -7059,9 +7090,32 @@ class ProductController extends Controller
                 }
                 $product->save();
 
+                // Move the picked store's copy into Discogs Warehouse as a real
+                // stock transfer (shows in Stock History / Stock Transfers).
+                $msg = 'Listed on Discogs.';
+                if ($fromStore && $discogsLoc && $variation) {
+                    try {
+                        $user = auth()->user();
+                        $note = 'Listed on Discogs' . (!empty($result['listing_id']) ? ' (listing ' . $result['listing_id'] . ')' : '')
+                            . ' — location: ' . $location . ' — by ' . trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? ''));
+                        DB::transaction(function () use ($businessId, $fromStore, $discogsLoc, $product, $variation, $note, $user) {
+                            app(\App\Http\Controllers\BinMoveController::class)->transfer(
+                                $businessId, $fromStore['id'], (int) $discogsLoc->id,
+                                [['product_id' => $product->id, 'variation_id' => $variation->id, 'qty' => 1,
+                                  'price' => (float) ($variation->default_purchase_price ?? 0)]],
+                                $note, (int) $user->id
+                            );
+                        });
+                        $msg .= ' 1 copy moved from ' . $fromStore['name'] . ' to ' . $discogsLoc->name . ' (location: ' . $location . ').';
+                    } catch (\Throwable $e) {
+                        \Log::error('Discogs list stock move failed for product ' . $product->id . ': ' . $e->getMessage());
+                        $msg .= ' But moving the copy out of ' . $fromStore['name'] . ' failed — do a stock transfer to ' . $discogsLoc->name . ' by hand.';
+                    }
+                }
+
                 return response()->json([
                     'success' => true,
-                    'msg' => 'Product listed to Discogs successfully!',
+                    'msg' => $msg,
                     'listing_id' => $result['listing_id'] ?? null
                 ]);
             } else {

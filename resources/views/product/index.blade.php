@@ -2020,6 +2020,7 @@
                 if (result && result.success) {
                     $('#discogs_listing_modal').modal('hide');
                     toastr.success(result.msg || 'Listed on Discogs.');
+                    if (typeof product_table !== 'undefined' && product_table.ajax) { product_table.ajax.reload(null, false); }
                 } else if (result && result.needs_input) {
                     showDiscogsListingModal(productId, result, $link);
                 } else {
@@ -2039,6 +2040,19 @@
             var missing = result.missing || [];
             var esc = function(v) { return $('<div>').text(v == null ? '' : v).html(); };
             var star = function(f) { return missing.indexOf(f) !== -1 ? ' <span class="text-danger">*</span>' : ''; };
+            // Which store's copy goes to Discogs: it's moved from that store to
+            // the Discogs Warehouse location when the listing is created.
+            var stores = result.stores || [];
+            var needsStore = missing.indexOf('store') !== -1 && stores.length > 0;
+            var storeHtml = '';
+            if (needsStore) {
+                storeHtml = '<div class="form-group"><label>Which store\'s copy is going on Discogs? <span class="text-danger">*</span></label>';
+                stores.forEach(function(st, i) {
+                    storeHtml += '<div class="radio" style="margin-top:4px;"><label><input type="radio" name="discogs_in_store" value="' + st.id + '"'
+                        + (stores.length === 1 ? ' checked' : '') + '> <strong>' + esc(st.name) + '</strong> <span class="text-muted">(' + (+st.qty) + ' in stock)</span></label></div>';
+                });
+                storeHtml += '<p class="help-block">1 copy moves from that store to ' + esc(result.discogs_location || 'Discogs Warehouse') + ' in the ERP.</p></div>';
+            }
 
             $('#discogs_listing_modal').remove();
             var html = ''
@@ -2048,15 +2062,17 @@
                 + '<h4 class="modal-title">List on Discogs</h4></div>'
                 + '<div class="modal-body">'
                 + '<p><strong>' + esc(p.name) + '</strong>' + (p.sku ? ' <span class="text-muted">(' + esc(p.sku) + ')</span>' : '') + '</p>'
-                + '<p class="text-muted">This product is missing some details. Fill them in. They\'ll be saved to the product and it will list right away.</p>'
+                + (needsStore ? '' : '<p class="text-muted">This product is missing some details. Fill them in. They\'ll be saved to the product and it will list right away.</p>')
+                + storeHtml
                 + '<div class="form-group"><label>Discogs release ID or URL' + star('discogs_release_id') + '</label>'
                 + '<input type="text" class="form-control" id="discogs_in_release" placeholder="e.g. 1873085 or https://www.discogs.com/release/1873085" value="' + esc(p.discogs_release_id || '') + '"></div>'
                 + '<div class="row"><div class="col-sm-6 form-group"><label>Media grade' + star('condition') + '</label>'
                 + '<select class="form-control" id="discogs_in_condition">' + discogsOptions(DISCOGS_GRADES, p.condition, 'Media grade') + '</select></div>'
                 + '<div class="col-sm-6 form-group"><label>Sleeve grade</label>'
                 + '<select class="form-control" id="discogs_in_sleeve">' + discogsOptions(DISCOGS_SLEEVES, p.sleeve_condition, 'Sleeve grade') + '</select></div></div>'
-                + '<div class="form-group"><label>Location' + star('location') + '</label>'
-                + '<input type="text" class="form-control" id="discogs_in_location" placeholder="e.g. Warehouse A-12" value="' + esc(p.location || '') + '"></div>'
+                + '<div class="form-group"><label>' + (needsStore ? 'Where will this copy be? (bin / shelf)' : 'Location') + (needsStore ? ' <span class="text-danger">*</span>' : star('location')) + '</label>'
+                + '<input type="text" class="form-control" id="discogs_in_location" placeholder="e.g. Warehouse A-12" value="' + esc(p.location || '') + '">'
+                + (needsStore ? '<p class="help-block">Saved on the product in the ERP and shown on the Discogs listing.</p>' : '') + '</div>'
                 + '</div>'
                 + '<div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>'
                 + '<button type="button" class="btn btn-primary" id="discogs_listing_submit">Save &amp; list on Discogs</button></div>'
@@ -2070,6 +2086,11 @@
                     sleeve_condition: $('#discogs_in_sleeve').val(),
                     location: $.trim($('#discogs_in_location').val())
                 };
+                if (needsStore) {
+                    data.from_location_id = $('input[name="discogs_in_store"]:checked').val() || '';
+                    if (!data.from_location_id) { toastr.warning('Pick which store the copy is coming from.'); return; }
+                    if (!data.location) { toastr.warning('Enter where this copy will be.'); return; }
+                }
                 if (missing.indexOf('discogs_release_id') !== -1 && !data.discogs_release_id) { toastr.warning('Enter the Discogs release ID.'); return; }
                 if (missing.indexOf('condition') !== -1 && !data.condition) { toastr.warning('Pick a media grade.'); return; }
                 if (missing.indexOf('location') !== -1 && !data.location) { toastr.warning('Enter a location.'); return; }
@@ -2085,7 +2106,10 @@
             var $link = $(this);
             var productId = $link.data('id');
 
-            if (!confirm('List this product on Discogs? This creates a real, live listing.')) {
+            var ask = $link.data('listed')
+                ? 'This release is already on Discogs. List another copy? This creates a second live listing.'
+                : 'List this product on Discogs? This creates a real, live listing.';
+            if (!confirm(ask)) {
                 return;
             }
 
