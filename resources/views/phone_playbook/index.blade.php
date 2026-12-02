@@ -202,8 +202,8 @@
             <h3 style="margin-top:0">&ldquo;Do you have this record?&rdquo; <span class="prio high">Most important</span></h3>
             <div class="qa">
                 <p class="q">First reply</p>
-                <span class="say">Looking this up for you!</span>
-                <p class="note">First check the ERP, then have the person on shift confirm it's on the shelf, at both stores. If one store doesn't have it, the other one might. If it's only in the warehouse, only Nick can confirm it.</p>
+                <span class="say">Hi [name]! It's [your name] from Nivessa. Let me check that for you, and I'll text you back within the hour.</span>
+                <p class="note">Always text back within 1 hour, even if you are still checking (see &ldquo;Still checking&rdquo; below). First check the ERP, then have the person on shift confirm it's on the shelf, at both stores. If one store doesn't have it, the other one might. If it's only in the warehouse, only Nick can confirm it.</p>
             </div>
             <div class="qa">
                 <p class="q">We have it</p>
@@ -212,12 +212,12 @@
             </div>
             <div class="qa">
                 <p class="q">Only in the warehouse</p>
-                <span class="say">Our shipping guy is out for the day and needs to check the warehouse for it. He'll be in tomorrow morning and we'll let you know!</span>
-                <p class="note">Message Nick so he checks first thing, then text the customer his answer.</p>
+                <span class="say">That one is in our warehouse, so I'm having it checked first thing tomorrow morning. I'll text you by noon tomorrow either way!</span>
+                <p class="note">Message Nick so he checks first thing, then text the customer his answer by noon. Only use this for warehouse records, never for order, refund or cancel questions.</p>
             </div>
             <div class="qa">
                 <p class="q">We don't have it</p>
-                <span class="say">We don't have that one right now, but we have [other format / other title by the artist]. Want me to check if we can order it for you?</span>
+                <span class="say">We don't have [title] right now, [name], but we have [other format / other title by the artist] for $[price]. I can also special order it for you (usually 1 to 2 weeks) or text you as soon as a copy comes in. Which would you like?</span>
                 <p class="note">Check every format and the other store before saying no. Never a flat &ldquo;no.&rdquo;</p>
             </div>
         </div>
@@ -297,7 +297,7 @@
             <h3 style="margin-top:0">&ldquo;Are you hiring?&rdquo; <span class="prio low">Quick</span></h3>
             <div class="qa">
                 <p class="q">Reply</p>
-                <span class="say"><a href='https://nivessa.com/careers' target='_blank' rel='noopener'>nivessa.com/careers</a></span>
+                <span class="say">Thanks for your interest in joining us! You can apply at <a href='https://nivessa.com/careers' target='_blank' rel='noopener'>nivessa.com/careers</a>, and someone will reach out if there's a fit.</span>
                 <p class="note">Most of these already get an automatic text.</p>
             </div>
         </div>
@@ -307,6 +307,252 @@
                 <p class="q">Reply</p>
                 <span class="say">Sounds exciting! I'll pass this along to Sarah, who handles our partnerships.</span>
             </div>
+        </div>
+    </section>
+
+
+    <section id="every-situation">
+        <div class="sec-head"><span class="sec-num">2b</span><h2>More situations, word for word</h2></div>
+        <p class="lede">Added 12/01/26 after reviewing every text we sent in Oct and Nov. Sign with your name, use theirs, and always give a next step. Change the parts in [brackets].</p>
+        <div class="card" id="still" style="margin-top:14px">
+            <h3 style="margin-top:0">Still checking after an hour <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Hi [name], still checking on this with the store. I'll text you back by [time] today.</span>
+                <p class="note">Never leave &ldquo;Looking this up&rdquo; without a real answer. If you promised a time, text by that time even if the answer is no.</p>
+            </div>
+        </div>
+        <div class="card" id="hold" style="margin-top:14px">
+            <h3 style="margin-top:0">Hold a record <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Hold confirmed</p>
+                <span class="say">You're all set, [name]! [Title] is on hold under your name at our [store], [address]. We're open until [time] today, and we'll hold it until [day]. See you soon!</span>
+                <p class="note">Put it in the hold bin and add a pickup request. Never say yes and then let it sell. On RSD and Black Friday we don't hold records, so say that in the first reply.</p>
+            </div>
+        </div>
+        <div class="card" id="otherstore" style="margin-top:14px">
+            <h3 style="margin-top:0">The other store has it <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">We don't have it at [this store], but our [other store] has it for $[price], at [address], open until [time] today. Want me to hold it there for you?</span>
+            </div>
+        </div>
+        <div class="card" id="websiteoff" style="margin-top:14px">
+            <h3 style="margin-top:0">The website showed it, but it's gone <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">So sorry, [name], that copy just sold and our website hadn't caught up yet. We do have [alternative] for $[price], or I can text you when another copy comes in. Which would you like?</span>
+                <p class="note">Report the listing with the Report a bug button so it gets fixed.</p>
+            </div>
+        </div>
+        <div class="card" id="condition" style="margin-top:14px">
+            <h3 style="margin-top:0">Condition or photos <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Here are photos of the front, back and the record itself. It's graded [grade], which means [plain words, for example light marks that don't affect play]. Want me to hold it for you?</span>
+                <p class="note">If they ask whether it skips, have someone at the store play it and text the answer the same day. Never guess condition, and never say signatures or pressings are real unless a manager confirmed it.</p>
+            </div>
+        </div>
+        <div class="card" id="price" style="margin-top:14px">
+            <h3 style="margin-top:0">Price check <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">[Title] is $[price] at our [store]. Want me to hold it for you?</span>
+                <p class="note">Always write the price as $[price] and name the store.</p>
+            </div>
+        </div>
+        <div class="card" id="special" style="margin-top:14px">
+            <h3 style="margin-top:0">Special order <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Offer</p>
+                <span class="say">I can order [title] for you, [name]. It usually takes 1 to 2 weeks and it would be $[price]. Want me to place the order under your name?</span>
+            </div>
+            <div class="qa">
+                <p class="q">It arrived</p>
+                <span class="say">Hi [name], good news, your [title] is here! It's ready for pickup at our [store], open until [time] today. Want us to ship it instead?</span>
+                <p class="note">If we can't get it, text them the same day: &ldquo;So sorry, [name], our distributor can't get [title] right now. I'll keep an eye out and text you if that changes.&rdquo;</p>
+            </div>
+        </div>
+        <div class="card" id="rsd" style="margin-top:14px">
+            <h3 style="margin-top:0">Record Store Day, Black Friday and big release days <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Before the day</p>
+                <span class="say">Yes, we'll have [title] on [day, date]! It's first come, first served, and our [store] opens at [time] that day. We can't hold these or sell them online, so come early!</span>
+                <p class="note">Check the ERP for the title before answering. Use the real opening time for that day.</p>
+            </div>
+            <div class="qa">
+                <p class="q">Sold out</p>
+                <span class="say">So sorry, [name], [title] sold out at both stores. I'm happy to text you if a copy comes back in!</span>
+                <p class="note">Never say &ldquo;we are not allowed to give numbers.&rdquo; Just say whether we have it.</p>
+            </div>
+        </div>
+        <div class="card" id="eventinfo" style="margin-top:14px">
+            <h3 style="margin-top:0">Event time or RSVP question <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">[Event] is on [day, date] at [time] at our [store], [address]. You can RSVP here: [link]. See you there!</span>
+                <p class="note">Always give the date, time, store and RSVP link in one text.</p>
+            </div>
+        </div>
+        <div class="card" id="shipped" style="margin-top:14px">
+            <h3 style="margin-top:0">Order shipped (status update) <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Shipped</p>
+                <span class="say">Hi [name], your order #[number] shipped on [date]! Here's your tracking: [link].</span>
+            </div>
+            <div class="qa">
+                <p class="q">Not shipped yet</p>
+                <span class="say">Hi [name], thanks for checking! Your order #[number] is being packed and will ship by [day]. I'll text you the tracking as soon as it goes out.</span>
+                <p class="note">Get the real ship day from Nick or the Orders page before you text.</p>
+            </div>
+            <div class="qa">
+                <p class="q">Late order</p>
+                <span class="say">Hi [name], I'm so sorry your order is taking longer than it should. It will ship by [day], and I'll send your tracking right away.</span>
+                <p class="note">Text them again on that day with the tracking. Never make them ask twice.</p>
+            </div>
+        </div>
+        <div class="card" id="soldout" style="margin-top:14px">
+            <h3 style="margin-top:0">Something on their order sold out <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">First reply</p>
+                <span class="say">Hi [name], I'm so sorry, the [title] on your order sold before we could pull it. I'm working out the best option for you and will text you today.</span>
+                <p class="note">Ask Jon the same day: refund or substitute. Don't say &ldquo;refunded&rdquo; until Jon approves.</p>
+            </div>
+            <div class="qa">
+                <p class="q">After Jon approves a refund</p>
+                <span class="say">So sorry, that one sold out. We refunded you for [title], and it should show up in 5 to 10 business days. Can I look for something similar for you?</span>
+            </div>
+            <div class="qa">
+                <p class="q">Offer a swap</p>
+                <span class="say">We do have [alternative] for $[price]. Would you like that instead?</span>
+            </div>
+        </div>
+        <div class="card" id="refundstatus" style="margin-top:14px">
+            <h3 style="margin-top:0">&ldquo;Where's my refund?&rdquo; <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">First reply</p>
+                <span class="say">Hi [name], I'm checking on your refund now and will text you back today.</span>
+            </div>
+            <div class="qa">
+                <p class="q">With the answer</p>
+                <span class="say">Your $[amount] refund was sent on [date]. Banks usually take 5 to 10 business days to show it. Let me know if you don't see it by [date]!</span>
+                <p class="note">Get the date and amount from the order page or Jon. Never guess.</p>
+            </div>
+        </div>
+        <div class="card" id="wrongitem" style="margin-top:14px">
+            <h3 style="margin-top:0">Wrong, missing or damaged item <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">I'm so sorry about that, [name]! Can you send a photo of what you received (and the box, if it's damaged)? I'll text you back today with how we'll make it right.</span>
+                <p class="note">Send the photo to Jon the same day. He decides the fix (send the right one, return label, refund). Never ask the customer which employee they talked to.</p>
+            </div>
+        </div>
+        <div class="card" id="cancel" style="margin-top:14px">
+            <h3 style="margin-top:0">&ldquo;Can I cancel my order?&rdquo; <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Got it, [name]! I'm looking into this for you and will text you back today.</span>
+                <p class="note">Jon approves every cancel. Once he answers, text them the same day.</p>
+            </div>
+        </div>
+        <div class="card" id="return" style="margin-top:14px">
+            <h3 style="margin-top:0">Return or exchange in store <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Of course! Bring it to our [store] with your receipt and we'll take care of you. We're open until [time] today.</span>
+            </div>
+        </div>
+        <div class="card" id="codes" style="margin-top:14px">
+            <h3 style="margin-top:0">Discount or promo code <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">We have one</p>
+                <span class="say">Our current code is [CODE] for [what it gives], good through [date]. Enter it at checkout on nivessa.com!</span>
+                <p class="note">Check the code still works before you send it.</p>
+            </div>
+            <div class="qa">
+                <p class="q">No code right now</p>
+                <span class="say">We don't have a code running right now, but if you join our email list at nivessa.com you'll be the first to hear about sales!</span>
+            </div>
+        </div>
+        <div class="card" id="pickup" style="margin-top:14px">
+            <h3 style="margin-top:0">Pickup ready <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Hi [name], your order #[number] is ready for pickup at our [store], [address]! We're open until [time] today.</span>
+                <p class="note">Always name the store, so they don't go to the wrong one.</p>
+            </div>
+        </div>
+        <div class="card" id="missed" style="margin-top:14px">
+            <h3 style="margin-top:0">Missed call or voicemail <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Call back first. If no answer, text</p>
+                <span class="say">Hi [name], it's [your name] from Nivessa returning your call. How can we help?</span>
+                <p class="note">If they left a voicemail with a question, answer the question in your text. Voicemails get a reply the same day.</p>
+            </div>
+            <div class="qa">
+                <p class="q">International customer</p>
+                <span class="say">Hi [name], it's [your name] from Nivessa Records. Yes, we ship to [country]! It usually takes [1 to 3 weeks]. Order on nivessa.com or our Discogs store and we'll ship within 2 business days with tracking.</span>
+                <p class="note">If texting doesn't go through to their number, call or email them.</p>
+            </div>
+        </div>
+        <div class="card" id="whois" style="margin-top:14px">
+            <h3 style="margin-top:0">&ldquo;Who is this?&rdquo; <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Hi! This is [your name] from Nivessa Records in [Hollywood / on Pico]. How can I help?</span>
+            </div>
+        </div>
+        <div class="card" id="supplies" style="margin-top:14px">
+            <h3 style="margin-top:0">Sleeves, needles or other supplies <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">We don't sell [item] on its own right now, sorry! [If you know one: You can usually find them at (store).] Is there a record I can look up for you?</span>
+            </div>
+        </div>
+        <div class="card" id="closers" style="margin-top:14px">
+            <h3 style="margin-top:0">&ldquo;Ok&rdquo;, &ldquo;thanks&rdquo;, &ldquo;coming now&rdquo; <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Perfect, see you soon!</span>
+                <p class="note">Then mark it done. Never leave a customer's text with no reply.</p>
+            </div>
+        </div>
+        <div class="card" id="mistake" style="margin-top:14px">
+            <h3 style="margin-top:0">We texted the wrong person or the wrong thing <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Hi [name], so sorry, that text was sent to you by mistake. Please ignore it, and have a great day!</span>
+                <p class="note">Fix it right away. Never say we were &ldquo;hacked.&rdquo; Tell Sarah the same day.</p>
+            </div>
+        </div>
+        <div class="card" id="owner" style="margin-top:14px">
+            <h3 style="margin-top:0">Wants the owner, a manager or a vendor contact <span class="prio low">Quick</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">Thanks for reaching out! I'll pass this to Sarah, who handles that, and she'll get back to you.</span>
+                <p class="note">Never share anyone's personal phone number or email.</p>
+            </div>
+        </div>
+        <div class="card" id="hardcase" style="margin-top:14px">
+            <h3 style="margin-top:0">Selling, and they push for a price by text <span class="prio high">Most important</span></h3>
+            <div class="qa">
+                <p class="q">Reply</p>
+                <span class="say">We can't price over text, but our buyers will give you a quote on the spot when you come in! Hollywood is open until [time] today and Pico until [time].</span>
+                <p class="note">Never price by text, even if they send photos or ask again.</p>
+            </div>
+        </div>
+        <div class="card" id="never" style="margin-top:14px">
+            <h3 style="margin-top:0">Never do this <span class="prio high">Most important</span></h3>
+            <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.6">
+                <li>Tell a customer &ldquo;refunded&rdquo; or &ldquo;cancelled&rdquo; before Jon approves.</li>
+                <li>Price records, collections or memorabilia by text.</li>
+                <li>Say a record was worth more, or blame a coworker, in a text.</li>
+                <li>Send a flat &ldquo;Sorry, we don't have it&rdquo; with no next step.</li>
+                <li>Leave &ldquo;Looking this up for you!&rdquo; for more than an hour.</li>
+                <li>Share anyone's personal phone, email or a coworker's name.</li>
+                <li>Send an internal note to a customer. Read it twice before you hit send.</li>
+                <li>Use &ldquo;unfortunately&rdquo;, &ldquo;np&rdquo;, &ldquo;ok&rdquo; on its own, or lowercase shorthand. Write full sentences.</li>
+            </ul>
         </div>
     </section>
 
