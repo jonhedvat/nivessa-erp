@@ -184,6 +184,7 @@
                             data-i="{{ $i }}"
                             data-pid="{{ $r['product_id'] }}"
                             data-pids="{{ implode(',', $r['product_ids'] ?? []) }}"
+                            data-genre-pids="{{ implode(',', !empty($r['product_ids']) ? $r['product_ids'] : ($r['genre_ids'] ?? [])) }}"
                             data-genre="{{ $r['genre'] }}"
                             data-why="{{ implode(' ', $r['why']) }}"
                             data-text="{{ mb_strtolower($r['artist'] . ' ' . $r['title']) }}"
@@ -211,10 +212,10 @@
                                     @if($r['used_note']) <div>{{ $r['used_note'] }}</div>@endif
                                 </div>
                             </td>
-                            <td style="font-size:12px;">@if(!empty($r['product_ids']) && !empty($genreOptions))<select class="ro-genre-edit" style="max-width:120px; font-size:12px;">
+                            <td style="font-size:12px;">@if((!empty($r['product_ids']) || !empty($r['genre_ids'])) && !empty($genreOptions))<select class="ro-genre-edit" style="max-width:120px; font-size:12px;">
                                     @if(!in_array($r['genre'], array_map(function ($g) { return mb_convert_case(mb_strtolower(trim($g)), MB_CASE_TITLE); }, $genreOptions)))<option value="" selected>{{ $r['genre'] }}</option>@endif
                                     @foreach($genreOptions as $gid => $gname)<option value="{{ $gid }}" @if(mb_convert_case(mb_strtolower(trim($gname)), MB_CASE_TITLE) === $r['genre']) selected @endif>{{ $gname }}</option>@endforeach
-                                </select>@else<span class="ro-muted">{{ $r['genre'] }}</span>@endif</td>
+                                </select>@else<span class="ro-muted" @if($r['genre'] === 'No genre') title="No product in the ERP for this title, so there's nothing to set a genre on. Add it with Mass Add and pick the genre there." @endif>{{ $r['genre'] }}</span>@endif</td>
                             <td>
                                 @if($r['product_id'])
                                     <input type="number" min="0" class="form-control ro-num ro-count" value="{{ $r['count'] !== null ? $r['count'] : '' }}"
@@ -535,7 +536,7 @@
             var sel = e.target;
             if (!sel.value) return;
             sel.style.outline = '2px solid #ccc';
-            $.post('/reports/reorder/genre', { _token: CSRF, product_ids: tr.dataset.pids, sub_category_id: sel.value })
+            $.post('/reports/reorder/genre', { _token: CSRF, product_ids: tr.dataset.genrePids, sub_category_id: sel.value })
                 .done(function (res) { sel.style.outline = res && res.ok ? '2px solid #2e7d32' : '2px solid #c62828'; tr.dataset.genre = sel.options[sel.selectedIndex].text; })
                 .fail(function () { sel.style.outline = '2px solid #c62828'; });
             return;

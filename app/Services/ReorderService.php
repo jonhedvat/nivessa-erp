@@ -1675,6 +1675,7 @@ class ReorderService
             ->join('transactions as sale', 'sale.id', '=', 'sl.transaction_id')
             ->join('variations as v', 'v.id', '=', 'sl.variation_id')
             ->join('products as p', 'p.id', '=', 'v.product_id')
+            ->leftJoin('categories as sub', 'sub.id', '=', 'p.sub_category_id')
             ->leftJoin('transaction_sell_lines_purchase_lines as tslp', 'tslp.sell_line_id', '=', 'sl.id')
             ->leftJoin('purchase_lines as pl', 'pl.id', '=', 'tslp.purchase_line_id')
             ->leftJoin('transactions as pur', 'pur.id', '=', 'pl.transaction_id')
@@ -1684,7 +1685,7 @@ class ReorderService
             ->whereIn('p.category_id', $usedCats)
             ->where('sale.transaction_date', '>=', $start)
             ->where('sale.transaction_date', '<=', $this->now()->toDateTimeString())
-            ->select('p.name', 'p.product_custom_field1 as artist', 'sale.transaction_date as sold_at',
+            ->select('p.id as pid', 'p.name', 'p.product_custom_field1 as artist', 'sub.name as genre', 'sale.transaction_date as sold_at',
                 'sl.unit_price_inc_tax as price', 'pur.transaction_date as bought_at')
             ->get();
 
@@ -1694,8 +1695,10 @@ class ReorderService
             if (preg_match('#^https?://#i', (string) $l->artist)) $l->artist = null; // image URL in the artist field
             $key = $this->albumKey($l->artist, $l->name);
             if ($key === '') continue;
-            $g = $byKey[$key] ?? ['artist' => $l->artist, 'name' => $l->name, 'n' => 0, 'n10' => 0, 'fast' => 0, 'max_price' => 0, 'days' => []];
+            $g = $byKey[$key] ?? ['artist' => $l->artist, 'name' => $l->name, 'n' => 0, 'n10' => 0, 'fast' => 0, 'max_price' => 0, 'days' => [], 'pids' => [], 'genres' => []];
             $g['n']++;
+            $g['pids'][$l->pid] = (int) $l->pid;
+            if (trim((string) $l->genre) !== '') $g['genres'][] = trim($l->genre);
             if ($l->sold_at >= $tenAgo) $g['n10']++;
             $g['max_price'] = max($g['max_price'], (float) $l->price);
             if ($l->bought_at) {
@@ -1729,9 +1732,18 @@ class ReorderService
                 }
                 continue;
             }
+            // Genre = what the used copies are filed under; the genre
+            // dropdown edits those used products (no sealed product yet).
+            $usedGenre = null;
+            if ($g['genres']) {
+                $tally = array_count_values($g['genres']);
+                arsort($tally);
+                $usedGenre = key($tally);
+            }
             $out[] = [
                 'product_id' => null,
-                'genre' => 'No genre',
+                'genre_ids' => array_values($g['pids']),
+                'genre' => $this->genre($usedGenre),
                 'artist' => $g['artist'],
                 'title' => $g['name'],
                 'upc' => null,

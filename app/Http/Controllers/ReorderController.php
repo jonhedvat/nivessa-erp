@@ -287,9 +287,23 @@ class ReorderController extends Controller
         if (!$cat || !$cat->parent_id) return response()->json(['ok' => false, 'msg' => 'Unknown genre'], 422);
         $ids = array_filter(array_map('intval', explode(',', (string) $request->input('product_ids'))));
         $n = 0;
-        foreach (\App\Product::where('business_id', $business_id)->whereIn('id', $ids ?: [0])->where('category_id', $cat->parent_id)->get() as $p) {
+        // Same-named genre under each product's own category, so a used copy
+        // ("Vinyl - Used") gets that category's "Rock", not sealed's.
+        $siblings = [];
+        foreach (\App\Product::where('business_id', $business_id)->whereIn('id', $ids ?: [0])->get() as $p) {
+            if (!$p->category_id) continue;
+            if ($p->category_id == $cat->parent_id) {
+                $target = $cat->id;
+            } else {
+                if (!array_key_exists($p->category_id, $siblings)) {
+                    $siblings[$p->category_id] = \App\Category::where('business_id', $business_id)->where('parent_id', $p->category_id)
+                        ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($cat->name))])->value('id');
+                }
+                $target = $siblings[$p->category_id];
+                if (!$target) continue;
+            }
             $old = optional(\App\Category::find($p->sub_category_id))->name;
-            $p->sub_category_id = $cat->id;
+            $p->sub_category_id = $target;
             $p->save();
             $n++;
             try {

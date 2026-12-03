@@ -723,14 +723,22 @@
     }
 
     // ── Category + Genre filter (client-side row hiding) ─────────────
+    // Filter value for rows with no genre (blank data-genre).
+    var NO_GENRE = '__none__';
+    function genreMatches(want, rowGen) {
+        if (!want) return true;
+        if (want === NO_GENRE) return rowGen === '';
+        return rowGen === want;
+    }
     function rebuildFilterOptions() {
         const cats = new Set();
         const genres = new Set();
+        let anyNoGenre = false;
         if (lastResult && lastResult.buckets) {
             Object.values(lastResult.buckets).forEach((b) => {
                 (b.items || []).forEach((it) => {
                     if (it.category_name) cats.add(it.category_name);
-                    if (it.genre) genres.add(it.genre);
+                    if (it.genre) genres.add(it.genre); else anyNoGenre = true;
                 });
             });
         }
@@ -743,8 +751,11 @@
         }
         if ($gen) {
             const prev = $gen.value;
-            $gen.innerHTML = '<option value="">All</option>' + Array.from(genres).sort().map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
-            if (Array.from(genres).includes(prev)) $gen.value = prev;
+            // "No genre" = items whose artist/title has no genre set yet.
+            $gen.innerHTML = '<option value="">All</option>'
+                + (anyNoGenre ? `<option value="${NO_GENRE}">No genre</option>` : '')
+                + Array.from(genres).sort().map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+            if (Array.from(genres).includes(prev) || (prev === NO_GENRE && anyNoGenre)) $gen.value = prev;
         }
     }
 
@@ -915,11 +926,11 @@
                     || rowAbc === abc
                     || (!abcMapApplied && !rowAbc);
                 const match = (!cat || rowCat === cat)
-                    && (!gen || rowGen === gen)
+                    && genreMatches(gen, rowGen)
                     && abcMatch
                     && (!hideRsd || !rowRsd)
                     && (!bucketCat || rowCat === bucketCat)
-                    && (!bucketGen || rowGen === bucketGen);
+                    && genreMatches(bucketGen, rowGen);
                 tr.style.display = match ? '' : 'none';
                 if (match) visible++;
             });
@@ -1427,12 +1438,15 @@
         const prevBucketGen = prevBucket ? (prevBucket.getAttribute('data-bucket-gen') || prevBucket.getAttribute('data-frozen-gen') || '') : '';
         const bucketCats = new Set();
         const bucketGens = new Set();
+        let bucketNoGenre = false;
         (b.items || []).forEach((it) => {
             if (it.category_name) bucketCats.add(it.category_name);
-            if (it.genre) bucketGens.add(it.genre);
+            if (it.genre) bucketGens.add(it.genre); else bucketNoGenre = true;
         });
         const bucketCatOpts = '<option value="">All</option>' + Array.from(bucketCats).sort().map((c) => `<option value="${escapeHtml(c)}" ${c === prevBucketCat ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
-        const bucketGenOpts = '<option value="">All</option>' + Array.from(bucketGens).sort().map((g) => `<option value="${escapeHtml(g)}" ${g === prevBucketGen ? 'selected' : ''}>${escapeHtml(g)}</option>`).join('');
+        const bucketGenOpts = '<option value="">All</option>'
+            + (bucketNoGenre ? `<option value="__none__" ${prevBucketGen === '__none__' ? 'selected' : ''}>No genre</option>` : '')
+            + Array.from(bucketGens).sort().map((g) => `<option value="${escapeHtml(g)}" ${g === prevBucketGen ? 'selected' : ''}>${escapeHtml(g)}</option>`).join('');
         const bucketFilters = (b.count || 0) === 0 ? '' : `
             <div class="ica-bucket-controls">
                 <label class="ica-filter-label">Category</label>
