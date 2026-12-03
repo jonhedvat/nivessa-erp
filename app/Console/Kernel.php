@@ -191,6 +191,18 @@ class Kernel extends ConsoleKernel
             ->dailyAt('06:00')
             ->timezone('America/Los_Angeles')
             ->withoutOverlapping(30);
+        // Every 10 min: a paid Discogs order for a copy listed with the ERP
+        // button leaves ERP stock right away, then any ERP listing with no copy
+        // left behind it goes to Draft on Discogs (Sarah 2026-12-03). Paused
+        // around the 06:00 full run so the two never import the same order.
+        $schedule->command('nivessa:sync-discogs-sales --days=3 --commit --linked-only')
+            ->everyTenMinutes()
+            ->timezone('America/Los_Angeles')
+            ->unlessBetween('05:55', '06:30')
+            ->withoutOverlapping(30);
+        $schedule->command('nivessa:discogs-erp-listings --commit')
+            ->everyTenMinutes()
+            ->withoutOverlapping(30);
         // Cancelled / refunded / refund-pending on /website-orders shows on
         // the ERP sale too (Sarah, 2026-10-29).
         // Keep the sales-bonus totals warm so My Earnings and the Commissions

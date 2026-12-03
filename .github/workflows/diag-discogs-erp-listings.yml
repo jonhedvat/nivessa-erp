@@ -1,0 +1,72 @@
+# Discogs <-> ERP listing link (2026-12-03): lint the files on the server, then
+# run both commands. Dry run by default (no changes to Discogs or stock);
+# commit=yes runs them for real, same as the 10-minute schedule.
+name: Diag Discogs ERP listings
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "yes = run for real (same as the 10-min schedule)"
+        required: false
+        default: "no"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Lint + run
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_COMMIT: ${{ github.event.inputs.commit }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: DIAG_COMMIT
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            git log -1 --oneline
+            for f in app/Services/DiscogsErpListings.php app/Services/DiscogsService.php app/Console/Commands/DiscogsErpListingsSync.php app/Console/Commands/SyncDiscogsSales.php app/Console/Kernel.php app/Http/Controllers/ProductController.php; do php -l "$f"; done
+            php artisan schedule:list 2>/dev/null | grep -i discogs
+            C=""; [ "$DIAG_COMMIT" = "yes" ] && C="--commit"
+            echo "=== sync-discogs-sales --linked-only $C ==="
+            php artisan nivessa:sync-discogs-sales --days=3 --linked-only $C
+            echo "=== discogs-erp-listings $C ==="
+            php artisan nivessa:discogs-erp-listings $C
+            echo "=== tracked listings ==="
+            php artisan tinker --no-ansi <<'PHP'
+            foreach (\DB::table('discogs_erp_listings as l')->join('products as p','p.id','=','l.product_id')->orderBy('l.id','desc')->limit(40)->get(['l.listing_id','l.status','l.note','p.name','l.variation_id']) as $r) {
+              $q = \DB::table('variation_location_details')->where('variation_id',$r->variation_id)->sum('qty_available');
+              echo "{$r->listing_id}  {$r->status}  erp_qty={$q}  {$r->name}  {$r->note}\n";
+            }
+            echo 'total rows: ' . \DB::table('discogs_erp_listings')->count() . "\n";
+            PHP

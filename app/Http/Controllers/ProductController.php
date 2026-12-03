@@ -7152,6 +7152,14 @@ class ProductController extends Controller
                             );
                         });
                         $msg .= ' ' . $copies . ' moved from ' . $fromStore['name'] . ' to ' . $discogsLoc->name . ' (location: ' . $location . ').';
+                        // Link each listing to this product: a Discogs sale takes the
+                        // copy out of ERP stock, and selling out here takes the
+                        // listing off Discogs (Sarah 2026-12-03).
+                        try {
+                            \App\Services\DiscogsErpListings::record($businessId, $product->id, $variation->id, (int) $discogsLoc->id, $listingIds);
+                        } catch (\Throwable $e) {
+                            \Log::error('Discogs listing link save failed for product ' . $product->id . ': ' . $e->getMessage());
+                        }
                     } catch (\Throwable $e) {
                         \Log::error('Discogs list stock move failed for product ' . $product->id . ': ' . $e->getMessage());
                         $msg .= ' But moving ' . $copies . ' out of ' . $fromStore['name'] . ' failed — do a stock transfer to ' . $discogsLoc->name . ' by hand.';

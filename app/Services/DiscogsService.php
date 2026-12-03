@@ -441,6 +441,64 @@ class DiscogsService
     }
 
     /**
+     * Raw call for the listing link (Sarah 2026-12-03). callApi() treats
+     * Discogs' 204 "edited" answer as an error and doesn't send the token on
+     * GETs, so these two use their own curl. Returns [http code, decoded body].
+     */
+    protected function listingRequest($method, $listingId, array $body = null)
+    {
+        $ch = curl_init($this->baseUrl . 'marketplace/listings/' . rawurlencode((string) $listingId));
+        $headers = [
+            'User-Agent: NivessaPlaylist/1.0 +https://playlist.nivessa.com',
+            'Accept: application/json',
+            'Authorization: Discogs token=' . $this->token,
+        ];
+        if ($body !== null) {
+            $headers[] = 'Content-Type: application/json';
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+        }
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 6);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        $resp = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        if ($err) {
+            return [0, ['message' => 'cURL: ' . $err]];
+        }
+        return [$code, json_decode((string) $resp, true)];
+    }
+
+    /** GET one of our listings. Returns [http code, listing array|null]. */
+    public function getListing($listingId)
+    {
+        return $this->listingRequest('GET', $listingId);
+    }
+
+    /**
+     * Take a For Sale listing off the marketplace by setting it to Draft
+     * (kept on Discogs, can be put back on sale). Discogs needs release_id,
+     * condition and price on every edit, so pass the listing from getListing().
+     */
+    public function draftListing($listingId, array $listing)
+    {
+        $body = [
+            'release_id' => (int) data_get($listing, 'release.id'),
+            'condition' => (string) data_get($listing, 'condition'),
+            'price' => (float) data_get($listing, 'price.value'),
+            'status' => 'Draft',
+        ];
+        if (data_get($listing, 'sleeve_condition')) {
+            $body['sleeve_condition'] = (string) data_get($listing, 'sleeve_condition');
+        }
+        [$code, $data] = $this->listingRequest('POST', $listingId, $body);
+        return [$code >= 200 && $code < 300, $code, $data];
+    }
+
+    /**
      * Pull a page of the configured seller's marketplace inventory.
      *
      * Sarah 2026-05-15: the 55k-listing nivessa store inventory dump goes

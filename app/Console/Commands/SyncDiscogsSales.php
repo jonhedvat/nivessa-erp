@@ -32,7 +32,8 @@ class SyncDiscogsSales extends Command
                             {--business=1 : business_id}
                             {--user=1 : created_by user_id}
                             {--days=120 : Only sync orders created within this many days}
-                            {--commit : Actually write (default: dry-run)}';
+                            {--commit : Actually write (default: dry-run)}
+                            {--linked-only : Only paid orders with a copy listed by the ERP Discogs button}';
 
     protected $description = 'Sync Discogs marketplace orders into ERP transactions (dry-run by default).';
 
@@ -84,7 +85,19 @@ class SyncDiscogsSales extends Command
                 if ($extId === '' || in_array($status, self::SKIP_STATUSES, true) || strpos($status, 'cancel') !== false) {
                     $totals['skip']++; continue;
                 }
-                if ($this->alreadyImported($businessId, $extId)) { $totals['dup']++; continue; }
+                if ($this->alreadyImported($businessId, $extId)) {
+                    // Recorded before (e.g. by the website's push, which takes
+                    // the stock itself): just stop tracking its ERP listings.
+                    if ($commit) {
+                        foreach ((array) ($o['items'] ?? []) as $it) {
+                            $lid = (string) data_get($it, 'id', '');
+                            if (\App\Services\DiscogsErpListings::liveRow($lid)) {
+                                \App\Services\DiscogsErpListings::mark($lid, 'sold', $extId, 'Sold on Discogs (order already in ERP)');
+                            }
+                        }
+                    }
+                    $totals['dup']++; continue;
+                }
 
                 $final = (float) (data_get($o, 'total.value') ?? 0);
                 if ($final <= 0) { $totals['skip']++; continue; }
@@ -92,6 +105,16 @@ class SyncDiscogsSales extends Command
                 $date = $this->parseDate($o['created'] ?? null);
                 $paid = in_array($status, ['payment received', 'shipped', 'merged', 'payment pending (paypal)'], true)
                     || strpos($status, 'shipped') !== false || strpos($status, 'payment received') !== false;
+
+                // 10-minute run: only paid orders holding an ERP-listed copy, so
+                // that stock leaves fast; everything else waits for 06:00.
+                if ($this->option('linked-only')) {
+                    $hasLinked = false;
+                    foreach ((array) ($o['items'] ?? []) as $it) {
+                        if (\App\Services\DiscogsErpListings::liveRow((string) data_get($it, 'id', ''))) { $hasLinked = true; break; }
+                    }
+                    if (!$paid || !$hasLinked) { $totals['skip']++; continue; }
+                }
 
                 $note = trim('Discogs order ' . $extId
                     . (data_get($o, 'buyer.username') ? ' · buyer: ' . data_get($o, 'buyer.username') : '')
@@ -144,6 +167,8 @@ class SyncDiscogsSales extends Command
         // Log unconditionally: the Slack webhook may not be configured,
         // and a failure that only whispers is the whole problem here.
         \Log::error('Discogs sales sync FAILED: ' . $reason);
+        // The linked-only run fires every 10 minutes: one alert per 6 hours.
+        if (!\Cache::add('discogs-sales-sync-alerted', 1, 6 * 3600)) return;
         $url = $this->slackWebhook();
         if ($url === '') return;
         try {
@@ -196,6 +221,7 @@ class SyncDiscogsSales extends Command
             $lines[] = [
                 'qty' => 1, 'unit_price' => round($price, 4), 'unit_price_inc_tax' => round($price, 4),
                 'item_tax' => 0.0, 'title' => trim($title),
+                'listing_id' => (string) data_get($it, 'id', ''),
             ];
         }
         if (empty($lines)) {
@@ -245,9 +271,25 @@ class SyncDiscogsSales extends Command
             ]);
 
             foreach ($s['lines'] as $ln) {
+                // A copy listed with the ERP's Discogs button: ring it up on the
+                // real product and take it out of stock (Sarah 2026-12-03).
+                $lineProd = $prodId;
+                $lineVar = $varId;
+                $linked = \App\Services\DiscogsErpListings::liveRow($ln['listing_id'] ?? '');
+                if ($linked) {
+                    $lineProd = (int) $linked->product_id;
+                    $lineVar = (int) $linked->variation_id;
+                    $locId = (int) ($linked->location_id ?: $s['location_id']);
+                    $took = DB::table('variation_location_details')
+                        ->where('variation_id', $lineVar)->where('location_id', $locId)
+                        ->where('qty_available', '>=', 1)
+                        ->decrement('qty_available', 1);
+                    \App\Services\DiscogsErpListings::mark($ln['listing_id'], 'sold', $s['external_id'],
+                        $took ? 'Sold on Discogs, 1 taken out of stock' : 'Sold on Discogs, no copy left in Discogs Warehouse to take out');
+                }
                 DB::table('transaction_sell_lines')->insert([
                     'transaction_id' => $txId,
-                    'product_id' => $prodId, 'variation_id' => $varId,
+                    'product_id' => $lineProd, 'variation_id' => $lineVar,
                     'quantity' => $ln['qty'], 'unit_price' => $ln['unit_price'],
                     'unit_price_inc_tax' => $ln['unit_price_inc_tax'], 'item_tax' => $ln['item_tax'],
                     'import_source' => 'discogs', 'import_external_id' => $s['external_id'],
