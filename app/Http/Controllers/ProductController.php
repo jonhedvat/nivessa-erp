@@ -7051,7 +7051,10 @@ class ProductController extends Controller
             if ($media === '' && !$isSealed) $missing[] = 'condition';
             if ($location === '') $missing[] = 'location';
             if (!empty($stores) && !$fromStore) $missing[] = 'store';
-            if (!empty($missing)) {
+            // Always show the popup once before listing (Sarah 2026-12-03): a
+            // wrong pressing saved on the product used to list silently with no
+            // chance to change the release ID. The popup sends confirmed=1.
+            if (!empty($missing) || !$req->boolean('confirmed')) {
                 return response()->json([
                     'success' => false,
                     'needs_input' => true,
@@ -7348,6 +7351,9 @@ class ProductController extends Controller
         $results = [];
         $successCount = 0;
         $errorCount = 0;
+
+        // Bulk has no per-product popup: list with what's saved on each product.
+        $request->merge(['confirmed' => 1]);
 
         foreach ($productIds as $productId) {
             $result = $this->listToDiscogs($productId);

@@ -2064,10 +2064,13 @@
                 + '<h4 class="modal-title">List on Discogs</h4></div>'
                 + '<div class="modal-body">'
                 + '<p><strong>' + esc(p.name) + '</strong>' + (p.sku ? ' <span class="text-muted">(' + esc(p.sku) + ')</span>' : '') + '</p>'
-                + (needsStore ? '' : '<p class="text-muted">This product is missing some details. Fill them in. They\'ll be saved to the product and it will list right away.</p>')
+                + ($link.data('listed') ? '<p class="text-warning">This release is already on Discogs. Saving makes another live listing.</p>' : '')
+                + (needsStore ? '' : '<p class="text-muted">Check the details. Changes are saved to the product and it lists right away.</p>')
                 + storeHtml
                 + '<div class="form-group"><label>Discogs release ID or URL' + star('discogs_release_id') + '</label>'
-                + '<input type="text" class="form-control" id="discogs_in_release" placeholder="e.g. 1873085 or https://www.discogs.com/release/1873085" value="' + esc(p.discogs_release_id || '') + '"></div>'
+                + '<input type="text" class="form-control" id="discogs_in_release" placeholder="e.g. 1873085 or https://www.discogs.com/release/1873085" value="' + esc(p.discogs_release_id || '') + '">'
+                + '<p class="help-block">Wrong pressing? Paste the right release ID or URL here. '
+                + (p.discogs_release_id ? '<a href="https://www.discogs.com/release/' + esc(p.discogs_release_id) + '" target="_blank" rel="noopener">Check this release on Discogs</a>' : '') + '</p></div>'
                 + '<div class="row"><div class="col-sm-6 form-group"><label>Media grade' + star('condition') + '</label>'
                 + '<select class="form-control" id="discogs_in_condition">' + discogsOptions(DISCOGS_GRADES, p.condition, 'Media grade') + '</select></div>'
                 + '<div class="col-sm-6 form-group"><label>Sleeve grade</label>'
@@ -2086,6 +2089,7 @@
 
             $('#discogs_listing_submit').on('click', function() {
                 var data = {
+                    confirmed: 1,
                     discogs_release_id: $.trim($('#discogs_in_release').val()),
                     condition: $('#discogs_in_condition').val(),
                     sleeve_condition: $('#discogs_in_sleeve').val(),
@@ -2103,7 +2107,7 @@
                     if (data.qty > 20) { toastr.warning('20 at a time max.'); return; }
                     if (data.qty > 1 && !confirm('Create ' + data.qty + ' live Discogs listings (one per copy)?')) { return; }
                 }
-                if (missing.indexOf('discogs_release_id') !== -1 && !data.discogs_release_id) { toastr.warning('Enter the Discogs release ID.'); return; }
+                if (!data.discogs_release_id) { toastr.warning('Enter the Discogs release ID.'); return; }
                 if (missing.indexOf('condition') !== -1 && !data.condition) { toastr.warning('Pick a media grade.'); return; }
                 if (missing.indexOf('location') !== -1 && !data.location) { toastr.warning('Enter a location.'); return; }
                 $(this).prop('disabled', true);
@@ -2125,13 +2129,8 @@
             var $link = $(this);
             var productId = $link.data('id');
 
-            var ask = $link.data('listed')
-                ? 'This release is already on Discogs. List another copy? This creates a second live listing.'
-                : 'List this product on Discogs? This creates a real, live listing.';
-            if (!confirm(ask)) {
-                return;
-            }
-
+            // The server always answers with the popup first (release ID,
+            // grades, location shown for checking), so no extra confirm here.
             submitDiscogsListing(productId, {}, $link);
         });
 
