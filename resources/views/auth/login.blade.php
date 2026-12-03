@@ -101,7 +101,7 @@
                     </div>
                     <div class="niv-row">
                         <label class="niv-remember">
-                            <input type="checkbox" name="remember" {{ old('remember') ? 'checked' : '' }}> @lang('lang_v1.remember_me')
+                            <input type="checkbox" name="remember" checked> @lang('lang_v1.remember_me')
                         </label>
                         @if(config('app.env') != 'demo')
                             <a href="{{ route('password.request') }}" class="niv-forgot">@lang('lang_v1.forgot_your_password')</a>
