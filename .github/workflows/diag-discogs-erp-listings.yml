@@ -69,4 +69,6 @@ jobs:
               echo "{$r->listing_id}  {$r->status}  erp_qty={$q}  {$r->name}  {$r->note}\n";
             }
             echo 'total rows: ' . \DB::table('discogs_erp_listings')->count() . "\n";
+            foreach (\DB::table('transactions')->where('additional_notes','like','%Listed on Discogs%')->orderBy('id','desc')->limit(10)->get(['id','type','created_at','additional_notes']) as $t) { echo "NOTE {$t->id} {$t->type} {$t->created_at} " . mb_substr($t->additional_notes,0,120) . "\n"; }
+            foreach (\DB::table('products')->whereNotNull('discogs_listing_id')->where('updated_at','>=','2026-12-01')->orderBy('updated_at','desc')->limit(10)->get(['id','name','discogs_listing_id','listing_status','updated_at']) as $p) { echo "PROD {$p->id} {$p->discogs_listing_id} {$p->listing_status} {$p->updated_at} {$p->name}\n"; }
             PHP
