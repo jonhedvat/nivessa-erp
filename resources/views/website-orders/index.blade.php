@@ -914,6 +914,7 @@
                             @elseif($plMissing && $activeTab === 'cant_find')
                               {{-- After talking to the customer: swap for another record (Sarah, 2026-10-21) --}}
                               {{-- Someone found it after all: one tap and it ships (Nick, 2026-10-26) --}}
+                              @include('website-orders.partials.not-here', ['nhOrder' => (string) ($o['pick_progress']['order_id'] ?? ''), 'nhItem' => (string) $pl['item_id'], 'nhPid' => $locPid])
                               <button type="button" class="go" onclick="woPick(this, 'Picked')">Found it</button><button type="button" class="go" onclick="woSubOpen('{{ $o['_id'] }}', '{{ $line['id'] }}', {{ json_encode($line['name']) }}, {{ json_encode($customerName) }})">Substitute</button><button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
                             @elseif($plMissing)
                               <button type="button" class="go" onclick="woPick(this, 'Picked')">Found it</button><button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
@@ -1453,7 +1454,10 @@
                           <div class="wo-pick-line wo-pick-inline {{ $plDone ? 'is-done' : ($plMissing ? 'is-missing' : '') }}" data-item="{{ $pl['item_id'] }}" data-qty="{{ (int) ($pl['quantity'] ?? 1) }}">
                             <div class="wo-pick-state">{{ $plDone ? $plStatus . (!empty($pl['picked_by']) ? ' by ' . $pl['picked_by'] : '') : ($plMissing ? "Can't find" . (!empty($pl['picked_by']) ? ' (' . $pl['picked_by'] . ')' : '') : ($plStatus === 'Pending Arrival' ? 'Pending arrival' : 'Not picked yet')) }}</div>
                             <div class="wo-pick-btns">
-                              @if($plDone || $plMissing)
+                              @if($plMissing)
+                                @include('website-orders.partials.not-here', ['nhOrder' => (string) $dPick['order_id'], 'nhItem' => (string) $pl['item_id'], 'nhPid' => $dPid])
+                                <button type="button" class="go" onclick="woPick(this, 'Picked')">Found it</button><button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
+                              @elseif($plDone)
                                 <button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
                               @else
                                 <button type="button" class="go" onclick="woPick(this, 'Picked')">Mark picked</button><button type="button" class="cf" onclick="woPick(this, 'Can\'t Find')">Can't find</button><button type="button" class="ds" onclick="woPick(this, 'Dropshipped')">Dropshipped</button>
@@ -1912,6 +1916,22 @@
           if (res.success) { setTimeout(function () { location.reload(); }, 1800); } else { btn.disabled = false; }
         })
         .catch(function () { msg.textContent = 'Not saved, try again.'; btn.disabled = false; });
+    }
+    // Not here (Sarah, 2026-12-03): second person checked, record is gone, ERP stock to 0 now
+    function woNotHere(btn, orderId, itemId, pid) {
+      btn.disabled = true; btn.textContent = 'Saving...';
+      fetch('{{ url('/website-orders/not-here') }}/' + orderId + '/' + itemId, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ product_id: pid })
+      }).then(function (r) { return r.json().catch(function () { return { success: false }; }); })
+        .then(function (res) {
+          if (!res.success) throw new Error(res.message || 'Not saved.');
+          var box = btn.closest('.wo-nothere');
+          box.innerHTML = '<span style="font-weight:700;color:#000;">Taken out of stock' + (res.by ? ' by ' + res.by : '') + '. Found it puts it back.</span>';
+        })
+        .catch(function (e) { alert('Not saved: ' + e.message); btn.disabled = false; btn.textContent = 'Not here: take out of stock'; });
     }
     function woPickPaint(l, status, who) {
       var done = status === 'Picked' || status === 'Dropshipped', missing = status === "Can't Find";

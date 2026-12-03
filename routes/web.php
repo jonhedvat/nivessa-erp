@@ -1194,6 +1194,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/website-orders/{id}/items/{itemId}/price', 'WebsiteOrdersController@itemPrice')->name('website-orders.itemPrice')->middleware('throttle:40,1');
     Route::post('/website-orders/{id}/remind', 'WebsiteOrdersController@remind')->name('website-orders.remind')->middleware('throttle:40,1');
     Route::post('/website-orders/pick/{orderId}/{itemId}', 'WebsiteOrdersController@pick')->name('website-orders.pick');
+    Route::post('/website-orders/not-here/{orderId}/{itemId}', 'WebsiteOrdersController@notHere')->name('website-orders.notHere');
 
     // Customer email copy editor — moved here from nivessa.com's
     // /admin/email-templates so the ERP is the only place admin tooling

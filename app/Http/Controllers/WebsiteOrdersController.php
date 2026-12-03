@@ -841,6 +841,10 @@ class WebsiteOrdersController extends Controller
             ]);
         $saved = $resp !== null && ($resp['success'] ?? false) === true;
         $message = $saved ? 'Saved.' : (($resp['message'] ?? null) ?: 'Could not reach the website to save the pick.');
+        // Found it (or Undo) after "Not here": put the stock back (Sarah, 2026-12-03)
+        if ($saved && $itemId !== 'all' && $status !== "Can't Find") {
+            try { self::restoreNotHere($orderId, $itemId); } catch (\Throwable $e) { \Log::warning('Not here restore failed: ' . $e->getMessage()); }
+        }
         if ($request->expectsJson()) {
             return response()->json(['success' => $saved, 'message' => $message], $saved ? 200 : 422);
         }
@@ -1965,6 +1969,107 @@ class WebsiteOrdersController extends Controller
         $all[$id][$name] = ['by' => trim(($u->first_name ?? '') . ' ' . ($u->last_name ?? '')), 'at' => date('c')];
         file_put_contents($f, json_encode($all));
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * "Not here" (Sarah, 2026-12-03): Nick marked Can't find, then Luis or
+     * Hudson looked too and it isn't there, so the ERP stock goes to 0 right
+     * away. Nothing is deleted: the old quantities are kept in
+     * storage/app/website-orders/not-here.json and admin-snapshots, and
+     * Found it / Undo on that line puts them back.
+     */
+    const NOT_HERE = 'website-orders/not-here.json';
+
+    private static function notHereAll(): array
+    {
+        $f = storage_path('app/' . self::NOT_HERE);
+        return is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [];
+    }
+
+    private static function notHereSave(array $all): void
+    {
+        $f = storage_path('app/' . self::NOT_HERE);
+        if (!is_dir(dirname($f))) @mkdir(dirname($f), 0775, true);
+        file_put_contents($f, json_encode($all), LOCK_EX);
+    }
+
+    /** The open (not put back) "Not here" record for an order line, or null. */
+    public static function notHereFor(string $orderId, string $itemId): ?array
+    {
+        static $all = null;
+        if ($all === null) $all = self::notHereAll();
+        $r = $all[$orderId][$itemId] ?? null;
+        return ($r && empty($r['restored_at'])) ? $r : null;
+    }
+
+    public function notHere(Request $request, string $orderId, string $itemId)
+    {
+        if (!auth()->user()->can('product.create') && !auth()->user()->can('sell.create')) abort(403, 'Unauthorized action.');
+        if (!preg_match('/^[a-f0-9]{24}$/i', $orderId) || !preg_match('/^[a-f0-9]{24}$/i', $itemId)) {
+            return response()->json(['success' => false, 'message' => 'Bad order or item.'], 422);
+        }
+        $pid = (int) $request->input('product_id');
+        $u = auth()->user();
+        $product = \App\Product::where('business_id', $u->business_id)->where('id', $pid)->first();
+        if (!$product) return response()->json(['success' => false, 'message' => 'This record is not in the ERP.'], 422);
+        if (self::notHereFor($orderId, $itemId)) return response()->json(['success' => true, 'message' => 'Already taken out of stock.']);
+
+        $rows = \DB::table('variation_location_details as vld')
+            ->join('variations as v', 'v.id', '=', 'vld.variation_id')
+            ->where('v.product_id', $product->id)->where('vld.qty_available', '>', 0)
+            ->select('vld.id', 'vld.qty_available')->get();
+        $before = (float) $rows->sum('qty_available');
+        $who = trim(($u->first_name ?? '') . ' ' . ($u->last_name ?? '')) ?: $u->username;
+        if ($rows->isNotEmpty()) {
+            \DB::transaction(function () use ($rows) {
+                \DB::table('variation_location_details')->whereIn('id', $rows->pluck('id')->all())
+                    ->update(['qty_available' => 0, 'updated_at' => now()]);
+            });
+            \Storage::disk('local')->put(
+                'admin-snapshots/zero-single-product-stock-' . now()->format('Y-m-d_His') . '-p' . $product->id . '.json',
+                json_encode(['timestamp' => now()->toDateTimeString(), 'action' => 'zero-single-product-stock', 'business_id' => $product->business_id,
+                    'product_id' => (int) $product->id, 'product_name' => $product->name, 'reason' => "Not here (order {$orderId}) by {$who}",
+                    'rows' => $rows->map(fn($r) => ['id' => $r->id, 'qty_available' => $r->qty_available])->all()], JSON_PRETTY_PRINT)
+            );
+            try {
+                activity()->performedOn($product)->causedBy($u)
+                    ->withProperties(['update_note' => $product->name . " - Not here: {$before} -> 0 (website order {$orderId}, {$who})"])
+                    ->log('stock_changed');
+            } catch (\Throwable $e) { /* log only */ }
+            try { (new \App\Services\NivessaStockNotifier())->push([(int) $product->id], true); } catch (\Throwable $e) { \Log::warning('Not here push failed: ' . $e->getMessage()); }
+        }
+        $all = self::notHereAll();
+        $all[$orderId][$itemId] = ['product_id' => (int) $product->id, 'name' => $product->name, 'before' => $before,
+            'rows' => $rows->map(fn($r) => ['id' => (int) $r->id, 'qty' => (float) $r->qty_available])->all(),
+            'by' => $who, 'at' => date('c'), 'restored_at' => null];
+        self::notHereSave($all);
+        return response()->json(['success' => true, 'message' => $before > 0 ? 'Taken out of stock.' : 'Stock was already 0.', 'by' => $who]);
+    }
+
+    /** Found it after "Not here": add the saved quantities back. The record is kept, marked put back. */
+    public static function restoreNotHere(string $orderId, string $itemId): void
+    {
+        $all = self::notHereAll();
+        $r = $all[$orderId][$itemId] ?? null;
+        if (!$r || !empty($r['restored_at'])) return;
+        foreach (($r['rows'] ?? []) as $row) {
+            if (($row['qty'] ?? 0) > 0) {
+                \DB::table('variation_location_details')->where('id', (int) $row['id'])
+                    ->update(['qty_available' => \DB::raw('qty_available + ' . (float) $row['qty']), 'updated_at' => now()]);
+            }
+        }
+        $u = auth()->user();
+        $who = $u ? (trim(($u->first_name ?? '') . ' ' . ($u->last_name ?? '')) ?: $u->username) : '';
+        $all[$orderId][$itemId]['restored_at'] = date('c');
+        $all[$orderId][$itemId]['restored_by'] = $who;
+        self::notHereSave($all);
+        $product = \App\Product::find((int) ($r['product_id'] ?? 0));
+        if ($product) {
+            try {
+                activity()->performedOn($product)->withProperties(['update_note' => $product->name . ' - Found it after Not here: stock put back to ' . (float) ($r['before'] ?? 0) . " ({$who})"])->log('stock_changed');
+            } catch (\Throwable $e) { /* log only */ }
+            try { (new \App\Services\NivessaStockNotifier())->push([(int) $product->id], true); } catch (\Throwable $e) { \Log::warning('Found it push failed: ' . $e->getMessage()); }
+        }
     }
 
     /** Money went back on this order: ERP cancel / item cancel refund, or a refund made in Stripe. */
