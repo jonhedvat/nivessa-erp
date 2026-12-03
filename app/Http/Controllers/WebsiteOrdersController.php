@@ -2009,8 +2009,22 @@ class WebsiteOrdersController extends Controller
         if (!preg_match('/^[a-f0-9]{24}$/i', $orderId) || !preg_match('/^[a-f0-9]{24}$/i', $itemId)) {
             return response()->json(['success' => false, 'message' => 'Bad order or item.'], 422);
         }
+        // A second person must check (Sarah, 2026-12-03): anyone except the
+        // one who pressed Can't find. Jon, Luis and Fatteen always can.
         if (!self::canManageOrders()) {
-            return response()->json(['success' => false, 'message' => 'Only Jon, Luis or Fatteen can press Not here. Ask one of them to look.'], 403);
+            $line = $this->websiteApi('GET', "/erp/picks/{$orderId}/items/{$itemId}");
+            if (($line['success'] ?? false) !== true) {
+                return response()->json(['success' => false, 'message' => 'Could not check who marked this item. Nothing was changed. Try again.'], 422);
+            }
+            $markedBy = strtolower(trim((string) ($line['data']['by'] ?? '')));
+            $me = auth()->user();
+            $myNames = array_filter([strtolower(trim(($me->first_name ?? '') . ' ' . ($me->last_name ?? ''))), strtolower(trim((string) ($me->username ?? '')))]);
+            if (($line['data']['status'] ?? '') !== "Can't Find") {
+                return response()->json(['success' => false, 'message' => "This item is not marked Can't find. Nothing was changed."], 422);
+            }
+            if ($markedBy === '' || in_array($markedBy, $myNames, true)) {
+                return response()->json(['success' => false, 'message' => "You marked this Can't find, so someone else has to check. Ask the other shipper, Jon, Luis or Fatteen."], 403);
+            }
         }
         $pid = (int) $request->input('product_id');
         $u = auth()->user();

@@ -916,10 +916,10 @@
                             @elseif($plMissing && $activeTab === 'cant_find')
                               {{-- After talking to the customer: swap for another record (Sarah, 2026-10-21) --}}
                               {{-- Someone found it after all: one tap and it ships (Nick, 2026-10-26) --}}
-                              @include('website-orders.partials.not-here', ['nhOrder' => (string) ($o['pick_progress']['order_id'] ?? ''), 'nhItem' => (string) $pl['item_id'], 'nhPid' => $locPid])
+                              @include('website-orders.partials.not-here', ['nhOrder' => (string) ($o['pick_progress']['order_id'] ?? ''), 'nhItem' => (string) $pl['item_id'], 'nhPid' => $locPid, 'nhBy' => $pl['picked_by'] ?? ''])
                               <button type="button" class="go" onclick="woPick(this, 'Picked')">Found it</button><button type="button" class="go" onclick="woSubOpen('{{ $o['_id'] }}', '{{ $line['id'] }}', {{ json_encode($line['name']) }}, {{ json_encode($customerName) }})">Substitute</button><button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
                             @elseif($plMissing)
-                              @include('website-orders.partials.not-here', ['nhOrder' => (string) ($o['pick_progress']['order_id'] ?? ''), 'nhItem' => (string) $pl['item_id'], 'nhPid' => $locPid])
+                              @include('website-orders.partials.not-here', ['nhOrder' => (string) ($o['pick_progress']['order_id'] ?? ''), 'nhItem' => (string) $pl['item_id'], 'nhPid' => $locPid, 'nhBy' => $pl['picked_by'] ?? ''])
                               <button type="button" class="go" onclick="woPick(this, 'Picked')">Found it</button><button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
                             @elseif($plDone)
                               <button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
@@ -1458,7 +1458,7 @@
                             <div class="wo-pick-state">{{ $plDone ? $plStatus . (!empty($pl['picked_by']) ? ' by ' . $pl['picked_by'] : '') : ($plMissing ? "Can't find" . (!empty($pl['picked_by']) ? ' (' . $pl['picked_by'] . ')' : '') : ($plStatus === 'Pending Arrival' ? 'Pending arrival' : 'Not picked yet')) }}</div>
                             <div class="wo-pick-btns">
                               @if($plMissing)
-                                @include('website-orders.partials.not-here', ['nhOrder' => (string) $dPick['order_id'], 'nhItem' => (string) $pl['item_id'], 'nhPid' => $dPid])
+                                @include('website-orders.partials.not-here', ['nhOrder' => (string) $dPick['order_id'], 'nhItem' => (string) $pl['item_id'], 'nhPid' => $dPid, 'nhBy' => $pl['picked_by'] ?? ''])
                                 <button type="button" class="go" onclick="woPick(this, 'Picked')">Found it</button><button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
                               @elseif($plDone)
                                 <button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>

@@ -1,0 +1,57 @@
+# READ-ONLY diagnostic: Not here button (who can press it, views compile, pick-line read).
+
+name: Diag not here
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Check cancel rules (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 60s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php -l app/Http/Controllers/WebsiteOrdersController.php
+            php artisan tinker --no-ansi <<'PHP'
+            App\User::where('business_id',1)->where('status','active')->where('allow_login',1)->get()->each(function($u){ auth()->setUser($u); $m = App\Http\Controllers\WebsiteOrdersController::canManageOrders(); if ($m || preg_match('/nick|hudson|jon|luis|fatteen/i', $u->first_name)) echo "user #{$u->id} {$u->first_name} {$u->last_name} canCancel+anyNotHere=".($m?'YES':'no')."\n"; });
+            foreach (['website-orders/index.blade.php','website-orders/partials/not-here.blade.php'] as $v) { try { $c = Illuminate\Support\Facades\Blade::compileString(file_get_contents(resource_path('views/'.$v))); $tmp = tempnam(sys_get_temp_dir(),'bl').'.php'; file_put_contents($tmp,$c); exec('php -l '.escapeshellarg($tmp).' 2>&1', $o, $rc); echo "BLADE {$v}: ".($rc===0?'compiles OK':'ERROR '.implode(' ',$o))."\n"; $o=[]; } catch (\Throwable $e) { echo "BLADE {$v}: EXC ".$e->getMessage()."\n"; } }
+            $ctl = app(App\Http\Controllers\WebsiteOrdersController::class); $api = Closure::bind(function($m,$p){ return $this->websiteApi($m,$p,null,30); }, $ctl, get_class($ctl));
+            $found = 0; foreach (['/erp/orders/console', '/erp/discogs/to-ship'] as $src) { $r = $api('GET', $src); echo "SRC {$src}: ".(($r['success'] ?? false) ? count($r['data'] ?? []).' orders' : 'FAIL '.($r['message'] ?? ''))."\n"; foreach (($r['data'] ?? []) as $o) { $pp = $o['pick_progress'] ?? ($o['pick'] ?? []); foreach (($pp['lines'] ?? []) as $pl) { if (($pl['status'] ?? '') === "Can't Find" && $found < 3) { $found++; $g = $api('GET', "/erp/picks/{$pp['order_id']}/items/{$pl['item_id']}"); echo "CANT FIND line {$pl['name']}: page says by=".($pl['picked_by'] ?? '-')." | endpoint says ".json_encode($g['data'] ?? $g)."\n"; } } } }
+            echo "can't-find lines checked: {$found}\n";
+            PHP
+            echo "=== done ==="
