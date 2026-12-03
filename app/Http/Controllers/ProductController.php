@@ -6158,8 +6158,19 @@ class ProductController extends Controller
         // time, before the session-business binding is reliable for AJAX
         // calls — leading to a spurious "Discogs API token not configured"
         // even when the token IS set in Business Settings.
-        $svc = new \App\Services\DiscogsService($business_id);
-        $release = $svc->getReleaseById($id);
+        // Cache the release for a day so re-pasting the same ids (or retries
+        // after a 429) don't spend Discogs' 60/min budget again.
+        $cacheKey = 'massadd-release:' . $id;
+        $cachedPayload = \Cache::get($cacheKey);
+        if ($cachedPayload) {
+            $release = ['data' => $cachedPayload];
+        } else {
+            $svc = new \App\Services\DiscogsService($business_id);
+            $release = $svc->getReleaseById($id);
+            if (empty($release['error']) && !empty($release['data']) && is_object($release['data'])) {
+                \Cache::put($cacheKey, $release['data'], now()->addDay());
+            }
+        }
         if (!empty($release['error'])) {
             return response()->json([
                 'success' => false,
@@ -6237,6 +6248,7 @@ class ProductController extends Controller
 
         return response()->json([
             'success' => true,
+            'cached' => (bool) $cachedPayload,
             'data' => [
                 'name' => $mapped['name'] ?? null,
                 'title' => $mapped['title'] ?? null,

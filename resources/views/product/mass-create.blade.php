@@ -3637,7 +3637,12 @@ a, b, c, d, e</textarea>
                     catch (e) { console.warn('sales-history badge render failed', e); }
 
                     // Underpricing check vs Discogs for this grade (warms the cache for save).
-                    if (price) {
+                    // During a bulk Discogs import the check waits and runs once for all
+                    // rows at the end: per-row checks used a second Discogs call each,
+                    // tripping the 60/min limit and stalling the import (Jon 2026-12-03).
+                    if (price && window.massAddDeferredGuardRows) {
+                        window.massAddDeferredGuardRows.push($row);
+                    } else if (price) {
                         setTimeout(function () {
                             const it = priceGuardItem($row);
                             if (it) runPriceGuard([it]).then(function (res) { if (res) markPriceGuard($row, res[it.idx]); });
@@ -3914,6 +3919,7 @@ a, b, c, d, e</textarea>
         // still trips (e.g. a sync sharing the token).
         let retryQueue = [];
         let rateRound = 0;
+        window.massAddDeferredGuardRows = [];
         const RATE_LIMIT_MAX_ROUNDS = 2;
         const RATE_LIMIT_WAIT_MS = 65000;
 
@@ -3934,8 +3940,26 @@ a, b, c, d, e</textarea>
             </div>`;
         }
 
+        // One price check for every imported row, after the Discogs fetches are done.
+        function runDeferredGuard() {
+            const rows = window.massAddDeferredGuardRows || [];
+            window.massAddDeferredGuardRows = null;
+            const items = [], byIdx = {};
+            rows.forEach(function ($r) {
+                if (!$r.closest('body').length) return;
+                const it = priceGuardItem($r);
+                if (it) { items.push(it); byIdx[it.idx] = $r; }
+            });
+            if (!items.length) return;
+            runPriceGuard(items).then(function (res) {
+                if (!res) return;
+                Object.keys(byIdx).forEach(function (idx) { if (res[idx]) markPriceGuard(byIdx[idx], res[idx]); });
+            });
+        }
+
         function finish() {
             $btn.prop('disabled', false);
+            runDeferredGuard();
 
             // Drop the always-present empty starter row(s) so only the
             // fetched rows remain. A row counts as blank when its Product
@@ -4021,11 +4045,13 @@ a, b, c, d, e</textarea>
                 const id = entry.id;
                 const price = entry.price;
                 $('#discogs_fetch_status').html(`<i class="fa fa-spinner fa-spin"></i> Fetching ${id} (${added + failed + 1}/${total})...`);
+                entry._cached = false;
                 $.ajax({
                     url: "{{ url('product/mass-create/fetch-discogs-release') }}/" + encodeURIComponent(id),
                     type: 'GET',
                     success: function(resp) {
                         if (resp && resp.success) {
+                            entry._cached = !!resp.cached;
                             addRowFromDiscogsData(resp.data, nextMassRowIndex(), price, entry.cond, entry.sleeve)
                                 .then(() => { added++; resolve(false); });
                         } else {
@@ -4091,11 +4117,15 @@ a, b, c, d, e</textarea>
                 $('#discogs_fetch_status').html(`<i class="fa fa-spinner fa-spin"></i> Adding CSV row (${added + failed + 1}/${total})...`);
                 handleCsv(entry).then(() => setTimeout(next, 50));
             } else {
-                // Discogs allows ~60 lookups/min; space requests ~1.1s apart so
+                // Discogs allows ~60 lookups/min; start requests >=1.1s apart so
                 // a normal paste stays under the limit instead of tripping 429.
+                // Time the fetch itself took counts toward the gap, and a release
+                // we already had cached didn't touch Discogs, so no wait.
+                const startedAt = Date.now();
                 handleDiscogs(entry).then(function(rateLimited) {
                     if (rateLimited) { retryQueue.push(entry); }
-                    setTimeout(next, 1100);
+                    const gap = entry._cached ? 0 : Math.max(0, 1100 - (Date.now() - startedAt));
+                    setTimeout(next, gap);
                 });
             }
         }
