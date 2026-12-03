@@ -2286,7 +2286,7 @@ class WebsiteOrdersController extends Controller
         // Internal reason for Jon (never sent to the customer), required (Sarah, 2026-10-16)
         $internal = trim((string) $request->input('internal_note'));
         if (mb_strlen($internal) < 10) {
-            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Write the reason for Jon (what happened and why we refunded) before cancelling. Nothing was cancelled.');
+            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Write the reason for Luis (what happened and why we refunded) before cancelling. Nothing was cancelled.');
         }
 
         // Staff (not admins) must say which team member they asked for help
@@ -2317,7 +2317,7 @@ class WebsiteOrdersController extends Controller
             $picked = self::pickedItemIds($hit[0]);
             $blocked = $itemIds ? array_intersect($itemIds, $picked) : $picked;
             if ($blocked) {
-                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'That item is already marked picked, so it can\'t be cancelled. Ask Sarah or Jon. Nothing was cancelled.');
+                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'That item is already marked picked, so it can\'t be cancelled. Ask Luis or Hudson. Nothing was cancelled.');
             }
         }
 

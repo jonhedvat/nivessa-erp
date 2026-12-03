@@ -417,7 +417,7 @@
         ['title' => 'Hollywood cashier: store floor and rechecks', 'why' => 'Pull what\'s on the sales floor, then check the bins for what Pico couldn\'t find.', 'pills' => [['Store floor', 'to_ship', 'hollywood'], ['Recheck bins', 'recheck_hw', null]], 'bar' => ['hollywood']],
         ['title' => 'Pico cashier: pull at Pico', 'why' => 'Items on the Pico floor.', 'pills' => [['Pico', 'to_ship', 'pico']], 'bar' => ['pico']],
         ['title' => 'Waiting on the customer', 'why' => 'Pulled and ready for pickup, or not in stock yet. Nothing to pull.', 'info' => true, 'pills' => [['Ready for pickup', 'ready_pickup', null], ['Preorders', 'preorders', null]]],
-        ['title' => 'Modify, substitute or refund decision', 'why' => 'Nobody could find these, or the order needs fixing. A manager decides.', 'pills' => [['Orders', 'cant_find', null], ['Discogs to check', 'discogs_old', null]]],
+        ['title' => 'Luis or Hudson: modify, substitute or refund decision', 'why' => 'Nick could not find these, or the order needs fixing. Luis or Hudson looks again and decides.', 'pills' => [['Orders', 'cant_find', null], ['Discogs to check', 'discogs_old', null]]],
       ];
       $woPillCount = function ($p) use ($tabCounts) {
         if ($p[2] === null) return (int) ($tabCounts[$p[1]] ?? 0);
@@ -1585,7 +1585,7 @@
         </select>
         <label>3. Note (required if Other, shown to the customer)</label>
         <input type="text" name="note" placeholder="Optional detail for the customer email" oninput="woCancelReady()">
-        <label>4. Reason for Jon (internal, NOT sent to the customer)</label>
+        <label>4. Reason for Luis (internal, NOT sent to the customer)</label>
         <textarea name="internal_note" id="wo-cancel-internal" rows="3" placeholder="What happened and why we refunded, e.g. couldn't find it at Pico after checking the bins twice" oninput="woCancelReady()" style="width:100%;font-size:14px;padding:8px;border:1px solid #d1d5db;border-radius:6px;color:#000;"></textarea>
         <input type="hidden" name="item_names" id="wo-cancel-item-names" value="">
         @if(!$cancelIsAdmin)
@@ -1731,7 +1731,7 @@
         document.getElementById('wo-cancel-item-select').value = lines.length ? '1' : '0';
         form.dataset.active = String(lines.filter(function (l) { return !l.cancelled; }).length);
         if (!WO_CANCEL_ADMIN && !lines.some(function (l) { return !l.cancelled && !l.gift && !l.picked; })) {
-          alert('Every item on this order is already marked picked, so it can\'t be cancelled. Ask Sarah or Jon.');
+          alert('Every item on this order is already marked picked, so it can\'t be cancelled. Ask Luis or Hudson.');
           return;
         }
         form.dataset.giftLeft = String(lines.filter(function (l) { return !l.cancelled && l.gift; }).length);
@@ -1749,7 +1749,7 @@
           cb.disabled = l.cancelled || l.gift || pickLock;
           var text = document.createElement('span');
           text.textContent = l.name + (l.qty > 1 ? ' x' + l.qty : '') + ' ($' + (l.price * l.qty).toFixed(2) + ')' +
-            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Sarah or Jon)' : '');
+            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Luis or Hudson)' : '');
           if (pickLock) row.style.background = '#f3f4f6';
           if (l.spot) {
             var where = document.createElement('span');
@@ -2135,8 +2135,8 @@
       checks.push(note ? { ok: true, text: 'Step 3: note for the customer written' }
                        : { ok: false, text: 'Step 3: reason is Other, so write a note for the customer' });
     }
-    checks.push(jon >= 10 ? { ok: true, text: 'Step 4: reason for Jon written' }
-      : { ok: false, text: 'Step 4: ' + (jon ? jon + ' of 10 characters, ' + (10 - jon) + ' more needed' : 'reason for Jon is empty (needs at least 10 characters)') });
+    checks.push(jon >= 10 ? { ok: true, text: 'Step 4: reason for Luis written' }
+      : { ok: false, text: 'Step 4: ' + (jon ? jon + ' of 10 characters, ' + (10 - jon) + ' more needed' : 'reason for Luis is empty (needs at least 10 characters)') });
     var helperSel = document.getElementById('wo-cancel-helper');
     if (helperSel) {
       checks.push(helperSel.value ? { ok: true, text: 'Step 5: team member who helped chosen' }
