@@ -571,6 +571,7 @@ class WebsiteOrdersController extends Controller
             'pickupSlaOverdueHours' => self::PICKUP_SLA_OVERDUE_HOURS,
             'cancelIsAdmin' => self::cancelIsAdmin(),
             'cancelHelpers' => self::cancelHelpers(),
+            'canManageOrders' => self::canManageOrders(),
         ]);
     }
 
@@ -2008,6 +2009,9 @@ class WebsiteOrdersController extends Controller
         if (!preg_match('/^[a-f0-9]{24}$/i', $orderId) || !preg_match('/^[a-f0-9]{24}$/i', $itemId)) {
             return response()->json(['success' => false, 'message' => 'Bad order or item.'], 422);
         }
+        if (!self::canManageOrders()) {
+            return response()->json(['success' => false, 'message' => 'Only Jon, Luis or Fatteen can press Not here. Ask one of them to look.'], 403);
+        }
         $pid = (int) $request->input('product_id');
         $u = auth()->user();
         $product = \App\Product::where('business_id', $u->business_id)->where('id', $pid)->first();
@@ -2380,6 +2384,9 @@ class WebsiteOrdersController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        if (!self::canManageOrders()) {
+            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Only Jon, Luis or Fatteen can cancel orders. Ask one of them. Nothing was cancelled.');
+        }
         $reason = (string) $request->input('reason');
         $note = trim((string) $request->input('note'));
         if (!array_key_exists($reason, self::REASONS)) {
@@ -2429,7 +2436,7 @@ class WebsiteOrdersController extends Controller
             $picked = self::pickedItemIds($hit[0]);
             $blocked = $itemIds ? array_intersect($itemIds, $picked) : $picked;
             if ($blocked) {
-                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'That item is already marked picked, so it can\'t be cancelled. Ask Luis or Hudson. Nothing was cancelled.');
+                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'That item is already marked picked, so it can\'t be cancelled. Ask Jon, Luis or Fatteen. Nothing was cancelled.');
             }
         }
 
@@ -2486,6 +2493,19 @@ class WebsiteOrdersController extends Controller
     {
         $u = auth()->user();
         return $u && ($u->can('superadmin') || $u->hasRole('Admin#' . $u->business_id));
+    }
+
+    /**
+     * Who can cancel website orders and press "Not here" (Sarah, 2026-12-03):
+     * Jon, Luis, Fatteen and admins. Not Nick (he presses Can't find, and
+     * cancels too freely), not cashiers.
+     */
+    const ORDER_MANAGERS = ['jon', 'luis', 'fatteen'];
+    public static function canManageOrders(): bool
+    {
+        $u = auth()->user();
+        if (!$u) return false;
+        return self::cancelIsAdmin() || in_array(strtolower(trim((string) $u->first_name)), self::ORDER_MANAGERS, true);
     }
 
     /** Active staff to pick from in "Which team member did you ask for help?" (not yourself). */

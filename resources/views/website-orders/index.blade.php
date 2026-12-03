@@ -417,7 +417,7 @@
         ['title' => 'Hollywood cashier: store floor and rechecks', 'why' => 'Pull what\'s on the sales floor, then check the bins for what Pico couldn\'t find.', 'pills' => [['Store floor', 'to_ship', 'hollywood'], ['Recheck bins', 'recheck_hw', null]], 'bar' => ['hollywood']],
         ['title' => 'Pico cashier: pull at Pico', 'why' => 'Items on the Pico floor.', 'pills' => [['Pico', 'to_ship', 'pico']], 'bar' => ['pico']],
         ['title' => 'Waiting on the customer', 'why' => 'Pulled and ready for pickup, or not in stock yet. Nothing to pull.', 'info' => true, 'pills' => [['Ready for pickup', 'ready_pickup', null], ['Preorders', 'preorders', null]]],
-        ['title' => 'Luis or Hudson: modify, substitute or refund decision', 'why' => 'Nick could not find these, or the order needs fixing. Luis or Hudson looks again and decides.', 'pills' => [['Orders', 'cant_find', null], ['Discogs to check', 'discogs_old', null]]],
+        ['title' => 'Jon, Luis or Fatteen: modify, substitute or refund decision', 'why' => 'Nick could not find these, or the order needs fixing. Jon, Luis or Fatteen looks again and decides.', 'pills' => [['Orders', 'cant_find', null], ['Discogs to check', 'discogs_old', null]]],
       ];
       $woPillCount = function ($p) use ($tabCounts) {
         if ($p[2] === null) return (int) ($tabCounts[$p[1]] ?? 0);
@@ -1592,7 +1592,7 @@
         </select>
         <label>3. Note (required if Other, shown to the customer)</label>
         <input type="text" name="note" placeholder="Optional detail for the customer email" oninput="woCancelReady()">
-        <label>4. Reason for Luis (internal, NOT sent to the customer)</label>
+        <label>4. Reason for Jon, Luis and Fatteen (internal, NOT sent to the customer)</label>
         <textarea name="internal_note" id="wo-cancel-internal" rows="3" placeholder="What happened and why we refunded, e.g. couldn't find it at Pico after checking the bins twice" oninput="woCancelReady()" style="width:100%;font-size:14px;padding:8px;border:1px solid #d1d5db;border-radius:6px;color:#000;"></textarea>
         <input type="hidden" name="item_names" id="wo-cancel-item-names" value="">
         @if(!$cancelIsAdmin)
@@ -1618,6 +1618,7 @@
 
     <script>
       var WO_CANCEL_ADMIN = {{ $cancelIsAdmin ? 'true' : 'false' }};
+      var WO_CAN_MANAGE = {{ !empty($canManageOrders) ? 'true' : 'false' }};
       function woCopyAddr(btn) {
         var t = btn.getAttribute('data-addr') || '';
         var done = function () { var o = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = o; }, 1500); };
@@ -1735,10 +1736,11 @@
           alert('Could not load this order\'s items. Reload the page and use the order\'s ... menu > Cancel order.');
           return;
         }
+        if (!WO_CAN_MANAGE) { alert('Only Jon, Luis or Fatteen can cancel orders. Ask one of them.'); return; }
         document.getElementById('wo-cancel-item-select').value = lines.length ? '1' : '0';
         form.dataset.active = String(lines.filter(function (l) { return !l.cancelled; }).length);
         if (!WO_CANCEL_ADMIN && !lines.some(function (l) { return !l.cancelled && !l.gift && !l.picked; })) {
-          alert('Every item on this order is already marked picked, so it can\'t be cancelled. Ask Luis or Hudson.');
+          alert('Every item on this order is already marked picked, so it can\'t be cancelled. Ask Jon, Luis or Fatteen.');
           return;
         }
         form.dataset.giftLeft = String(lines.filter(function (l) { return !l.cancelled && l.gift; }).length);
@@ -1757,7 +1759,7 @@
           cb.disabled = l.cancelled || l.gift || pickLock || nhLock;
           var text = document.createElement('span');
           text.textContent = l.name + (l.qty > 1 ? ' x' + l.qty : '') + ' ($' + (l.price * l.qty).toFixed(2) + ')' +
-            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Luis or Hudson)' : nhLock ? ' - press "Not here: take out of stock" on this item first' : '');
+            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Jon, Luis or Fatteen)' : nhLock ? ' - press "Not here: take out of stock" on this item first' : '');
           if (pickLock || nhLock) row.style.background = '#f3f4f6';
           if (l.spot) {
             var where = document.createElement('span');
