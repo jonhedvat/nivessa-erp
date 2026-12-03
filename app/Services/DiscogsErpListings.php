@@ -97,9 +97,6 @@ class DiscogsErpListings
             ->where('t.additional_notes', 'like', 'Listed on Discogs (listing %')
             ->select('t.id', 't.additional_notes', 'tsl.product_id', 'tsl.variation_id')
             ->get();
-        if ($rows->isEmpty()) {
-            return 0;
-        }
         $discogsLoc = DB::table('business_locations')->where('business_id', $businessId)
             ->where('name', 'like', '%Discogs%')->orderBy('id')->value('id');
         foreach ($rows as $r) {
