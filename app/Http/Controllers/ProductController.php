@@ -7054,7 +7054,7 @@ class ProductController extends Controller
             // Always show the popup once before listing (Sarah 2026-12-03): a
             // wrong pressing saved on the product used to list silently with no
             // chance to change the release ID. The popup sends confirmed=1.
-            if (!empty($missing) || !$req->boolean('confirmed')) {
+            if (!empty($missing) || empty($req->input('confirmed'))) {
                 return response()->json([
                     'success' => false,
                     'needs_input' => true,
