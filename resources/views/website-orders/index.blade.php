@@ -699,6 +699,7 @@
                 // Lines the Cancel dialog can tick (item-level cancel).
                 // Picked lines are locked for staff (Sarah, 2026-12-03).
                 $cancelPicked = \App\Http\Controllers\WebsiteOrdersController::pickedItemIds($o);
+                $cancelNeedNH = \App\Http\Controllers\WebsiteOrdersController::needsNotHereIds($o);
                 $cancelLines = collect($o['items'] ?? [])->map(fn($it) => [
                   'id' => (string) ($it['_id'] ?? ''),
                   'name' => (($it['is_gift_card'] ?? false) === true || (empty($it['product_id']) && !empty($it['gift_card_amount'])))
@@ -707,6 +708,7 @@
                   'price' => (float) ($it['price'] ?? 0),
                   'cancelled' => !empty($it['cancelled']),
                   'picked' => in_array((string) ($it['_id'] ?? ''), $cancelPicked, true),
+                  'notHere' => in_array((string) ($it['_id'] ?? ''), $cancelNeedNH, true),
                   'gift' => ($it['is_gift_card'] ?? false) === true || (empty($it['product_id']) && !empty($it['gift_card_amount'])),
                   // Where it is (shown in the cancel box) and which store's package it ships in
                   'spot' => empty($it['product_id']) ? '' : \App\Http\Controllers\WebsiteOrdersController::pullSpot($it, $erpLocations[(int) ($it['product_id']['posProductId'] ?? 0)] ?? null),
@@ -917,6 +919,7 @@
                               @include('website-orders.partials.not-here', ['nhOrder' => (string) ($o['pick_progress']['order_id'] ?? ''), 'nhItem' => (string) $pl['item_id'], 'nhPid' => $locPid])
                               <button type="button" class="go" onclick="woPick(this, 'Picked')">Found it</button><button type="button" class="go" onclick="woSubOpen('{{ $o['_id'] }}', '{{ $line['id'] }}', {{ json_encode($line['name']) }}, {{ json_encode($customerName) }})">Substitute</button><button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
                             @elseif($plMissing)
+                              @include('website-orders.partials.not-here', ['nhOrder' => (string) ($o['pick_progress']['order_id'] ?? ''), 'nhItem' => (string) $pl['item_id'], 'nhPid' => $locPid])
                               <button type="button" class="go" onclick="woPick(this, 'Picked')">Found it</button><button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
                             @elseif($plDone)
                               <button type="button" class="undo" onclick="woPick(this, 'Not Picked')">Undo</button>
@@ -1750,11 +1753,12 @@
           cb.value = l.id;
           cb.checked = false;
           var pickLock = l.picked && !l.cancelled && !l.gift && !WO_CANCEL_ADMIN;
-          cb.disabled = l.cancelled || l.gift || pickLock;
+          var nhLock = l.notHere && !l.cancelled;
+          cb.disabled = l.cancelled || l.gift || pickLock || nhLock;
           var text = document.createElement('span');
           text.textContent = l.name + (l.qty > 1 ? ' x' + l.qty : '') + ' ($' + (l.price * l.qty).toFixed(2) + ')' +
-            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Luis or Hudson)' : '');
-          if (pickLock) row.style.background = '#f3f4f6';
+            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Luis or Hudson)' : nhLock ? ' - press "Not here: take out of stock" on this item first' : '');
+          if (pickLock || nhLock) row.style.background = '#f3f4f6';
           if (l.spot) {
             var where = document.createElement('span');
             where.style.cssText = 'display:block;font-size:12px;color:#000;font-weight:600;';

@@ -2411,14 +2411,21 @@ class WebsiteOrdersController extends Controller
             return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Tick at least one item to cancel.');
         }
 
-        // Picked items can't be cancelled by staff, only by an admin
-        // (Sarah, 2026-12-03). Re-check against the live order, not the page.
+        // Re-check against the live order, not the page.
+        $one = $this->websiteApi('GET', '/erp/orders/console?order=' . $id);
+        $hit = ($one['success'] ?? false) ? array_values(array_filter($one['data'] ?? [], fn($x) => ($x['_id'] ?? '') === $id)) : [];
+        if (!$hit) {
+            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Could not check the items on this order, so nothing was cancelled. Try again.');
+        }
+        // Can't find items must get "Not here" first, so the ERP stock is
+        // right before the order is cancelled. Everyone, admins too (Sarah, 2026-12-03).
+        $needNH = self::needsNotHereIds($hit[0]);
+        $nhBlocked = $itemIds ? array_intersect($itemIds, $needNH) : $needNH;
+        if ($nhBlocked) {
+            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Nobody could find an item on this order. Press "Not here: take out of stock" on it first, then cancel. Nothing was cancelled.');
+        }
+        // Picked items can't be cancelled by staff, only by an admin (Sarah, 2026-12-03).
         if (!$isAdmin) {
-            $one = $this->websiteApi('GET', '/erp/orders/console?order=' . $id);
-            $hit = ($one['success'] ?? false) ? array_values(array_filter($one['data'] ?? [], fn($x) => ($x['_id'] ?? '') === $id)) : [];
-            if (!$hit) {
-                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Could not check which items are picked, so nothing was cancelled. Try again.');
-            }
             $picked = self::pickedItemIds($hit[0]);
             $blocked = $itemIds ? array_intersect($itemIds, $picked) : $picked;
             if ($blocked) {
@@ -2492,6 +2499,27 @@ class WebsiteOrdersController extends Controller
             ->orderBy('first_name')->get(['id', 'first_name', 'last_name'])
             ->mapWithKeys(fn($x) => [$x->id => trim($x->first_name . ' ' . $x->last_name)])
             ->filter()->all();
+    }
+
+    /** Order item ids marked Can't Find that are in the ERP but haven't had "Not here" pressed. */
+    public static function needsNotHereIds(array $o): array
+    {
+        $pickOrder = (string) ($o['pick_progress']['order_id'] ?? '');
+        if ($pickOrder === '') return [];
+        $cf = [];
+        foreach (($o['pick_progress']['lines'] ?? []) as $pl) {
+            if (($pl['status'] ?? '') === "Can't Find" && !self::notHereFor($pickOrder, (string) ($pl['item_id'] ?? ''))) {
+                $cf[strtolower(trim((string) ($pl['name'] ?? '')))] = true;
+            }
+        }
+        if (!$cf) return [];
+        $ids = [];
+        foreach (($o['items'] ?? []) as $it) {
+            if (!empty($it['cancelled']) || empty($it['product_id']['posProductId'])) continue;
+            $name = strtolower(trim((string) ($it['product_id']['name'] ?? ($it['product_name'] ?? ''))));
+            if ($name !== '' && isset($cf[$name])) $ids[] = (string) ($it['_id'] ?? '');
+        }
+        return array_values(array_filter($ids));
     }
 
     /** Order item ids whose pick-list line is marked picked (or further along). */
