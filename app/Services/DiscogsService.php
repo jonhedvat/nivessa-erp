@@ -374,7 +374,9 @@ class DiscogsService
             return [
                 'success' => true,
                 'data' => $response['data'],
-                'listing_id' => $response['data']->id ?? null
+                // Discogs answers {"listing_id": ..., "resource_url": ...}; there is
+                // no "id", so the listing number was never saved (fixed 2026-12-03).
+                'listing_id' => $response['data']->listing_id ?? ($response['data']->id ?? null)
             ];
         } catch (\Exception $e) {
             Log::error('Discogs Listing Error: ' . $e->getMessage());
@@ -470,6 +472,22 @@ class DiscogsService
             return [0, ['message' => 'cURL: ' . $err]];
         }
         return [$code, json_decode((string) $resp, true)];
+    }
+
+    /** Seller username for this token (GET /oauth/identity), or ''. */
+    public function identityUsername()
+    {
+        $ch = curl_init($this->baseUrl . 'oauth/identity');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 6);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'User-Agent: NivessaPlaylist/1.0 +https://playlist.nivessa.com',
+            'Authorization: Discogs token=' . $this->token,
+        ]);
+        $data = json_decode((string) curl_exec($ch), true);
+        curl_close($ch);
+        return is_array($data) ? (string) ($data['username'] ?? '') : '';
     }
 
     /** GET one of our listings. Returns [http code, listing array|null]. */

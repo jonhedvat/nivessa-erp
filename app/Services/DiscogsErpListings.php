@@ -111,6 +111,64 @@ class DiscogsErpListings
             self::record($businessId, $r->product_id, $r->variation_id, $discogsLoc, $ids);
             $added += count($ids) - $before;
         }
+        return $added + self::backfillMissingIds($businessId, $discogsLoc);
+    }
+
+    /**
+     * Until 2026-12-03 the button never saved the listing number (Discogs
+     * calls it listing_id, the code read id), so those transfer notes say just
+     * "Listed on Discogs — location: ...". Find those listings among the
+     * newest 300 on Discogs by external_id (= the product SKU). At most once
+     * an hour.
+     */
+    protected static function backfillMissingIds($businessId, $discogsLoc)
+    {
+        $rows = DB::table('transactions as t')
+            ->join('transaction_sell_lines as tsl', 'tsl.transaction_id', '=', 't.id')
+            ->join('products as p', 'p.id', '=', 'tsl.product_id')
+            ->where('t.business_id', $businessId)
+            ->where('t.type', 'sell_transfer')
+            ->where('t.created_at', '>=', '2026-12-01')
+            ->where('t.additional_notes', 'like', 'Listed on Discogs — %')
+            ->select('t.id', 'tsl.product_id', 'tsl.variation_id', 'tsl.quantity', 'p.sku', 'p.discogs_release_id')
+            ->get();
+        // Skip products already tracked (their listings were found before).
+        $rows = $rows->filter(function ($r) {
+            return !DB::table(self::TABLE)->where('product_id', $r->product_id)->exists();
+        });
+        if ($rows->isEmpty() || !\Cache::add('discogs-erp-listings-id-scan', 1, 3600)) {
+            return 0;
+        }
+        $svc = new DiscogsService($businessId);
+        $username = $svc->isConfigured() ? $svc->identityUsername() : '';
+        if ($username === '') {
+            return 0;
+        }
+        $bySku = [];
+        for ($page = 1; $page <= 3; $page++) {
+            $resp = $svc->fetchInventoryPage($username, $page, 100, 'For Sale');
+            if (!is_array($resp) || isset($resp['error'])) break;
+            foreach ((array) ($resp['listings'] ?? []) as $l) {
+                $ext = trim((string) ($l['external_id'] ?? ''));
+                if ($ext !== '') $bySku[$ext][] = $l;
+            }
+            if (count((array) ($resp['listings'] ?? [])) < 100) break;
+        }
+        $added = 0;
+        foreach ($rows as $r) {
+            $want = max(1, (int) $r->quantity);
+            $ids = [];
+            foreach ($bySku[trim((string) $r->sku)] ?? [] as $l) {
+                if (!empty($r->discogs_release_id) && (int) data_get($l, 'release.id') !== (int) $r->discogs_release_id) continue;
+                if (DB::table(self::TABLE)->where('listing_id', (string) $l['id'])->exists()) continue;
+                $ids[] = (string) $l['id'];
+                if (count($ids) >= $want) break;
+            }
+            if ($ids) {
+                self::record($businessId, $r->product_id, $r->variation_id, $discogsLoc, $ids);
+                $added += count($ids);
+            }
+        }
         return $added;
     }
 
