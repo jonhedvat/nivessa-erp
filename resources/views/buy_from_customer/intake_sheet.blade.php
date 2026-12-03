@@ -26,7 +26,9 @@
         }
         $bfcBulkUnits = (int) round($bfcBulkUnits);
         $bfcSingleUnits = (int) round($bfcSingleUnits);
-        $bfcStoreCollection = $bfcBulkUnits >= 100;
+        // Rejected buys (seller said no) open here read-only so staff can see what was offered on.
+        $bfcRejected = $offer->status === 'rejected';
+        $bfcStoreCollection = !$bfcRejected && $bfcBulkUnits >= 100;
         $bfcAllSingles = $bfcBulkUnits === 0 && $bfcSingleUnits > 0;
     @endphp
     <div class="no-print" style="margin-bottom:15px;">
@@ -127,6 +129,11 @@
                     @endif
                 @endif
             </div>
+        @elseif($bfcRejected)
+            <div style="border:3px solid #c62828; background:#ffebee; border-radius:6px; padding:14px 18px; margin-bottom:15px; color:#7f1d1d; font-size:17px;">
+                <strong>No deal — seller said no.</strong> Nothing was bought. These are the items we made an offer on.
+                @if($offer->rejection_reason)<br>Reason: {{ $offer->rejection_reason }}@endif
+            </div>
         @elseif($offer->status === 'draft')
             <div style="border:3px solid #c62828; background:#ffebee; border-radius:6px; padding:14px 18px; margin-bottom:15px; color:#7f1d1d; font-size:17px;">
                 <strong>This buy is NOT finished.</strong> Nothing is paid and no store credit is added until you open it and click Accept and finish buy.
@@ -207,7 +214,7 @@
                         @endif
                     </td>
                 </tr>
-                @if(!$bfcAllSingles)
+                @if(!$bfcAllSingles && !$bfcRejected)
                 <tr>
                     <th style="background:#f9f9f9;">Storage location</th>
                     <td>
@@ -358,7 +365,8 @@
                 </div>
             @endif
 
-            @if($bfcAllSingles)
+            @if($bfcRejected)
+            @elseif($bfcAllSingles)
             <p style="margin-top:25px; border-top:1px solid #ddd; padding-top:15px;">
                 <strong>Instructions:</strong> These items were priced one by one. List them in Mass Add (Send to Mass Add at the top).
             </p>

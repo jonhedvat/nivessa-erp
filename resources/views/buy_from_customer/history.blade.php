@@ -146,6 +146,11 @@
                                         <i class="fa fa-pencil"></i> Continue
                                     </a>
                                 @endif
+                                @if($offer->status === 'rejected')
+                                    <a href="{{ route('buy-from-customer.intake-sheet', $offer->id) }}" class="btn btn-default btn-xs" title="See the items the seller said no to">
+                                        <i class="fa fa-list"></i> View items
+                                    </a>
+                                @endif
                                 @if($offer->status === 'accepted')
                                     <a href="{{ route('buy-from-customer.intake-sheet', $offer->id) }}" class="btn btn-default btn-xs" title="Print the intake sheet for this collection">
                                         <i class="fa fa-print"></i> Intake Sheet
