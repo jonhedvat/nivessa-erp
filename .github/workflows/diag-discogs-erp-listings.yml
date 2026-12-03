@@ -70,12 +70,5 @@ jobs:
             }
             echo 'total rows: ' . \DB::table('discogs_erp_listings')->count() . "\n";
             foreach (\DB::table('transactions')->where('additional_notes','like','%Listed on Discogs%')->orderBy('id','desc')->limit(10)->get(['id','type','created_at','additional_notes']) as $t) { echo "NOTE {$t->id} {$t->type} {$t->created_at} " . mb_substr($t->additional_notes,0,120) . "\n"; }
-            \Cache::forget('discogs-erp-listings-id-scan');
-            $svc = new \App\Services\DiscogsService(1); $u = $svc->identityUsername(); echo "USER [$u]\n";
-            foreach (\DB::table('transactions as t')->join('transaction_sell_lines as tsl','tsl.transaction_id','=','t.id')->join('products as p','p.id','=','tsl.product_id')->where('t.type','sell_transfer')->where('t.additional_notes','like','Listed on Discogs%')->where('t.created_at','>=','2026-12-01')->get(['t.id','p.id as pid','p.sku','p.name','p.discogs_release_id','tsl.quantity']) as $r) { echo "XFER {$r->id} pid={$r->pid} sku={$r->sku} rel={$r->discogs_release_id} qty={$r->quantity} {$r->name}\n"; $skus[] = trim($r->sku); }
-            $resp = $svc->fetchInventoryPage($u, 1, 100, 'For Sale'); echo 'INV ' . (isset($resp['error']) ? json_encode($resp) : count($resp['listings'] ?? [])) . "\n";
-            foreach (array_slice($resp['listings'] ?? [], 0, 8) as $l) { echo "  L {$l['id']} ext=" . ($l['external_id'] ?? '-') . " rel=" . data_get($l,'release.id') . " posted=" . ($l['posted'] ?? '') . "\n"; }
-            foreach ($resp['listings'] ?? [] as $l) { if (in_array(trim((string)($l['external_id'] ?? '')), $skus ?? [], true)) echo "  MATCH {$l['id']} ext={$l['external_id']}\n"; }
-            echo 'backfill now: ' . \App\Services\DiscogsErpListings::backfill(1) . "\n";
             foreach (\DB::table('products')->whereNotNull('discogs_listing_id')->where('updated_at','>=','2026-12-01')->orderBy('updated_at','desc')->limit(10)->get(['id','name','discogs_listing_id','listing_status','updated_at']) as $p) { echo "PROD {$p->id} {$p->discogs_listing_id} {$p->listing_status} {$p->updated_at} {$p->name}\n"; }
             PHP
