@@ -569,6 +569,8 @@ class WebsiteOrdersController extends Controller
             'deskNotes' => self::loadDeskNotes(),
             'summaryFilter' => $overdueOnly || $onlySource !== '' || $shippedSince || $cancelledSince,
             'pickupSlaOverdueHours' => self::PICKUP_SLA_OVERDUE_HOURS,
+            'cancelIsAdmin' => self::cancelIsAdmin(),
+            'cancelHelpers' => self::cancelHelpers(),
         ]);
     }
 
@@ -2287,11 +2289,36 @@ class WebsiteOrdersController extends Controller
             return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Write the reason for Jon (what happened and why we refunded) before cancelling. Nothing was cancelled.');
         }
 
+        // Staff (not admins) must say which team member they asked for help
+        // before cancelling (Sarah, 2026-12-03).
+        $isAdmin = self::cancelIsAdmin();
+        $helperId = (int) $request->input('helper_id');
+        $helpers = self::cancelHelpers();
+        if (!$isAdmin && !isset($helpers[$helperId])) {
+            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Choose which team member you asked for help before cancelling. Nothing was cancelled.');
+        }
+        $helperName = $helpers[$helperId] ?? '';
+
         // Item-level cancel: the dialog sends the ticked lines. An empty
         // pick when there were items to pick is a mistake, not "everything".
         $itemIds = array_values(array_filter((array) $request->input('item_ids', []), 'is_string'));
         if ($request->input('item_select') === '1' && empty($itemIds)) {
             return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Tick at least one item to cancel.');
+        }
+
+        // Picked items can't be cancelled by staff, only by an admin
+        // (Sarah, 2026-12-03). Re-check against the live order, not the page.
+        if (!$isAdmin) {
+            $one = $this->websiteApi('GET', '/erp/orders/console?order=' . $id);
+            $hit = ($one['success'] ?? false) ? array_values(array_filter($one['data'] ?? [], fn($x) => ($x['_id'] ?? '') === $id)) : [];
+            if (!$hit) {
+                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Could not check which items are picked, so nothing was cancelled. Try again.');
+            }
+            $picked = self::pickedItemIds($hit[0]);
+            $blocked = $itemIds ? array_intersect($itemIds, $picked) : $picked;
+            if ($blocked) {
+                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'That item is already marked picked, so it can\'t be cancelled. Ask Sarah or Jon. Nothing was cancelled.');
+            }
         }
 
         // The cancel runs the refund (up to 3 Stripe calls), the customer
@@ -2318,7 +2345,7 @@ class WebsiteOrdersController extends Controller
 
         // Save the internal reason on the order (shown on the order for Jon)
         $this->websiteApi('POST', "/erp/orders/{$id}/refund-note", [
-            'text' => mb_substr($internal, 0, 4000),
+            'text' => mb_substr(($helperName !== '' ? "Asked {$helperName} for help. " : '') . $internal, 0, 4000),
             'changedBy' => trim(auth()->user()->first_name . ' ' . auth()->user()->last_name) ?: auth()->user()->username,
             'items' => array_values(array_filter(array_map('trim', explode('||', (string) $request->input('item_names', ''))))),
         ]);
@@ -2340,6 +2367,44 @@ class WebsiteOrdersController extends Controller
         $needsAttention = $refundReason !== '' && !in_array($refundReason, ['ok', 'not_charged', 'free_order', 'already_refunded'], true);
 
         return redirect()->route('website-orders.index', ['order' => $id])->with($needsAttention ? 'error' : 'status', $message);
+    }
+
+    /** Admins can cancel picked items and skip the "who helped" pick. */
+    public static function cancelIsAdmin(): bool
+    {
+        $u = auth()->user();
+        return $u && ($u->can('superadmin') || $u->hasRole('Admin#' . $u->business_id));
+    }
+
+    /** Active staff to pick from in "Which team member did you ask for help?" (not yourself). */
+    public static function cancelHelpers(): array
+    {
+        $u = auth()->user();
+        if (!$u) return [];
+        return \App\User::where('business_id', $u->business_id)->user()
+            ->where('is_cmmsn_agnt', 0)->where('status', 'active')->where('allow_login', 1)
+            ->where('id', '!=', $u->id)
+            ->orderBy('first_name')->get(['id', 'first_name', 'last_name'])
+            ->mapWithKeys(fn($x) => [$x->id => trim($x->first_name . ' ' . $x->last_name)])
+            ->filter()->all();
+    }
+
+    /** Order item ids whose pick-list line is marked picked (or further along). */
+    public static function pickedItemIds(array $o): array
+    {
+        $done = [];
+        foreach (($o['pick_progress']['lines'] ?? []) as $pl) {
+            if (in_array($pl['status'] ?? '', ['Picked', 'Packed', 'Shipped', 'Dropshipped'], true)) {
+                $done[strtolower(trim((string) ($pl['name'] ?? '')))] = true;
+            }
+        }
+        $ids = [];
+        foreach (($o['items'] ?? []) as $it) {
+            if (!empty($it['cancelled']) || empty($it['product_id'])) continue;
+            $name = strtolower(trim((string) ($it['product_id']['name'] ?? ($it['product_name'] ?? ''))));
+            if ($name !== '' && isset($done[$name])) $ids[] = (string) ($it['_id'] ?? '');
+        }
+        return array_values(array_filter($ids));
     }
 
     /**

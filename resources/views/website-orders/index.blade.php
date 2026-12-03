@@ -697,6 +697,8 @@
                 sort($rowShipDates);
                 $rowShipDate = $rowShipDates[0] ?? null;
                 // Lines the Cancel dialog can tick (item-level cancel).
+                // Picked lines are locked for staff (Sarah, 2026-12-03).
+                $cancelPicked = \App\Http\Controllers\WebsiteOrdersController::pickedItemIds($o);
                 $cancelLines = collect($o['items'] ?? [])->map(fn($it) => [
                   'id' => (string) ($it['_id'] ?? ''),
                   'name' => (($it['is_gift_card'] ?? false) === true || (empty($it['product_id']) && !empty($it['gift_card_amount'])))
@@ -704,6 +706,7 @@
                   'qty' => (int) ($it['quantity'] ?? 1),
                   'price' => (float) ($it['price'] ?? 0),
                   'cancelled' => !empty($it['cancelled']),
+                  'picked' => in_array((string) ($it['_id'] ?? ''), $cancelPicked, true),
                   'gift' => ($it['is_gift_card'] ?? false) === true || (empty($it['product_id']) && !empty($it['gift_card_amount'])),
                   // Where it is (shown in the cancel box) and which store's package it ships in
                   'spot' => empty($it['product_id']) ? '' : \App\Http\Controllers\WebsiteOrdersController::pullSpot($it, $erpLocations[(int) ($it['product_id']['posProductId'] ?? 0)] ?? null),
@@ -1585,7 +1588,16 @@
         <label>4. Reason for Jon (internal, NOT sent to the customer)</label>
         <textarea name="internal_note" id="wo-cancel-internal" rows="3" placeholder="What happened and why we refunded, e.g. couldn't find it at Pico after checking the bins twice" oninput="woCancelReady()" style="width:100%;font-size:14px;padding:8px;border:1px solid #d1d5db;border-radius:6px;color:#000;"></textarea>
         <input type="hidden" name="item_names" id="wo-cancel-item-names" value="">
-        <label>5. Type CANCEL to confirm</label>
+        @if(!$cancelIsAdmin)
+        <label>5. Which team member did you ask for help with this order?</label>
+        <select name="helper_id" id="wo-cancel-helper" onchange="woCancelReady()">
+          <option value="">Choose a team member…</option>
+          @foreach($cancelHelpers as $hid => $hname)
+            <option value="{{ $hid }}">{{ $hname }}</option>
+          @endforeach
+        </select>
+        @endif
+        <label>{{ $cancelIsAdmin ? 5 : 6 }}. Type CANCEL to confirm</label>
         <input type="text" id="wo-cancel-typed" autocomplete="off" placeholder="Type the word CANCEL here" oninput="woCancelReady()">
         {{-- Live checklist: always says what's done and what's still needed (Sarah, 2026-10-29) --}}
         <div id="wo-cancel-checklist" style="margin-top:12px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:6px;font-size:14px;line-height:1.6;color:#000;"></div>
@@ -1598,6 +1610,7 @@
     </dialog>
 
     <script>
+      var WO_CANCEL_ADMIN = {{ $cancelIsAdmin ? 'true' : 'false' }};
       function woCopyAddr(btn) {
         var t = btn.getAttribute('data-addr') || '';
         var done = function () { var o = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = o; }, 1500); };
@@ -1717,6 +1730,10 @@
         }
         document.getElementById('wo-cancel-item-select').value = lines.length ? '1' : '0';
         form.dataset.active = String(lines.filter(function (l) { return !l.cancelled; }).length);
+        if (!WO_CANCEL_ADMIN && !lines.some(function (l) { return !l.cancelled && !l.gift && !l.picked; })) {
+          alert('Every item on this order is already marked picked, so it can\'t be cancelled. Ask Sarah or Jon.');
+          return;
+        }
         form.dataset.giftLeft = String(lines.filter(function (l) { return !l.cancelled && l.gift; }).length);
         var submitBtn = form.querySelector('button[type="submit"]');
         if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Cancel & refund'; }
@@ -1728,10 +1745,12 @@
           cb.name = 'item_ids[]';
           cb.value = l.id;
           cb.checked = false;
-          cb.disabled = l.cancelled || l.gift;
+          var pickLock = l.picked && !l.cancelled && !l.gift && !WO_CANCEL_ADMIN;
+          cb.disabled = l.cancelled || l.gift || pickLock;
           var text = document.createElement('span');
           text.textContent = l.name + (l.qty > 1 ? ' x' + l.qty : '') + ' ($' + (l.price * l.qty).toFixed(2) + ')' +
-            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : '');
+            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Sarah or Jon)' : '');
+          if (pickLock) row.style.background = '#f3f4f6';
           if (l.spot) {
             var where = document.createElement('span');
             where.style.cssText = 'display:block;font-size:12px;color:#000;font-weight:600;';
@@ -2118,8 +2137,14 @@
     }
     checks.push(jon >= 10 ? { ok: true, text: 'Step 4: reason for Jon written' }
       : { ok: false, text: 'Step 4: ' + (jon ? jon + ' of 10 characters, ' + (10 - jon) + ' more needed' : 'reason for Jon is empty (needs at least 10 characters)') });
-    checks.push(typedRaw.toUpperCase() === 'CANCEL' ? { ok: true, text: 'Step 5: CANCEL typed' }
-      : { ok: false, text: 'Step 5: ' + (typedRaw ? '"' + typedRaw + '" is not CANCEL' : 'type the word CANCEL') });
+    var helperSel = document.getElementById('wo-cancel-helper');
+    if (helperSel) {
+      checks.push(helperSel.value ? { ok: true, text: 'Step 5: team member who helped chosen' }
+        : { ok: false, text: 'Step 5: choose which team member you asked for help' });
+    }
+    var cStep = helperSel ? 6 : 5;
+    checks.push(typedRaw.toUpperCase() === 'CANCEL' ? { ok: true, text: 'Step ' + cStep + ': CANCEL typed' }
+      : { ok: false, text: 'Step ' + cStep + ': ' + (typedRaw ? '"' + typedRaw + '" is not CANCEL' : 'type the word CANCEL') });
     return checks;
   }
   function woCancelReady() {
