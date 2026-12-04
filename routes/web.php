@@ -416,6 +416,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/products/bulk-update', 'ProductController@bulkUpdate');
     Route::post('/products/{id}/list-to-ebay', 'EbayListingController@list');
     Route::get('/products/{id}/ebay-preflight', 'EbayListingController@preflight');
+    Route::get('/products/{id}/ebay-photo-candidates', 'EbayListingController@photoCandidates');
+    Route::post('/products/{id}/ebay-photo', 'EbayListingController@usePhoto');
     Route::get('/ebay/listing-readiness', 'EbayListingController@readiness');
     Route::post('/products/{id}/list-to-discogs', 'ProductController@listToDiscogs');
     Route::post('/products/bulk-list-to-ebay', 'EbayListingController@bulkList');

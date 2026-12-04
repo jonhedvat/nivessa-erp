@@ -186,14 +186,14 @@ class EbayProductListingMapper
         $urls = [];
         if (!empty($product->image) && $product->image !== 'default.png'
             && is_file(public_path('uploads/img/' . $product->image))) {
-            $urls[] = $this->toHttps($product->image_url);
+            $urls[] = $this->publicUrl('uploads/img/' . rawurlencode($product->image));
         }
 
         try {
             foreach ($product->media()->orderBy('id')->get() as $m) {
                 if (preg_match('/\.(jpe?g|png|gif|webp)$/i', (string) $m->file_name)
                     && is_file(public_path('uploads/media/' . $m->file_name))) {
-                    $urls[] = $this->toHttps($m->display_url);
+                    $urls[] = $this->publicUrl('uploads/media/' . rawurlencode($m->file_name));
                 }
             }
         } catch (\Throwable $e) {
@@ -209,6 +209,13 @@ class EbayProductListingMapper
         }
 
         return array_slice($urls, 0, 12);
+    }
+
+    /** Public https URL for a file under public/ (APP_URL on prod is http://localhost). */
+    private function publicUrl($path)
+    {
+        $base = rtrim((string) env('EBAY_PUBLIC_IMAGE_BASE', 'https://playlist.nivessa.com'), '/');
+        return $this->toHttps($base . '/' . ltrim($path, '/'));
     }
 
     private function toHttps($url)
@@ -293,7 +300,33 @@ class EbayProductListingMapper
             return $byName;
         }
 
-        return trim((string) ($ebaySettings['default_category_id'] ?? ''));
+        $default = trim((string) ($ebaySettings['default_category_id'] ?? ''));
+        if ($default !== '') {
+            return $default;
+        }
+
+        return $this->suggestedCategoryId($product);
+    }
+
+    /** Last resort: ask eBay which category fits "<category> <artist> <name>". */
+    private function suggestedCategoryId(Product $product)
+    {
+        $catName = (string) Category::where('id', $product->category_id)->value('name');
+        $q = trim($catName . ' ' . ($product->artist ?? '') . ' ' . $product->name);
+        $key = 'ebay-cat-suggest:' . md5(mb_strtolower($q));
+        $hit = Cache::get($key);
+        if ($hit !== null) {
+            return $hit;
+        }
+        try {
+            $id = (new \App\Services\EbayService($product->business_id))->suggestCategoryId($q);
+        } catch (\Throwable $e) {
+            return '';
+        }
+        if ($id !== '') {
+            Cache::put($key, $id, now()->addDays(30));
+        }
+        return $id;
     }
 
     /**

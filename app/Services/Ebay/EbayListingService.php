@@ -49,6 +49,7 @@ class EbayListingService
             'ok' => $result['ok'],
             'errors' => $result['errors'],
             'warnings' => $result['warnings'],
+            'needs_photo' => $draft && empty($draft->image_urls),
             'draft' => $draft ? $draft->toArray() : null,
         ];
     }

@@ -345,6 +345,28 @@
 </div>
 
 <!-- Set / change a product's Discogs release id (inline from the list) -->
+<div class="modal fade" id="ebay_photo_picker_modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title">eBay needs a photo <small class="epp-count"></small></h4>
+            </div>
+            <div class="modal-body text-center">
+                <p class="text-muted epp-query" style="margin-bottom:8px;"></p>
+                <img class="epp-img" src="" alt="" style="max-width:100%;max-height:360px;display:none;margin:0 auto;">
+                <p class="epp-meta text-muted" style="margin-top:8px;font-size:12px;"></p>
+                <p class="epp-msg"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Skip</button>
+                <button type="button" class="btn btn-default epp-next">Choose another</button>
+                <button type="button" class="btn btn-primary epp-use">Use this</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="discogs_id_modal" tabindex="-1" role="dialog" aria-labelledby="discogs_id_modal_label">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
@@ -1933,12 +1955,67 @@
             });
         }
 
+        // No photo on an eBay +List: offer web photos one at a time (Use this / Choose another / Skip).
+        function openEbayPhotoPicker(productId, $link) {
+            var $m = $('#ebay_photo_picker_modal');
+            var list = [], i = 0;
+            function show() {
+                var c = list[i];
+                $m.find('.epp-count').text(list.length ? (i + 1) + ' of ' + list.length : '');
+                if (!c) {
+                    $m.find('.epp-img').hide();
+                    $m.find('.epp-meta').text('');
+                    $m.find('.epp-msg').text(list.length ? 'No more photos. Upload one on the product instead.' : 'No photos found on Discogs or eBay. Upload one on the product instead.');
+                    $m.find('.epp-use, .epp-next').prop('disabled', true);
+                    return;
+                }
+                $m.find('.epp-msg').text('');
+                $m.find('.epp-img').attr('src', c.url).show();
+                $m.find('.epp-meta').text(c.source + ': ' + (c.title || ''));
+                $m.find('.epp-use, .epp-next').prop('disabled', false);
+            }
+            $m.find('.epp-img').hide().attr('src', '');
+            $m.find('.epp-meta, .epp-count').text('');
+            $m.find('.epp-msg').text('Searching Discogs and eBay for a photo...');
+            $m.find('.epp-use, .epp-next').prop('disabled', true);
+            $m.modal('show');
+            $.getJSON('/products/' + productId + '/ebay-photo-candidates').done(function(r) {
+                list = (r && r.candidates) || []; i = 0;
+                $m.find('.epp-query').text(r && r.query ? r.query : '');
+                show();
+            }).fail(function() {
+                $m.find('.epp-msg').text('Photo search failed. Try again in a minute.');
+            });
+            $m.find('.epp-img').off('error').on('error', function() { i++; show(); });
+            $m.find('.epp-next').off('click').on('click', function() { i++; show(); });
+            $m.find('.epp-use').off('click').on('click', function() {
+                var $b = $(this).prop('disabled', true).text('Saving...');
+                $.post('/products/' + productId + '/ebay-photo', { url: list[i].url }).done(function(res) {
+                    $b.text('Use this');
+                    if (!res || !res.success) { toastr.error((res && res.msg) || 'Could not save photo.'); $b.prop('disabled', false); return; }
+                    toastr.success(res.msg);
+                    $m.modal('hide');
+                    if (typeof product_table !== 'undefined') { product_table.ajax.reload(null, false); }
+                    $link.trigger('click'); // re-run the eBay check now that it has a photo
+                }).fail(function(xhr) {
+                    $b.text('Use this').prop('disabled', false);
+                    toastr.error((xhr.responseJSON && xhr.responseJSON.msg) || 'Could not save photo. Try another.');
+                });
+            });
+        }
+
         $(document).on('click', '.list-to-ebay', function(e) {
             e.preventDefault();
             var $link = $(this);
             var productId = $link.data('id');
 
             $.getJSON('/products/' + productId + '/ebay-preflight').done(function(preflight) {
+                if (preflight && !preflight.ok && preflight.needs_photo) {
+                    var other = (preflight.errors || []).filter(function(e) { return e.indexOf('photo') === -1; });
+                    if (other.length) { toastr.warning(other.join(' ')); }
+                    openEbayPhotoPicker(productId, $link);
+                    return;
+                }
                 if (!preflight || !preflight.ok) {
                     var errs = (preflight && preflight.errors) ? preflight.errors.join(' ') : 'This product cannot be listed on eBay.';
                     toastr.error(errs);

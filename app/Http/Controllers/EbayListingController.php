@@ -52,4 +52,102 @@ class EbayListingController extends Controller
         $service = new EbayListingService($this->businessId($request));
         return response()->json($service->readiness());
     }
+
+    /**
+     * Web photo candidates for a product with no photo: Discogs covers for the
+     * artist/title, then eBay listing photos. Staff approve one at a time.
+     */
+    public function photoCandidates(Request $request, $id)
+    {
+        $this->guardListing($request);
+        $bid = $this->businessId($request);
+        $p = \App\Product::where('business_id', $bid)->findOrFail((int) $id);
+        $artist = trim((string) ($p->artist ?? ''));
+        $title = trim((string) $p->name);
+        $catName = (string) \App\Category::where('id', $p->category_id)->value('name');
+        $out = [];
+        $seen = [];
+        $add = function ($url, $source, $label) use (&$out, &$seen) {
+            $url = trim((string) $url);
+            if (stripos($url, 'http://') === 0) $url = 'https://' . substr($url, 7);
+            if ($url === '' || isset($seen[$url]) || !$this->allowedPhotoHost($url)) return;
+            if (preg_match('/spacer\.gif|\/images\/default/i', $url)) return;
+            $seen[$url] = true;
+            $out[] = ['url' => $url, 'source' => $source, 'title' => mb_substr((string) $label, 0, 120)];
+        };
+
+        $isMusic = preg_match('/vinyl|\bcds?\b|cassette|7"|45|\blp/i', $catName);
+        if ($isMusic || $artist !== '') {
+            try {
+                $d = new \App\Services\DiscogsService($bid);
+                $res = $artist !== '' ? $d->getRelease(null, $artist, $title) : $d->getRelease($title);
+                $data = json_decode(json_encode($res['data'] ?? []), true) ?: [];
+                $rows = $data['results'] ?? [];
+                foreach (array_slice($rows, 0, 8) as $r) {
+                    $add($r['cover_image'] ?? '', 'Discogs', ($r['title'] ?? '') . (!empty($r['format']) ? ' (' . implode(', ', (array) $r['format']) . ')' : ''));
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+        try {
+            $e = new \App\Services\EbayService($bid);
+            if ($e->isConfigured()) {
+                $q = trim($artist . ' ' . $title . ($isMusic ? ' ' . preg_replace('/\s*-.*$/', '', $catName) : ''));
+                $res = $e->browseSearch(['q' => mb_substr($q, 0, 100), 'limit' => 12]);
+                foreach (($res['itemSummaries'] ?? []) as $it) {
+                    $add($it['image']['imageUrl'] ?? '', 'eBay', $it['title'] ?? '');
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        return response()->json(['candidates' => $out, 'query' => trim($artist . ' - ' . $title, ' -')]);
+    }
+
+    /** Save an approved web photo as the product's photo. */
+    public function usePhoto(Request $request, $id)
+    {
+        $this->guardListing($request);
+        $bid = $this->businessId($request);
+        $p = \App\Product::where('business_id', $bid)->findOrFail((int) $id);
+        $url = trim((string) $request->input('url'));
+        if (!$this->allowedPhotoHost($url)) {
+            return response()->json(['success' => false, 'msg' => 'That photo source is not allowed.'], 422);
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 6,
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_USERAGENT => 'NivessaPlaylist/1.0 +https://playlist.nivessa.com',
+        ]);
+        $bytes = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if (!$bytes || $code !== 200 || strlen($bytes) > 12 * 1024 * 1024) {
+            return response()->json(['success' => false, 'msg' => 'Could not download that photo. Try another.'], 422);
+        }
+        $info = @getimagesizefromstring($bytes);
+        $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? null;
+        if (!$info || !$ext || $info[0] < 150 || $info[1] < 150) {
+            return response()->json(['success' => false, 'msg' => 'That photo is too small or not a JPG/PNG/GIF. Try another.'], 422);
+        }
+        $name = time() . '_' . $p->id . '_web.' . $ext;
+        $dir = public_path('uploads/' . config('constants.product_img_path'));
+        if (!is_dir($dir)) @mkdir($dir, 0775, true);
+        if (file_put_contents($dir . '/' . $name, $bytes) === false) {
+            return response()->json(['success' => false, 'msg' => 'Could not save the photo on the server.'], 500);
+        }
+        $p->image = $name;
+        $p->save();
+        return response()->json(['success' => true, 'msg' => 'Photo saved to the product.']);
+    }
+
+    private function allowedPhotoHost($url)
+    {
+        if (stripos((string) $url, 'https://') !== 0) return false;
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        return in_array($host, ['i.discogs.com', 'img.discogs.com', 'i.ebayimg.com'], true);
+    }
 }

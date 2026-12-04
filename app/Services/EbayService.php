@@ -265,6 +265,27 @@ class EbayService
         ]);
     }
 
+    /**
+     * eBay's own best-guess leaf category for a title (Taxonomy API, US tree 0).
+     * App token, no seller consent. Returns '' when nothing comes back.
+     */
+    public function suggestCategoryId(string $q): string
+    {
+        $q = trim(mb_substr($q, 0, 300));
+        if ($q === '') {
+            return '';
+        }
+        $token = $this->getOAuthToken()['access_token'];
+        $res = $this->makeRequest($this->baseUrl . '/commerce/taxonomy/v1/category_tree/0/get_category_suggestions', [
+            'headers' => [
+                'Authorization' => 'Bearer ' . $token,
+                'Content-Type' => 'application/json',
+            ],
+            'query' => ['q' => $q],
+        ]);
+        return (string) ($res['categorySuggestions'][0]['category']['categoryId'] ?? '');
+    }
+
     public function getProductPrice(string $query, ?string $gtin = null, ?string $categoryIds = null, ?string $compatibilityFilter = null): array
     {
         $results = $this->searchProducts($query, $gtin, $categoryIds, $compatibilityFilter);
