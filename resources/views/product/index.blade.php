@@ -353,7 +353,11 @@
                 <h4 class="modal-title">eBay needs a photo <small class="epp-count"></small></h4>
             </div>
             <div class="modal-body text-center">
-                <p class="text-muted epp-query" style="margin-bottom:8px;"></p>
+                <form class="epp-search" style="display:flex;gap:6px;margin-bottom:6px;">
+                    <input type="text" class="form-control epp-q" placeholder="Search words, a Discogs release link, or paste an image link">
+                    <button type="submit" class="btn btn-default"><i class="fa fa-search"></i> Search</button>
+                </form>
+                <p class="text-muted" style="font-size:11px;margin-bottom:8px;">Tip: add year, label or format (e.g. "1990 LP Columbia"). A Discogs release link shows every photo of that exact release.</p>
                 <img class="epp-img" src="" alt="" style="max-width:100%;max-height:360px;display:none;margin:0 auto;">
                 <p class="epp-meta text-muted" style="margin-top:8px;font-size:12px;"></p>
                 <p class="epp-msg"></p>
@@ -1965,7 +1969,7 @@
                 if (!c) {
                     $m.find('.epp-img').hide();
                     $m.find('.epp-meta').text('');
-                    $m.find('.epp-msg').text(list.length ? 'No more photos. Upload one on the product instead.' : 'No photos found on Discogs or eBay. Upload one on the product instead.');
+                    $m.find('.epp-msg').text(list.length ? 'No more photos. Try different words above, or paste a link.' : 'No photos found. Try different words above, or paste a Discogs release or image link.');
                     $m.find('.epp-use, .epp-next').prop('disabled', true);
                     return;
                 }
@@ -1974,18 +1978,27 @@
                 $m.find('.epp-meta').text(c.source + ': ' + (c.title || ''));
                 $m.find('.epp-use, .epp-next').prop('disabled', false);
             }
-            $m.find('.epp-img').hide().attr('src', '');
-            $m.find('.epp-meta, .epp-count').text('');
-            $m.find('.epp-msg').text('Searching Discogs and eBay for a photo...');
-            $m.find('.epp-use, .epp-next').prop('disabled', true);
-            $m.modal('show');
-            $.getJSON('/products/' + productId + '/ebay-photo-candidates').done(function(r) {
-                list = (r && r.candidates) || []; i = 0;
-                $m.find('.epp-query').text(r && r.query ? r.query : '');
-                show();
-            }).fail(function() {
-                $m.find('.epp-msg').text('Photo search failed. Try again in a minute.');
+            function load(q) {
+                $m.find('.epp-img').hide().attr('src', '');
+                $m.find('.epp-meta, .epp-count').text('');
+                $m.find('.epp-msg').text('Searching for photos...');
+                $m.find('.epp-use, .epp-next').prop('disabled', true);
+                $.getJSON('/products/' + productId + '/ebay-photo-candidates', q ? { q: q } : {}).done(function(r) {
+                    list = (r && r.candidates) || []; i = 0;
+                    if (!q && r && r.query) { $m.find('.epp-q').val(r.query); }
+                    show();
+                }).fail(function() {
+                    $m.find('.epp-msg').text('Photo search failed. Try again in a minute.');
+                });
+            }
+            $m.find('.epp-q').val('');
+            $m.find('.epp-search').off('submit').on('submit', function(ev) {
+                ev.preventDefault();
+                var q = $.trim($m.find('.epp-q').val());
+                if (q) { load(q); }
             });
+            $m.modal('show');
+            load('');
             $m.find('.epp-img').off('error').on('error', function() { i++; show(); });
             $m.find('.epp-next').off('click').on('click', function() { i++; show(); });
             $m.find('.epp-use').off('click').on('click', function() {

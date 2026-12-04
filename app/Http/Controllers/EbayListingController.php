@@ -70,6 +70,7 @@ class EbayListingController extends Controller
         $catName = (string) \App\Category::where('id', $p->category_id)->value('name');
         $out = [];
         $seen = [];
+        $custom = trim((string) $request->query('q', ''));
         $add = function ($url, $source, $label) use (&$out, &$seen) {
             $url = trim((string) $url);
             if (stripos($url, 'http://') === 0) $url = 'https://' . substr($url, 7);
@@ -81,6 +82,53 @@ class EbayListingController extends Controller
         };
 
         $isMusic = preg_match('/vinyl|\bcds?\b|cassette|7"|45|\blp/i', $catName);
+
+        if ($custom !== '') {
+            // Pasted image link from anywhere on the web.
+            if (preg_match('#^https?://\S+$#i', $custom) && !preg_match('#discogs\.com/.*(release|master)/#i', $custom)) {
+                if ($this->publicHostIp($custom)) {
+                    $out[] = ['url' => $custom, 'source' => 'Link', 'title' => 'Pasted link'];
+                }
+                return response()->json(['candidates' => $out, 'query' => $custom]);
+            }
+            try {
+                $d = new \App\Services\DiscogsService($bid);
+                // Discogs release link or number: every photo of that release.
+                if (preg_match('#release/(\d+)#i', $custom, $mm) || preg_match('/^r?(\d{3,})$/i', $custom, $mm)) {
+                    $res = $d->getReleaseById((int) $mm[1]);
+                    $data = json_decode(json_encode($res['data'] ?? []), true) ?: [];
+                    $label = trim(($data['artists_sort'] ?? '') . ' - ' . ($data['title'] ?? ''), ' -');
+                    foreach (($data['images'] ?? []) as $n => $img) {
+                        $add($img['uri'] ?? '', 'Discogs', $label . ' (photo ' . ($n + 1) . ')');
+                    }
+                } elseif (preg_match('#master/(\d+)#i', $custom, $mm) && ($rid = $d->getMasterMainRelease((int) $mm[1]))) {
+                    $data = json_decode(json_encode($d->getReleaseById((int) $rid)['data'] ?? []), true) ?: [];
+                    foreach (($data['images'] ?? []) as $n => $img) {
+                        $add($img['uri'] ?? '', 'Discogs', ($data['title'] ?? '') . ' (photo ' . ($n + 1) . ')');
+                    }
+                } else {
+                    $data = json_decode(json_encode($d->getRelease($custom)['data'] ?? []), true) ?: [];
+                    foreach (array_slice($data['results'] ?? [], 0, 10) as $r) {
+                        $add($r['cover_image'] ?? '', 'Discogs', ($r['title'] ?? '') . (!empty($r['format']) ? ' (' . implode(', ', (array) $r['format']) . ')' : ''));
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+            if (!preg_match('#discogs\.com|^r?\d{3,}$#i', $custom)) {
+                try {
+                    $e = new \App\Services\EbayService($bid);
+                    if ($e->isConfigured()) {
+                        $res = $e->browseSearch(['q' => mb_substr($custom, 0, 100), 'limit' => 15]);
+                        foreach (($res['itemSummaries'] ?? []) as $it) {
+                            $add($it['image']['imageUrl'] ?? '', 'eBay', $it['title'] ?? '');
+                        }
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+            return response()->json(['candidates' => $out, 'query' => $custom]);
+        }
+
         if ($isMusic || $artist !== '') {
             try {
                 $d = new \App\Services\DiscogsService($bid);
@@ -127,11 +175,16 @@ class EbayListingController extends Controller
         $bid = $this->businessId($request);
         $p = \App\Product::where('business_id', $bid)->findOrFail((int) $id);
         $url = trim((string) $request->input('url'));
-        if (!$this->allowedPhotoHost($url)) {
-            return response()->json(['success' => false, 'msg' => 'That photo source is not allowed.'], 422);
+        $ip = $this->publicHostIp($url);
+        if (!$ip) {
+            return response()->json(['success' => false, 'msg' => 'That link is not a public web address.'], 422);
         }
+        $parts = parse_url($url);
+        $port = (int) ($parts['port'] ?? (strtolower($parts['scheme']) === 'https' ? 443 : 80));
         $ch = curl_init($url);
         curl_setopt_array($ch, [
+            CURLOPT_RESOLVE => [$parts['host'] . ':' . $port . ':' . $ip], // pin the checked IP
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_CONNECTTIMEOUT => 6,
@@ -158,6 +211,17 @@ class EbayListingController extends Controller
         $p->image = $name;
         $p->save();
         return response()->json(['success' => true, 'msg' => 'Photo saved to the product.']);
+    }
+
+    /** Resolved public IPv4 for an http(s) URL, or null for private/internal hosts. */
+    private function publicHostIp($url)
+    {
+        if (!preg_match('#^https?://#i', (string) $url)) return null;
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($host === '' || $host === 'localhost') return null;
+        $ip = filter_var($host, FILTER_VALIDATE_IP) ? $host : gethostbyname($host);
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return null;
+        return $ip;
     }
 
     private function allowedPhotoHost($url)
