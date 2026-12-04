@@ -64,6 +64,9 @@ class EbayListingController extends Controller
         $p = \App\Product::where('business_id', $bid)->findOrFail((int) $id);
         $artist = trim((string) ($p->artist ?? ''));
         $title = trim((string) $p->name);
+        if ($artist !== '') { // names often repeat the artist: "Artist - Artist – Title"
+            $title = trim(preg_replace('/^(' . preg_quote($artist, '/') . '\s*[-–—:]\s*)+/iu', '', $title)) ?: $title;
+        }
         $catName = (string) \App\Category::where('id', $p->category_id)->value('name');
         $out = [];
         $seen = [];
@@ -84,6 +87,10 @@ class EbayListingController extends Controller
                 $res = $artist !== '' ? $d->getRelease(null, $artist, $title) : $d->getRelease($title);
                 $data = json_decode(json_encode($res['data'] ?? []), true) ?: [];
                 $rows = $data['results'] ?? [];
+                if (!$rows && $artist !== '') {
+                    $data = json_decode(json_encode($d->getRelease($artist . ' ' . $title)['data'] ?? []), true) ?: [];
+                    $rows = $data['results'] ?? [];
+                }
                 foreach (array_slice($rows, 0, 8) as $r) {
                     $add($r['cover_image'] ?? '', 'Discogs', ($r['title'] ?? '') . (!empty($r['format']) ? ' (' . implode(', ', (array) $r['format']) . ')' : ''));
                 }
