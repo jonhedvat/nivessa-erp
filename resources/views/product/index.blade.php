@@ -1985,7 +1985,11 @@
                 dataType: 'json'
             }).done(function(result) {
                 if (result && result.success) {
-                    toastr.success(result.msg || 'Listed on eBay.');
+                    if (result.listing_id) {
+                        toastr.success('<a href="https://www.ebay.com/itm/' + encodeURIComponent(result.listing_id) + '" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;">View it on eBay</a>', 'Listed on eBay', { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: false });
+                    } else {
+                        toastr.success(result.msg || 'Listed on eBay.');
+                    }
                     if (typeof product_table !== 'undefined') {
                         product_table.ajax.reload(null, false);
                     }

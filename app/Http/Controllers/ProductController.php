@@ -1127,7 +1127,7 @@ class ProductController extends Controller
                 })
                 ->addColumn('list_ebay', function ($row) use ($ebayListingReady) {
                     if (!empty($row->ebay_listing_id)) {
-                        return '<span class="label label-success" title="eBay listing ID: ' . e($row->ebay_listing_id) . '">Listed</span>';
+                        return '<a href="https://www.ebay.com/itm/' . rawurlencode($row->ebay_listing_id) . '" target="_blank" rel="noopener" class="label label-success" title="Open on eBay (listing ' . e($row->ebay_listing_id) . ')">Listed ↗</a>';
                     }
                     if (!$ebayListingReady) {
                         return '<span class="btn btn-xs btn-default disabled" title="Connect eBay seller at /admin/ebay-seller first"><i class="fa fa-shopping-cart"></i> eBay</span>';
