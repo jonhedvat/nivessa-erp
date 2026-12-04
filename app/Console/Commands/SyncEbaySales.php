@@ -47,7 +47,7 @@ class SyncEbaySales extends Command
             ?: DB::table('contacts')->where('business_id', $bid)->whereIn('type', ['customer', 'both'])->whereNull('deleted_at')->orderBy('id')->value('id');
 
         $after = now()->subDays($days)->utc()->format('Y-m-d\TH:i:s.000\Z');
-        $before = now()->addMinutes(5)->utc()->format('Y-m-d\TH:i:s.000\Z');
+        $before = now()->subMinute()->utc()->format('Y-m-d\TH:i:s.000\Z');
         $tot = ['created' => 0, 'dup' => 0, 'not_erp' => 0, 'unpaid' => 0];
 
         for ($offset = 0, $i = 0; $i < 20; $i++) {
