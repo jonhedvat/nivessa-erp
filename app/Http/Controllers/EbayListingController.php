@@ -24,7 +24,7 @@ class EbayListingController extends Controller
     {
         $this->guardListing($request);
         $service = new EbayListingService($this->businessId($request));
-        $result = $service->listProduct((int) $id);
+        $result = $service->listProduct((int) $id, $request->input('location_id') ? (int) $request->input('location_id') : null);
         return response()->json($result);
     }
 
@@ -40,7 +40,7 @@ class EbayListingController extends Controller
     {
         $this->guardListing($request);
         $service = new EbayListingService($this->businessId($request));
-        return response()->json($service->preflight((int) $id));
+        return response()->json($service->preflight((int) $id, $request->query('location_id') ? (int) $request->query('location_id') : null));
     }
 
     public function readiness(Request $request)

@@ -531,7 +531,7 @@ class EbayInventoryApiClient
      * Physical retail stores that ship eBay orders (Pico, Hollywood).
      * Virtual marketplace bins (Discogs/eBay Warehouse) are excluded.
      */
-    protected function erpShipFromLocations(array $columns = ['*'])
+    public function erpShipFromLocations(array $columns = ['*'])
     {
         return \App\BusinessLocation::where('business_id', $this->businessId)
             ->active()
@@ -648,10 +648,17 @@ class EbayInventoryApiClient
 
     private function sellerApiRequest($method, $path, $token, $jsonBody = null, array $extraHeaders = [])
     {
+        // eBay rejects offer/publish calls without a valid Content-Language
+        // ("Invalid value for header Content-Language"), so send it on every call.
+        $extraHeaders = array_values(array_filter($extraHeaders, function ($h) {
+            return stripos($h, 'content-language:') !== 0 && stripos($h, 'accept-language:') !== 0;
+        }));
         $headers = array_merge([
             'Authorization: Bearer ' . $token,
             'Accept: application/json',
             'Content-Type: application/json',
+            'Content-Language: en-US',
+            'Accept-Language: en-US',
         ], $extraHeaders);
 
         $baseUrl = $this->ebayService->getApiBaseUrl();

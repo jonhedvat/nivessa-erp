@@ -40,9 +40,9 @@ class EbayListingService
      * @param int $productId
      * @return array
      */
-    public function preflight($productId)
+    public function preflight($productId, $locationId = null)
     {
-        $draft = $this->mapper->fromProductId($productId, $this->businessId);
+        $draft = $this->mapper->fromProductId($productId, $this->businessId, $locationId);
         $result = $this->validator->validate($draft, true);
 
         return [
@@ -50,6 +50,7 @@ class EbayListingService
             'errors' => $result['errors'],
             'warnings' => $result['warnings'],
             'needs_photo' => $draft && empty($draft->image_urls),
+            'locations' => $this->shipFromChoices($productId),
             'draft' => $draft ? $draft->toArray() : null,
         ];
     }
@@ -70,9 +71,23 @@ class EbayListingService
      * @param int $productId
      * @return array
      */
-    public function listProduct($productId)
+    /** Ship-from stores for the popup dropdown, with this product's stock at each. */
+    private function shipFromChoices($productId)
     {
-        $draft = $this->mapper->fromProductId($productId, $this->businessId);
+        try {
+            $qty = \DB::table('variation_location_details')->where('product_id', (int) $productId)
+                ->groupBy('location_id')->pluck(\DB::raw('SUM(qty_available)'), 'location_id');
+            return $this->apiClient->erpShipFromLocations(['id', 'name'])->map(function ($l) use ($qty) {
+                return ['id' => (int) $l->id, 'name' => $l->name, 'qty' => (int) ($qty[$l->id] ?? 0)];
+            })->values()->all();
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    public function listProduct($productId, $locationId = null)
+    {
+        $draft = $this->mapper->fromProductId($productId, $this->businessId, $locationId);
         $validation = $this->validator->validate($draft, false);
 
         if (!$validation['ok']) {

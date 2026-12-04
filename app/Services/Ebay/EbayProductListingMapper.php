@@ -28,17 +28,17 @@ class EbayProductListingMapper
      * @param int $businessId
      * @return EbayListingDraft|null
      */
-    public function fromProductId($productId, $businessId)
+    public function fromProductId($productId, $businessId, $locationId = null)
     {
         $product = Product::where('business_id', $businessId)->find($productId);
         if (!$product) {
             return null;
         }
 
-        return $this->fromProduct($product, $businessId);
+        return $this->fromProduct($product, $businessId, $locationId);
     }
 
-    public function fromProduct(Product $product, $businessId)
+    public function fromProduct(Product $product, $businessId, $locationId = null)
     {
         $settings = $this->businessUtil->getApiSettings($businessId);
         $ebaySettings = $settings['ebay'] ?? [];
@@ -50,7 +50,12 @@ class EbayProductListingMapper
             ->orderBy('id')
             ->first();
 
-        $shipFrom = $this->resolveShipFromLocation($product, $variation, $ebaySettings);
+        $shipFrom = $locationId
+            ? $this->chosenShipFromLocation((int) $locationId, $variation, $ebaySettings, $businessId)
+            : null;
+        if (!$shipFrom) {
+            $shipFrom = $this->resolveShipFromLocation($product, $variation, $ebaySettings);
+        }
 
         $draft = new EbayListingDraft();
         $draft->product_id = (int) $product->id;
@@ -164,6 +169,25 @@ class EbayProductListingMapper
             'erp_location_name' => null,
             'merchant_location_key' => $fallbackKey,
             'quantity' => $totalQty,
+        ];
+    }
+
+    /** Store picked in the List-on-eBay popup. */
+    private function chosenShipFromLocation($locationId, $variation, array $ebaySettings, $businessId)
+    {
+        $loc = \App\BusinessLocation::where('business_id', $businessId)->find($locationId);
+        if (!$loc) {
+            return null;
+        }
+        $locationMap = $ebaySettings['location_map'] ?? [];
+        $qty = $variation
+            ? (int) $variation->variation_location_details->where('location_id', $loc->id)->sum('qty_available')
+            : 0;
+        return [
+            'erp_location_id' => (int) $loc->id,
+            'erp_location_name' => $loc->name,
+            'merchant_location_key' => $locationMap[(string) $loc->id] ?? EbayInventoryApiClient::merchantKeyForLocationName($loc->name, $loc->id),
+            'quantity' => max(1, $qty),
         ];
     }
 

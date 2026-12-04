@@ -345,6 +345,36 @@
 </div>
 
 <!-- Set / change a product's Discogs release id (inline from the list) -->
+<div class="modal fade" id="ebay_list_confirm_modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title">List this product on eBay?</h4>
+            </div>
+            <div class="modal-body">
+                <div style="display:flex;gap:12px;align-items:flex-start;">
+                    <img class="elc-img" src="" alt="" style="width:90px;height:90px;object-fit:cover;display:none;">
+                    <div>
+                        <strong class="elc-title"></strong>
+                        <div class="elc-price text-muted"></div>
+                    </div>
+                </div>
+                <div class="form-group elc-location-row" style="margin-top:12px;">
+                    <label>Ships from</label>
+                    <select class="form-control elc-location"></select>
+                </div>
+                <p class="text-warning elc-warn" style="display:none;"></p>
+                <p class="text-muted" style="font-size:12px;margin:0;">This creates a real, live eBay listing.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary elc-go">List on eBay</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="ebay_photo_picker_modal" tabindex="-1" role="dialog">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
@@ -1930,7 +1960,7 @@
             return false;
         });
 
-        function runEbayList(productId, $link) {
+        function runEbayList(productId, $link, locationId) {
             var $icon = $link.find('i');
             var originalIcon = 'fa-shopping-cart';
             $icon.removeClass('fa-shopping-cart').addClass('fa-spinner fa-spin');
@@ -1939,7 +1969,7 @@
             $.ajax({
                 url: '/products/' + productId + '/list-to-ebay',
                 method: 'POST',
-                data: {},
+                data: locationId ? { location_id: locationId } : {},
                 dataType: 'json'
             }).done(function(result) {
                 if (result && result.success) {
@@ -1957,6 +1987,28 @@
                 $icon.removeClass('fa-spinner fa-spin').addClass(originalIcon);
                 $link.css('pointer-events', '');
             });
+        }
+
+        // "List on eBay?" popup: pick which store it ships from, then list.
+        function openEbayListConfirm(productId, $link, preflight) {
+            var $m = $('#ebay_list_confirm_modal');
+            var d = preflight.draft || {};
+            var $sel = $m.find('.elc-location').empty();
+            (preflight.locations || []).forEach(function(l) {
+                $sel.append($('<option>').val(l.id).text(l.name + ' (' + l.qty + ' in stock)'));
+            });
+            if (d.erp_location_id) { $sel.val(String(d.erp_location_id)); }
+            $m.find('.elc-location-row').toggle((preflight.locations || []).length > 0);
+            $m.find('.elc-title').text(d.title || '');
+            $m.find('.elc-price').text(d.price ? '$' + parseFloat(d.price).toFixed(2) : '');
+            $m.find('.elc-img').attr('src', (d.image_urls && d.image_urls[0]) || '').toggle(!!(d.image_urls && d.image_urls[0]));
+            var warns = (preflight.warnings || []).filter(function(w) { return w.indexOf('Will list from') !== 0; });
+            $m.find('.elc-warn').text(warns.join(' ')).toggle(warns.length > 0);
+            $m.find('.elc-go').off('click').on('click', function() {
+                $m.modal('hide');
+                runEbayList(productId, $link, $sel.val());
+            });
+            $m.modal('show');
         }
 
         // No photo on an eBay +List: offer web photos one at a time (Use this / Choose another / Skip).
@@ -2034,14 +2086,7 @@
                     toastr.error(errs);
                     return;
                 }
-                var confirmMsg = 'List this product on eBay? This creates a real, live listing.';
-                if (preflight.warnings && preflight.warnings.length) {
-                    confirmMsg += '\n\n' + preflight.warnings.join('\n');
-                }
-                if (!confirm(confirmMsg)) {
-                    return;
-                }
-                runEbayList(productId, $link);
+                openEbayListConfirm(productId, $link, preflight);
             }).fail(function(xhr) {
                 toastr.error('Preflight check failed: ' + (xhr.statusText || xhr.status));
             });
