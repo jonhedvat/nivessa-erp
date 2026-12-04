@@ -367,7 +367,7 @@
                 <div class="form-group">
                     <label>Bin # <span class="text-danger">*</span></label>
                     <input type="text" class="form-control elc-bin" maxlength="80" placeholder="e.g. HW 12B">
-                    <small class="text-muted">Where this copy sits, so it can be pulled when it sells.</small>
+                    <small class="text-muted">Saved on the product and added to the end of the eBay description ("Bin: ..."), like the Discogs location.</small>
                 </div>
                 <p class="text-warning elc-warn" style="display:none;"></p>
                 <p class="text-muted" style="font-size:12px;margin:0;">This creates a real, live eBay listing.</p>

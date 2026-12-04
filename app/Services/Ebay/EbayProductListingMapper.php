@@ -62,6 +62,11 @@ class EbayProductListingMapper
         $draft->sku = $this->resolveSku($variation, $product);
         $draft->title = $this->resolveTitle($product);
         $draft->description = trim((string) ($product->product_description ?: $product->name));
+        // Bin goes at the end of the description (like the Discogs location) so it can be pulled when it sells.
+        $bin = trim((string) ($product->bin_position ?? '')) ?: trim((string) ($product->listing_location ?? ''));
+        if ($bin !== '') {
+            $draft->description .= '<br><br>Bin: ' . e($bin);
+        }
         $draft->price = $variation ? (float) $variation->sell_price_inc_tax : 0;
         $draft->currency = $this->resolveCurrency($businessId);
         $draft->quantity = $shipFrom['quantity'];
