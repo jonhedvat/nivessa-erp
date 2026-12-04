@@ -409,6 +409,8 @@ class EbayProductListingMapper
     /**
      * Packed shipping weight + box by format (eBay calculated shipping needs it).
      * Weights include the mailer: LP ~1.5 lb, 7" / CD / DVD ~8 oz, cassette ~6 oz.
+     * Always PACKAGE_THICK_ENVELOPE: MAILING_BOX/LETTER pass the inventory call but
+     * publish rejects them for our shipping policy (err 216305 MailingBoxes).
      */
     private function resolvePackage(Product $product, $categoryId)
     {
@@ -424,7 +426,7 @@ class EbayProductListingMapper
             return $box(0.5, 8, 8, 1);
         }
         if (preg_match('/vinyl|\blp\b/', $catName) || $categoryId === '176985') {
-            return $box(1.5, 13, 13, 1, 'MAILING_BOX');
+            return $box(1.5, 13, 13, 1);
         }
         if (preg_match('/cassette/', $catName) || $categoryId === '176983') {
             return $box(0.375, 6, 4, 1);
@@ -436,9 +438,9 @@ class EbayProductListingMapper
             return $box(0.75, 9, 5, 2);
         }
         if (preg_match('/card/', $catName)) {
-            return $box(0.25, 6, 4, 1, 'LETTER');
+            return $box(0.25, 6, 4, 1);
         }
-        return $box(1.5, 12, 10, 3, 'MAILING_BOX');
+        return $box(1.5, 12, 10, 3);
     }
 
     /**
