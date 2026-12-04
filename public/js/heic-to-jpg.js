@@ -34,9 +34,31 @@
         return loadLib().then(function (heic2any) {
             return heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
         }).then(function (out) {
-            var blob = Array.isArray(out) ? out[0] : out;
+            return shrink(Array.isArray(out) ? out[0] : out);
+        }).then(function (blob) {
             var name = (file.name || 'photo').replace(/\.(heic|heif)$/i, '') + '.jpg';
             return new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() });
+        });
+    }
+
+    // Full-size iPhone photos can top the ERP's 5MB upload limit (and get
+    // silently dropped), so cap the long side at 2400px.
+    var MAX_SIDE = 2400;
+    function shrink(blob) {
+        return new Promise(function (resolve) {
+            var url = URL.createObjectURL(blob);
+            var img = new Image();
+            img.onload = function () {
+                var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, MAX_SIDE / Math.max(w, h));
+                if (k >= 1) { URL.revokeObjectURL(url); return resolve(blob); }
+                var c = document.createElement('canvas');
+                c.width = Math.round(w * k); c.height = Math.round(h * k);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                URL.revokeObjectURL(url);
+                c.toBlob(function (b) { resolve(b || blob); }, 'image/jpeg', 0.88);
+            };
+            img.onerror = function () { URL.revokeObjectURL(url); resolve(blob); };
+            img.src = url;
         });
     }
 

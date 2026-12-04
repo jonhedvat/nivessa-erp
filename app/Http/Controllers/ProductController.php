@@ -3491,8 +3491,24 @@ class ProductController extends Controller
         if (request()->ajax()) {
             try {
                 $business_id = request()->session()->get('user.business_id');
-                
+
+                // Extra product photos live on the variation; remember the
+                // product so the website drops the photo too.
+                $media = Media::where('business_id', $business_id)->find($media_id);
+                $pushProductId = null;
+                if ($media && $media->model_type === \App\Variation::class) {
+                    $pushProductId = optional(\App\Variation::find($media->model_id))->product_id;
+                }
+
                 Media::deleteMedia($business_id, $media_id);
+
+                if ($pushProductId) {
+                    try {
+                        (new \App\Services\NivessaStockNotifier())->pushProductChanged([(int) $pushProductId]);
+                    } catch (\Throwable $pushEx) {
+                        \Log::warning('Media delete website push failed: ' . $pushEx->getMessage());
+                    }
+                }
 
                 $output = ['success' => true,
                                 'msg' => __("lang_v1.file_deleted_successfully")

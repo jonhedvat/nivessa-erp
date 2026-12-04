@@ -247,6 +247,11 @@
     max-height: 120px; max-width: 120px;
     border: 1px solid var(--pe-line-2); border-radius: var(--pe-radius-sm); padding: 2px;
 }
+.product-edit-v2 .pe-extra-photos { margin-top: 16px; }
+.product-edit-v2 .pe-extra-list, .product-edit-v2 .pe-extra-new { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.product-edit-v2 .pe-extra-thumb { position: relative; padding: 2px; }
+.product-edit-v2 .pe-extra-thumb img, .product-edit-v2 .pe-extra-new img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--pe-radius-sm); }
+.product-edit-v2 .pe-extra-thumb .delete-media { position: absolute; top: -6px; right: -6px; cursor: pointer; }
 
 /* Price "table" reads as a plain row of labeled fields, not a grid. */
 .product-edit-v2 .add-product-price-table {
@@ -431,6 +436,25 @@
                     <p class="pe-image-hint">@lang('purchase.max_file_size', ['size' => (config('constants.document_size_limit') / 1000000)]) &middot; @lang('lang_v1.aspect_ratio_should_be_1_1') @if(!empty($product->image)) &middot; @lang('lang_v1.previous_image_will_be_replaced') @endif</p>
                     {!! Form::file('image', ['id' => 'upload_image', 'accept' => 'image/*']) !!}
                 </div>
+                @if($product->type == 'single')
+                    {{-- Extra photos (back cover, condition shots). Stored as the
+                         single variation's media; the website shows them after the
+                         main image on the product page. --}}
+                    <div class="pe-extra-photos">
+                        <label>Extra photos:</label>
+                        <p class="pe-image-hint">Shown on the website after the main image (back cover, condition shots).</p>
+                        <div class="pe-extra-list">
+                            @foreach(optional($product->variations()->with('media')->first())->media ?? [] as $media)
+                                <div class="img-thumbnail pe-extra-thumb">
+                                    <span class="badge bg-red delete-media" title="Delete photo" data-href="{{ action('ProductController@deleteMedia', ['media_id' => $media->id]) }}"><i class="fas fa-times"></i></span>
+                                    <a href="{{ $media->display_url }}" target="_blank"><img src="{{ $media->display_url }}" alt="Extra photo"></a>
+                                </div>
+                            @endforeach
+                        </div>
+                        <input type="file" name="variation_images[]" id="pe_extra_photos" accept="image/*" multiple>
+                        <div class="pe-extra-new"></div>
+                    </div>
+                @endif
             </div>
         </div>
     </div>
@@ -559,6 +583,15 @@
 @endsection
 
 @section('javascript')
+<script>
+    // Preview extra photos picked (after any HEIC→JPG conversion).
+    $(document).on('change', '#pe_extra_photos', function () {
+        var box = $('.pe-extra-new').empty();
+        Array.prototype.forEach.call(this.files || [], function (f) {
+            if (/^image\//.test(f.type)) box.append($('<img>').attr('src', URL.createObjectURL(f)));
+        });
+    });
+</script>
   <script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
   <script type="text/javascript">
     $(document).ready( function(){
