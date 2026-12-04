@@ -50,6 +50,7 @@ class EbayListingService
             'errors' => $result['errors'],
             'warnings' => $result['warnings'],
             'needs_photo' => $draft && empty($draft->image_urls),
+            'shipping_policy' => $draft ? ($this->apiClient->pickFulfillmentPolicy($draft)['name'] ?? '') : '',
             'locations' => $this->shipFromChoices($productId),
             'bin' => (string) (\DB::table('products')->where('id', (int) $productId)->selectRaw("COALESCE(NULLIF(TRIM(bin_position), ''), TRIM(listing_location), '') b")->value('b') ?? ''),
             'draft' => $draft ? $draft->toArray() : null,

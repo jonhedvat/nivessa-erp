@@ -55,6 +55,9 @@ class EbayListingDraft
     /** @var array|null eBay packageWeightAndSize (packed weight + box) */
     public $package;
 
+    /** @var string|null media | card_high | card_low | equipment | general */
+    public $shipping_kind;
+
     public function toArray()
     {
         return [
@@ -75,6 +78,7 @@ class EbayListingDraft
             'erp_location_name' => $this->erp_location_name,
             'merchant_location_key' => $this->merchant_location_key,
             'package' => $this->package,
+            'shipping_kind' => $this->shipping_kind,
         ];
     }
 }

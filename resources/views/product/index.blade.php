@@ -373,7 +373,7 @@
                     <strong style="display:block;margin-bottom:4px;">Before listing, confirm:</strong>
                     <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> The photo matches this copy</label>
                     <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> Condition is right: <strong class="elc-cond"></strong></label>
-                    <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> Price is right: <strong class="elc-price2"></strong></label>
+                    <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> Price is right: <strong class="elc-price2"></strong><span class="elc-ship text-muted"></span></label>
                     <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> The copy is in the bin above, at the store it ships from</label>
                 </div>
                 <p class="text-warning elc-warn" style="display:none;"></p>
@@ -2021,6 +2021,7 @@
             var condLabels = { NEW: 'New (sealed)', NEW_OTHER: 'New - other', LIKE_NEW: 'Like new', USED_EXCELLENT: 'Used', PRE_OWNED_EXCELLENT: 'Pre-owned - excellent', USED_VERY_GOOD: 'Used - very good', USED_GOOD: 'Used - good', USED_ACCEPTABLE: 'Used - acceptable' };
             $m.find('.elc-cond').text(condLabels[d.condition] || d.condition || '');
             $m.find('.elc-price2').text(d.price ? '$' + parseFloat(d.price).toFixed(2) : '');
+            $m.find('.elc-ship').text(preflight.shipping_policy ? ' + shipping: ' + preflight.shipping_policy : '');
             var $cks = $m.find('.elc-ck').prop('checked', false);
             var syncGo = function() {
                 $go.prop('disabled', $.trim($bin.val()) === '' || $cks.filter(':checked').length < $cks.length);

@@ -76,6 +76,7 @@ class EbayProductListingMapper
         $draft->category_id = $this->resolveCategoryId($product, $ebaySettings);
         $draft->condition = $this->resolveCondition($product, (string) $draft->category_id, $ebaySettings);
         $draft->package = $this->resolvePackage($product, (string) $draft->category_id);
+        $draft->shipping_kind = $this->resolveShippingKind($product, (string) $draft->category_id, (float) $draft->price);
         $draft->image_urls = $this->resolveImageUrls($product);
         $draft->not_for_selling = !empty($product->not_for_selling);
 
@@ -404,6 +405,21 @@ class EbayProductListingMapper
             }
         }
         return '';
+    }
+
+    private function resolveShippingKind(Product $product, $categoryId, $price)
+    {
+        $catName = mb_strtolower((string) Category::where('id', $product->category_id)->value('name'));
+        if (preg_match('/card/', $catName) || in_array($categoryId, ['261328', '183454'], true)) {
+            return $price >= 20 ? 'card_high' : 'card_low';
+        }
+        if (preg_match('/turntable|record player|player|deck|receiver|speaker|amp|equipment/', $catName) || $categoryId === '48458') {
+            return 'equipment';
+        }
+        if (preg_match('/vinyl|\blp\b|7"|\b45\b|\bcds?\b|cassette/', $catName) || in_array($categoryId, ['176985', '176984', '176983'], true)) {
+            return 'media';
+        }
+        return 'general';
     }
 
     /**

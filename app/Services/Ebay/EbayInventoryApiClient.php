@@ -112,7 +112,7 @@ class EbayInventoryApiClient
                     ],
                 ],
                 'listingPolicies' => [
-                    'fulfillmentPolicyId' => $prereqs['fulfillmentPolicyId'],
+                    'fulfillmentPolicyId' => $this->pickFulfillmentPolicy($draft, $prereqs)['id'],
                     'paymentPolicyId' => $prereqs['paymentPolicyId'],
                     'returnPolicyId' => $prereqs['returnPolicyId'],
                 ],
@@ -188,7 +188,8 @@ class EbayInventoryApiClient
                 && !empty($cache['fulfillmentPolicyId'])
                 && !empty($cache['paymentPolicyId'])
                 && !empty($cache['returnPolicyId'])
-                && !empty($cache['merchantLocationKey'])) {
+                && !empty($cache['merchantLocationKey'])
+                && isset($cache['fulfillmentPolicies'])) {
                 return $cache;
             }
         }
@@ -217,6 +218,11 @@ class EbayInventoryApiClient
                 return ['error' => 'No eBay ' . $cfg['label'] . ' business policy found. Create one in eBay Seller Hub → Business policies, then try again.'];
             }
             $out[$key] = $id;
+            if ($key === 'fulfillmentPolicyId') {
+                $out['fulfillmentPolicies'] = array_values(array_map(function ($p) {
+                    return ['id' => (string) ($p['fulfillmentPolicyId'] ?? ''), 'name' => (string) ($p['name'] ?? '')];
+                }, $res['body']['fulfillmentPolicies'] ?? []));
+            }
         }
 
         $res = $this->sellerApiRequest('GET', '/sell/inventory/v1/location', $token);
@@ -429,6 +435,42 @@ class EbayInventoryApiClient
             'msg' => 'Created inventory location "' . $key . '" (' . $this->formatAddress($address) . ').',
             'merchantLocationKey' => $key,
         ];
+    }
+
+    /**
+     * Shipping policy by item type (was always the account's first policy,
+     * "Single Book Shipping"). Matches the seller's policy names.
+     *
+     * @return array{id: string, name: string}
+     */
+    public function pickFulfillmentPolicy(EbayListingDraft $draft, array $prereqs = null)
+    {
+        if ($prereqs === null) {
+            $prereqs = $this->businessUtil->getApiSettings($this->businessId)['ebay']['policy_cache'] ?? [];
+        }
+        $policies = $prereqs['fulfillmentPolicies'] ?? [];
+        $kind = $draft->shipping_kind ?: 'general';
+        $want = [
+            'media' => ['/vinyl/i', '/media/i', '/general shipping/i'],
+            'card_high' => ['/valuable card/i', '/card/i'],
+            'card_low' => ['/low end card/i', '/card/i'],
+            'equipment' => ['/equipment/i', '/general shipping/i'],
+            'general' => ['/general shipping/i'],
+        ][$kind] ?? ['/general shipping/i'];
+        foreach ($want as $rx) {
+            foreach ($policies as $p) {
+                if (preg_match($rx, $p['name'])) {
+                    return $p;
+                }
+            }
+        }
+        $id = (string) ($prereqs['fulfillmentPolicyId'] ?? '');
+        foreach ($policies as $p) {
+            if ($p['id'] === $id) {
+                return $p;
+            }
+        }
+        return ['id' => $id, 'name' => ''];
     }
 
     protected function resolveOfferLocationKey(EbayListingDraft $draft, array $prereqs)
