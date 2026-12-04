@@ -14,10 +14,13 @@
  * the input, then fires change again with them.
  */
 (function () {
+    // heic-to tracks current libheif (decodes newer iPhone HEICs that the
+    // 2023 heic2any can't); heic2any stays as a last resort.
+    var HEICTO_SRC = 'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/iife/heic-to.js';
     var HEIC2ANY_SRC = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
     var SHRINK_OVER = 300 * 1024;      // leave small images (logos etc.) untouched
     var STEPS = [[1600, 0.82], [1200, 0.75], [900, 0.7]]; // [max side px, jpeg quality]
-    var loading = null;
+    var loaded = {};
 
     function isHeic(f) {
         var t = (f.type || '').toLowerCase();
@@ -28,17 +31,19 @@
         return /^image\/(jpeg|png|webp)$/i.test(f.type || '') && f.size > SHRINK_OVER;
     }
 
-    function loadLib() {
-        if (window.heic2any) return Promise.resolve(window.heic2any);
-        if (loading) return loading;
-        loading = new Promise(function (resolve, reject) {
+    function loadScript(src, globalName) {
+        if (window[globalName]) return Promise.resolve(window[globalName]);
+        if (loaded[src]) return loaded[src];
+        loaded[src] = new Promise(function (resolve, reject) {
             var s = document.createElement('script');
-            s.src = HEIC2ANY_SRC;
-            s.onload = function () { resolve(window.heic2any); };
-            s.onerror = function () { loading = null; reject(new Error('Could not load HEIC converter')); };
+            s.src = src;
+            s.onload = function () {
+                window[globalName] ? resolve(window[globalName]) : reject(new Error(globalName + ' missing'));
+            };
+            s.onerror = function () { delete loaded[src]; reject(new Error('could not load ' + globalName)); };
             document.head.appendChild(s);
         });
-        return loading;
+        return loaded[src];
     }
 
     function loadImage(blob) {
@@ -82,12 +87,20 @@
         });
     }
 
+    function asJpg(out) {
+        var jpg = Array.isArray(out) ? out[0] : out;
+        return shrink(jpg, true).catch(function () { return jpg; });
+    }
+
     function heicViaLib(file) {
-        return loadLib().then(function (heic2any) {
-            return heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-        }).then(function (out) {
-            var jpg = Array.isArray(out) ? out[0] : out;
-            return shrink(jpg, true).catch(function () { return jpg; });
+        return loadScript(HEICTO_SRC, 'HeicTo').then(function (HeicTo) {
+            return HeicTo({ blob: file, type: 'image/jpeg', quality: 0.9 });
+        }).then(asJpg).catch(function (e1) {
+            return loadScript(HEIC2ANY_SRC, 'heic2any').then(function (heic2any) {
+                return heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+            }).then(asJpg).catch(function (e2) {
+                throw new Error((e1 && e1.message || e1) + ' / ' + (e2 && e2.message || e2));
+            });
         });
     }
 
@@ -131,7 +144,8 @@
             })
             .catch(function (err) {
                 input.value = '';
-                notify('error', 'This photo could not be converted. On the iPhone, set Settings > Camera > Formats > Most Compatible (or screenshot the photo) and try again.');
+                var why = String((err && (err.message || err.code)) || err || '').slice(0, 120);
+                notify('error', 'This photo could not be converted' + (why ? ' (' + why + ')' : '') + '. On the iPhone, set Settings > Camera > Formats > Most Compatible (or screenshot the photo) and try again.');
                 if (window.console) console.warn('photo prep failed', err);
             });
     }, true);
