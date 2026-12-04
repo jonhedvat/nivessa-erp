@@ -369,6 +369,13 @@
                     <input type="text" class="form-control elc-bin" maxlength="80" placeholder="e.g. HW 12B">
                     <small class="text-muted">Saved on the product and added to the end of the eBay description ("Bin: ..."), like the Discogs location.</small>
                 </div>
+                <div class="elc-checks" style="border:1px solid #ddd;border-radius:4px;padding:8px 10px;margin-bottom:10px;">
+                    <strong style="display:block;margin-bottom:4px;">Before listing, confirm:</strong>
+                    <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> The photo matches this copy</label>
+                    <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> Condition is right: <strong class="elc-cond"></strong></label>
+                    <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> Price is right: <strong class="elc-price2"></strong></label>
+                    <label style="display:block;font-weight:normal;"><input type="checkbox" class="elc-ck"> The copy is in the bin above, at the store it ships from</label>
+                </div>
                 <p class="text-warning elc-warn" style="display:none;"></p>
                 <p class="text-muted" style="font-size:12px;margin:0;">This creates a real, live eBay listing.</p>
             </div>
@@ -2011,11 +2018,20 @@
             $m.find('.elc-warn').text(warns.join(' ')).toggle(warns.length > 0);
             var $bin = $m.find('.elc-bin').val(preflight.bin || '');
             var $go = $m.find('.elc-go');
-            var syncGo = function() { $go.prop('disabled', $.trim($bin.val()) === ''); };
-            $bin.off('input').on('input', syncGo); syncGo();
+            var condLabels = { NEW: 'New (sealed)', NEW_OTHER: 'New - other', LIKE_NEW: 'Like new', USED_EXCELLENT: 'Used', PRE_OWNED_EXCELLENT: 'Pre-owned - excellent', USED_VERY_GOOD: 'Used - very good', USED_GOOD: 'Used - good', USED_ACCEPTABLE: 'Used - acceptable' };
+            $m.find('.elc-cond').text(condLabels[d.condition] || d.condition || '');
+            $m.find('.elc-price2').text(d.price ? '$' + parseFloat(d.price).toFixed(2) : '');
+            var $cks = $m.find('.elc-ck').prop('checked', false);
+            var syncGo = function() {
+                $go.prop('disabled', $.trim($bin.val()) === '' || $cks.filter(':checked').length < $cks.length);
+            };
+            $bin.off('input').on('input', syncGo);
+            $cks.off('change').on('change', syncGo);
+            syncGo();
             $go.off('click').on('click', function() {
                 var bin = $.trim($bin.val());
                 if (!bin) { $bin.focus(); return; }
+                if ($cks.filter(':checked').length < $cks.length) { return; }
                 $m.modal('hide');
                 runEbayList(productId, $link, $sel.val(), bin);
             });
