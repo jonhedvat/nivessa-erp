@@ -203,6 +203,15 @@ class Kernel extends ConsoleKernel
         $schedule->command('nivessa:discogs-erp-listings --commit')
             ->everyTenMinutes()
             ->withoutOverlapping(30);
+        // eBay: orders for items listed with the ERP +List button become ERP
+        // sales (copy leaves stock), then eBay quantity follows ERP stock so an
+        // item sold in a store/online can't sell again on eBay (12/3).
+        $schedule->command('nivessa:sync-ebay-sales --days=3 --commit')
+            ->everyTenMinutes()
+            ->withoutOverlapping(20);
+        $schedule->command('nivessa:ebay-stock-sync --commit')
+            ->everyTenMinutes()
+            ->withoutOverlapping(20);
         // Cancelled / refunded / refund-pending on /website-orders shows on
         // the ERP sale too (Sarah, 2026-10-29).
         // Keep the sales-bonus totals warm so My Earnings and the Commissions
