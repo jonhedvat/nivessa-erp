@@ -286,6 +286,32 @@ class EbayService
         return (string) ($res['categorySuggestions'][0]['category']['categoryId'] ?? '');
     }
 
+    /**
+     * Condition ids eBay allows in a leaf category (Metadata API), e.g. [1000, 3000]
+     * for Records. Empty array when the call fails.
+     */
+    public function allowedConditionIds(string $categoryId): array
+    {
+        if ($categoryId === '') {
+            return [];
+        }
+        $token = $this->getOAuthToken()['access_token'];
+        $res = $this->makeRequest($this->baseUrl . '/sell/metadata/v1/marketplace/EBAY_US/get_item_condition_policies', [
+            'headers' => [
+                'Authorization' => 'Bearer ' . $token,
+                'Content-Type' => 'application/json',
+            ],
+            'query' => ['filter' => 'categoryIds:{' . $categoryId . '}'],
+        ]);
+        $ids = [];
+        foreach (($res['itemConditionPolicies'][0]['itemConditions'] ?? []) as $c) {
+            if (isset($c['conditionId'])) {
+                $ids[] = (int) $c['conditionId'];
+            }
+        }
+        return $ids;
+    }
+
     public function getProductPrice(string $query, ?string $gtin = null, ?string $categoryIds = null, ?string $compatibilityFilter = null): array
     {
         $results = $this->searchProducts($query, $gtin, $categoryIds, $compatibilityFilter);

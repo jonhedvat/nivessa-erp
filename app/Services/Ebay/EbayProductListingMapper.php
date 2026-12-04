@@ -74,7 +74,7 @@ class EbayProductListingMapper
         $draft->erp_location_name = $shipFrom['erp_location_name'];
         $draft->merchant_location_key = $shipFrom['merchant_location_key'];
         $draft->category_id = $this->resolveCategoryId($product, $ebaySettings);
-        $draft->condition = trim((string) ($ebaySettings['default_condition'] ?? 'USED_GOOD'));
+        $draft->condition = $this->resolveCondition($product, (string) $draft->category_id, $ebaySettings);
         $draft->image_urls = $this->resolveImageUrls($product);
         $draft->not_for_selling = !empty($product->not_for_selling);
 
@@ -403,6 +403,54 @@ class EbayProductListingMapper
             }
         }
         return '';
+    }
+
+    /**
+     * Pick a condition eBay accepts for this category. Sealed items -> New;
+     * used -> "Used" (3000 = USED_EXCELLENT, the only used option for Records/CDs/
+     * Cassettes), else the best used grade the category allows.
+     */
+    private function resolveCondition(Product $product, $categoryId, array $ebaySettings)
+    {
+        $enum = [
+            1000 => 'NEW', 1500 => 'NEW_OTHER', 1750 => 'NEW_WITH_DEFECTS', 2750 => 'LIKE_NEW',
+            2990 => 'PRE_OWNED_EXCELLENT', 3000 => 'USED_EXCELLENT', 4000 => 'USED_VERY_GOOD',
+            5000 => 'USED_GOOD', 6000 => 'USED_ACCEPTABLE', 3010 => 'PRE_OWNED_FAIR',
+        ];
+        $names = mb_strtolower(implode(' ', Category::whereIn('id', array_filter([$product->category_id, $product->sub_category_id]))->pluck('name')->all()));
+        $sealed = (bool) preg_match('/sealed|\bnew\b/', $names);
+        $prefer = $sealed
+            ? [1000, 1500, 2750, 3000]
+            : [3000, 4000, 5000, 2990, 2750, 6000, 3010, 1500];
+
+        $allowed = [];
+        if ($categoryId !== '') {
+            $key = 'ebay-cond-ids:' . $categoryId;
+            $allowed = Cache::get($key);
+            if ($allowed === null) {
+                try {
+                    $allowed = (new \App\Services\EbayService($product->business_id))->allowedConditionIds($categoryId);
+                } catch (\Throwable $e) {
+                    $allowed = [];
+                }
+                if ($allowed) {
+                    Cache::put($key, $allowed, now()->addDays(30));
+                }
+            }
+        }
+        foreach ($prefer as $id) {
+            if (in_array($id, (array) $allowed, true)) {
+                return $enum[$id];
+            }
+        }
+        // Lookup failed: New for sealed, "Used" (3000) for music, else the setting.
+        if ($sealed) {
+            return 'NEW';
+        }
+        if (in_array($categoryId, ['176985', '176984', '176983'], true)) {
+            return 'USED_EXCELLENT';
+        }
+        return trim((string) ($ebaySettings['default_condition'] ?? 'USED_GOOD'));
     }
 
     private function categoryEbayId($categoryId)
