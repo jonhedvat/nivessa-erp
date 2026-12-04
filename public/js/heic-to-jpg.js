@@ -62,32 +62,43 @@
         return new Promise(function (resolve) { c.toBlob(resolve, 'image/jpeg', quality); });
     }
 
-    // Shrink until it's under SHRINK_OVER (or we run out of steps).
-    function shrink(blob) {
+    // Re-encode as JPG, stepping down until it's under SHRINK_OVER (or we run
+    // out of steps). force=true always returns a JPG (used for HEIC input, so
+    // a compact HEIC never slips through as-is); otherwise the smaller of
+    // original vs re-encoded wins. Rejects if the browser can't read the image.
+    function shrink(blob, force) {
         return loadImage(blob).then(function (img) {
-            var i = 0, best = blob;
+            var i = 0, best = force ? null : blob;
             function next() {
                 if (i >= STEPS.length) return best;
                 var step = STEPS[i++];
                 return encode(img, step[0], step[1]).then(function (b) {
-                    if (b && b.size < best.size) best = b;
+                    if (b && (!best || b.size < best.size)) best = b;
+                    if (!best) throw new Error('encode failed');
                     return best.size <= SHRINK_OVER ? best : next();
                 });
             }
             return next();
-        }).catch(function () { return blob; });
+        });
+    }
+
+    function heicViaLib(file) {
+        return loadLib().then(function (heic2any) {
+            return heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+        }).then(function (out) {
+            var jpg = Array.isArray(out) ? out[0] : out;
+            return shrink(jpg, true).catch(function () { return jpg; });
+        });
     }
 
     function prepare(file) {
-        var heic = isHeic(file);
-        var start = heic
-            ? loadLib().then(function (heic2any) {
-                return heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 });
-            }).then(function (out) { return Array.isArray(out) ? out[0] : out; })
-            : Promise.resolve(file);
+        var start = isHeic(file)
+            // Let the browser read it first: covers ".HEIC" files that are
+            // really JPGs (AirDrop/exports; heic2any errors on those) and real
+            // HEIC in Safari. Only fall back to heic2any if that fails.
+            ? shrink(file, true).catch(function () { return heicViaLib(file); })
+            : shrink(file, false).catch(function () { return file; });
         return start.then(function (blob) {
-            return (heic || blob.size > SHRINK_OVER) ? shrink(blob) : blob;
-        }).then(function (blob) {
             if (blob === file) return file;
             var name = (file.name || 'photo').replace(/\.[A-Za-z0-9]+$/, '') + '.jpg';
             return new File([blob], name, { type: blob.type || 'image/jpeg', lastModified: Date.now() });
@@ -118,9 +129,10 @@
                 input.files = dt.files;
                 input.dispatchEvent(new Event('change', { bubbles: true }));
             })
-            .catch(function () {
+            .catch(function (err) {
                 input.value = '';
-                notify('error', 'Could not prepare that photo. Save it as JPG and try again.');
+                notify('error', 'This photo could not be converted. On the iPhone, set Settings > Camera > Formats > Most Compatible (or screenshot the photo) and try again.');
+                if (window.console) console.warn('photo prep failed', err);
             });
     }, true);
 })();
