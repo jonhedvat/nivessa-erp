@@ -54,13 +54,16 @@ jobs:
             export N="${{ github.event.inputs.name }}"
             php artisan tinker --no-ansi <<'PHP'
             $n = getenv('N');
-            foreach (\App\BuyCustomerOffer::where('seller_name','like','%'.$n.'%')->orderBy('id','desc')->limit(5)->get() as $o) {
+            $cids = \App\Contact::where('name','like','%'.$n.'%')->orWhere('last_name','like','%'.$n.'%')->pluck('id')->all();
+            echo 'CONTACTS ' . json_encode($cids) . "\n";
+            foreach (\App\BuyCustomerOffer::where(function ($q) use ($n, $cids) { $q->where('seller_name','like','%'.$n.'%'); if ($cids) $q->orWhereIn('contact_id', $cids); })->orderBy('id','desc')->limit(4)->get() as $o) {
               echo "\n=== OFFER {$o->id} {$o->buy_record_number} status={$o->status} seller=[{$o->seller_name}] payout={$o->payout_type} calc_cash={$o->calculated_cash_total} calc_credit=" . ($o->calculated_credit_total ?? '-') . " final_cash={$o->final_offer_cash} final_credit={$o->final_offer_credit} by={$o->created_by} loc={$o->location_id} created={$o->created_at} updated={$o->updated_at}\n";
               $a = $o->getAttributes(); unset($a['calculation_snapshot']);
               echo 'ATTR ' . json_encode($a) . "\n";
               echo 'SNAP ' . mb_substr((string) $o->calculation_snapshot, 0, 6000) . "\n";
               foreach ($o->lines()->get() as $i => $l) { echo "  LINE {$i} " . json_encode($l->getAttributes()) . "\n"; }
             }
+            foreach (\App\BuyCustomerOffer::where('updated_at','>=',now()->subDays(2))->orderBy('id','desc')->limit(30)->get() as $o) echo "RECENT {$o->id} status={$o->status} seller=[{$o->seller_name}] contact={$o->contact_id} cash={$o->final_offer_cash} calc={$o->calculated_cash_total} upd={$o->updated_at}\n";
             PHP
             echo "--- log ---"
             grep -i -n "egan\|BuyFromCustomer" storage/logs/laravel-$(date +%F).log 2>/dev/null | tail -20
