@@ -91,6 +91,14 @@ class EbayListingController extends Controller
                     $data = json_decode(json_encode($d->getRelease($artist . ' ' . $title)['data'] ?? []), true) ?: [];
                     $rows = $data['results'] ?? [];
                 }
+                // Covers in the product's own format (Vinyl / CD / Cassette) first.
+                $fmt = preg_match('/cassette/i', $catName) ? 'cassette' : (preg_match('/\bcds?\b/i', $catName) ? 'cd' : (preg_match('/vinyl|7"|45|\blp/i', $catName) ? 'vinyl' : ''));
+                if ($fmt !== '') {
+                    usort($rows, function ($a, $b) use ($fmt) {
+                        $hit = function ($r) use ($fmt) { return stripos(implode(' ', (array) ($r['format'] ?? [])), $fmt) !== false ? 0 : 1; };
+                        return $hit($a) - $hit($b);
+                    });
+                }
                 foreach (array_slice($rows, 0, 8) as $r) {
                     $add($r['cover_image'] ?? '', 'Discogs', ($r['title'] ?? '') . (!empty($r['format']) ? ' (' . implode(', ', (array) $r['format']) . ')' : ''));
                 }
