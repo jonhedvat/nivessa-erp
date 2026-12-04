@@ -364,6 +364,11 @@
                     <label>Ships from</label>
                     <select class="form-control elc-location"></select>
                 </div>
+                <div class="form-group">
+                    <label>Bin # <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control elc-bin" maxlength="80" placeholder="e.g. HW 12B">
+                    <small class="text-muted">Where this copy sits, so it can be pulled when it sells.</small>
+                </div>
                 <p class="text-warning elc-warn" style="display:none;"></p>
                 <p class="text-muted" style="font-size:12px;margin:0;">This creates a real, live eBay listing.</p>
             </div>
@@ -1960,7 +1965,7 @@
             return false;
         });
 
-        function runEbayList(productId, $link, locationId) {
+        function runEbayList(productId, $link, locationId, bin) {
             var $icon = $link.find('i');
             var originalIcon = 'fa-shopping-cart';
             $icon.removeClass('fa-shopping-cart').addClass('fa-spinner fa-spin');
@@ -1969,7 +1974,7 @@
             $.ajax({
                 url: '/products/' + productId + '/list-to-ebay',
                 method: 'POST',
-                data: locationId ? { location_id: locationId } : {},
+                data: $.extend(locationId ? { location_id: locationId } : {}, bin !== undefined ? { bin: bin } : {}),
                 dataType: 'json'
             }).done(function(result) {
                 if (result && result.success) {
@@ -2004,10 +2009,17 @@
             $m.find('.elc-img').attr('src', (d.image_urls && d.image_urls[0]) || '').toggle(!!(d.image_urls && d.image_urls[0]));
             var warns = (preflight.warnings || []).filter(function(w) { return w.indexOf('Will list from') !== 0; });
             $m.find('.elc-warn').text(warns.join(' ')).toggle(warns.length > 0);
-            $m.find('.elc-go').off('click').on('click', function() {
+            var $bin = $m.find('.elc-bin').val(preflight.bin || '');
+            var $go = $m.find('.elc-go');
+            var syncGo = function() { $go.prop('disabled', $.trim($bin.val()) === ''); };
+            $bin.off('input').on('input', syncGo); syncGo();
+            $go.off('click').on('click', function() {
+                var bin = $.trim($bin.val());
+                if (!bin) { $bin.focus(); return; }
                 $m.modal('hide');
-                runEbayList(productId, $link, $sel.val());
+                runEbayList(productId, $link, $sel.val(), bin);
             });
+            $m.off('shown.bs.modal.elc').on('shown.bs.modal.elc', function() { if (!$.trim($bin.val())) $bin.focus(); });
             $m.modal('show');
         }
 

@@ -24,7 +24,14 @@ class EbayListingController extends Controller
     {
         $this->guardListing($request);
         $service = new EbayListingService($this->businessId($request));
-        $result = $service->listProduct((int) $id, $request->input('location_id') ? (int) $request->input('location_id') : null);
+        if ($request->has('bin')) {
+            $bin = mb_substr(trim((string) $request->input('bin')), 0, 80);
+            if ($bin === '') {
+                return response()->json(['success' => false, 'msg' => 'Enter a bin number so packers can find it when it sells.']);
+            }
+            \App\Product::where('business_id', $this->businessId($request))->where('id', (int) $id)->update(['bin_position' => $bin]);
+        }
+                $result = $service->listProduct((int) $id, $request->input('location_id') ? (int) $request->input('location_id') : null);
         return response()->json($result);
     }
 
