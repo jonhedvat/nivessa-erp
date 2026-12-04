@@ -4609,14 +4609,16 @@ a, b, c, d, e</textarea>
         // release share one fetch), while rows are added in order as each one's
         // data arrives. A Discogs rate limit (429) waits and retries instead of
         // leaving a blank row. The price check runs once at the end, not per row.
-        var slots = 3, waiting = [];
-        function limited(fn) {
+        // Grade prices jump the line so rows start appearing right away instead
+        // of after every release is fetched.
+        var slots = 4, waiting = [];
+        function limited(fn, urgent) {
             return new Promise(function (resolve) {
                 var run = function () {
                     slots--;
                     fn().then(function (v) { slots++; if (waiting.length) waiting.shift()(); resolve(v); });
                 };
-                if (slots > 0) run(); else waiting.push(run);
+                if (slots > 0) run(); else if (urgent) waiting.unshift(run); else waiting.push(run);
             });
         }
         function getJSON(url, params) {
@@ -4633,10 +4635,11 @@ a, b, c, d, e</textarea>
         function discogsCall(url, params, isEstimate) {
             var tries = 0;
             var attempt = function () {
-                return limited(function () { return getJSON(url, params); }).then(function (r) {
-                    if (!rateLimited(r, isEstimate) || ++tries > 2) return r;
+                return limited(function () { return getJSON(url, params); }, isEstimate).then(function (r) {
+                    // One short retry: a row without a starting price beats a long stall.
+                    if (!rateLimited(r, isEstimate) || ++tries > 1) return r;
                     $('#bfc_add_status').text('Discogs asked us to slow down — waiting a moment, then continuing…');
-                    return new Promise(function (res) { setTimeout(res, 20000 * tries); }).then(attempt);
+                    return new Promise(function (res) { setTimeout(res, 12000); }).then(attempt);
                 });
             };
             return attempt();

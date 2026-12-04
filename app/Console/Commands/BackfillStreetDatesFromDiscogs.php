@@ -45,6 +45,13 @@ class BackfillStreetDatesFromDiscogs extends Command
         $rounds = 0;
 
         while (time() < $deadline) {
+            // Staff adding a buy in Mass Add need the shared Discogs budget
+            // right now (Jon 12/3: a 21-item add crawled on 429s). Step aside
+            // while they're active; this backfill isn't time-sensitive.
+            if ((int) \Cache::get('discogs-interactive-until', 0) > time()) {
+                sleep(5);
+                continue;
+            }
             $result = $svc->run($businessId, $batch, $commit);
             if (empty($result['ok'])) {
                 $this->error($result['error'] ?? 'Failed.');

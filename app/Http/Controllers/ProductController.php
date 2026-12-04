@@ -5615,6 +5615,15 @@ class ProductController extends Controller
      * cheapest copy, copies for sale, wants and the per-grade price suggestions.
      * Null when Discogs fails (rate limit etc).
      */
+    /**
+     * Someone is waiting on Discogs in Mass Add: background Discogs backfills
+     * (street dates) pause for the next 90s so staff get the shared ~60/min budget.
+     */
+    public static function markDiscogsInteractive()
+    {
+        \Cache::put('discogs-interactive-until', time() + 90, 120);
+    }
+
     private function guardDiscogsData($business_id, $releaseId)
     {
         $key = 'massadd-guard-dg3:' . $releaseId;
@@ -5694,6 +5703,7 @@ class ProductController extends Controller
             return response()->json(['success' => false]);
         }
         $cond = trim((string) $request->input('condition'));
+        self::markDiscogsInteractive();
         $dg = $this->guardDiscogsData($business_id, $releaseId);
         if (!$dg) {
             return response()->json(['success' => false, 'msg' => 'Discogs did not answer']);
@@ -6161,6 +6171,7 @@ class ProductController extends Controller
         // Cache the release for a day so re-pasting the same ids (or retries
         // after a 429) don't spend Discogs' 60/min budget again.
         $cacheKey = 'massadd-release:' . $id;
+        self::markDiscogsInteractive();
         $cachedPayload = \Cache::get($cacheKey);
         if ($cachedPayload) {
             $release = ['data' => $cachedPayload];
