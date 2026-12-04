@@ -6,6 +6,8 @@ use App\Business;
 use App\Category;
 use App\DataTransferObjects\EbayListingDraft;
 use App\Product;
+use App\Services\DiscogsService;
+use Illuminate\Support\Facades\Cache;
 use App\Utils\BusinessUtil;
 use Illuminate\Support\Facades\Schema;
 
@@ -173,16 +175,94 @@ class EbayProductListingMapper
         return 'nivessa-hollywood';
     }
 
+    /**
+     * eBay needs public https:// photo URLs. Sources, in order: the product's own
+     * photo, any attached media photos, then the Discogs cover for its release id.
+     * Local URLs are forced to https (APP_URL may be http) and only used when the
+     * file is actually on disk.
+     */
     private function resolveImageUrls(Product $product)
     {
         $urls = [];
-        if (!empty($product->image) && $product->image !== 'default.png') {
-            $url = $product->image_url;
-            if (is_string($url) && stripos($url, 'https://') === 0) {
-                $urls[] = $url;
+        if (!empty($product->image) && $product->image !== 'default.png'
+            && is_file(public_path('uploads/img/' . $product->image))) {
+            $urls[] = $this->toHttps($product->image_url);
+        }
+
+        try {
+            foreach ($product->media()->orderBy('id')->get() as $m) {
+                if (preg_match('/\.(jpe?g|png|gif|webp)$/i', (string) $m->file_name)
+                    && is_file(public_path('uploads/media/' . $m->file_name))) {
+                    $urls[] = $this->toHttps($m->display_url);
+                }
+            }
+        } catch (\Throwable $e) {
+            // media table optional
+        }
+
+        $urls = array_values(array_unique(array_filter($urls)));
+        if (empty($urls) && !empty($product->discogs_release_id)) {
+            $cover = $this->discogsCoverUrl($product->discogs_release_id, $product->business_id);
+            if ($cover) {
+                $urls[] = $cover;
             }
         }
-        return $urls;
+
+        return array_slice($urls, 0, 12);
+    }
+
+    private function toHttps($url)
+    {
+        $url = trim((string) $url);
+        if ($url === '') {
+            return null;
+        }
+        if (stripos($url, 'http://') === 0) {
+            $url = 'https://' . substr($url, 7);
+        }
+        if (stripos($url, 'https://') !== 0) {
+            return null;
+        }
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($host === '' || $host === 'localhost' || $host === '127.0.0.1') {
+            return null;
+        }
+        return $url;
+    }
+
+    private function discogsCoverUrl($releaseId, $businessId)
+    {
+        $releaseId = (int) $releaseId;
+        if ($releaseId < 1) {
+            return null;
+        }
+        $key = 'ebay-discogs-cover:' . $releaseId;
+        $hit = Cache::get($key);
+        if ($hit !== null) {
+            return $hit ?: null;
+        }
+        $url = '';
+        try {
+            $res = (new DiscogsService($businessId))->getReleaseById($releaseId);
+            if (empty($res['error']) && !empty($res['data'])) {
+                $data = json_decode(json_encode($res['data']), true);
+                $images = $data['images'] ?? [];
+                usort($images, function ($a, $b) {
+                    return (($a['type'] ?? '') === 'primary' ? 0 : 1) - (($b['type'] ?? '') === 'primary' ? 0 : 1);
+                });
+                foreach ($images as $img) {
+                    $u = $this->toHttps($img['uri'] ?? '');
+                    if ($u) {
+                        $url = $u;
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            return null; // don't cache transient failures
+        }
+        Cache::put($key, $url, now()->addDays(30));
+        return $url ?: null;
     }
 
     private function resolveCategoryId(Product $product, array $ebaySettings)
@@ -205,7 +285,59 @@ class EbayProductListingMapper
             }
         }
 
+        $byName = $this->ebayIdFromCategoryNames($product, $parentId);
+        if ($byName !== '') {
+            return $byName;
+        }
+
         return trim((string) ($ebaySettings['default_category_id'] ?? ''));
+    }
+
+    /**
+     * Fallback when no eBay id is set on the category: guess the eBay US leaf
+     * category from our category/subcategory names (e.g. "Vinyl - Used" -> Records).
+     */
+    private function ebayIdFromCategoryNames(Product $product, $parentId = null)
+    {
+        // Format lives on the category ("Vinyl - Used"); subcategories are usually
+        // genres, so check the category (and parent) before the subcategory.
+        $ids = array_values(array_unique(array_filter([$product->category_id, $parentId, $product->sub_category_id])));
+        if (empty($ids)) {
+            return '';
+        }
+        $byId = Category::whereIn('id', $ids)->pluck('name', 'id');
+        foreach ($ids as $catId) {
+            $guess = $this->guessEbayId(mb_strtolower((string) ($byId[$catId] ?? '')));
+            if ($guess !== '') {
+                return $guess;
+            }
+        }
+        return '';
+    }
+
+    private function guessEbayId($names)
+    {
+        $rules = [
+            '/\bvhs\b/' => '309',
+            '/\b(dvds?|blu-?ray)\b/' => '617',
+            '/turntable|record player/' => '48458',
+            '/video ?games?|\bconsoles?\b|nintendo|playstation|xbox|sega/' => '139973',
+            '/pok(e|é)mon|magic|yu-?gi|tcg|\bccg\b|digimon|one piece|lorcana/' => '183454',
+            '/cards?\b/' => '261328',
+            '/comic/' => '259104',
+            '/magazine/' => '280',
+            '/\bbooks?\b/' => '261186',
+            '/shirt|\btees?\b|hoodie|apparel|clothing/' => '15687',
+            '/cassette|\btapes?\b/' => '176983',
+            '/\bcds?\b/' => '176984',
+            '/vinyl|\blps?\b|7"|12"|\b45s?\b|\brecords?\b/' => '176985',
+        ];
+        foreach ($rules as $rx => $ebayId) {
+            if (preg_match($rx, $names)) {
+                return $ebayId;
+            }
+        }
+        return '';
     }
 
     private function categoryEbayId($categoryId)

@@ -55,11 +55,11 @@ class EbayListingValidator
         }
 
         if (empty($draft->image_urls)) {
-            $errors[] = 'eBay requires at least one product image with an https:// URL.';
+            $errors[] = 'eBay needs at least one photo. Upload a product photo, or set the Discogs release ID so the cover is used.';
         }
 
         if (trim((string) $draft->category_id) === '') {
-            $errors[] = 'No eBay category mapped. Set eBay Category IDs on the product category, or set a default in Business Settings → Integrations → eBay.';
+            $errors[] = 'No eBay category for this product\'s category. Set eBay Category IDs on the category (Taxonomies), or a default in Business Settings → Integrations → eBay.';
         }
 
         if (empty(trim((string) $draft->sku))) {
