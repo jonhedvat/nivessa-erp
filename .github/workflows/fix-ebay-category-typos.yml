@@ -1,0 +1,33 @@
+# One-off, idempotent: fixes cut-off eBay category ids on Vinyl - Used / CD - Used
+# and clears Discogs-cover cache entries stored empty during rate limiting.
+
+name: Fix eBay category id typos
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Run fix
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          command_timeout: 30m
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7CiRhcHAgPSByZXF1aXJlICdib290c3RyYXAvYXBwLnBocCc7CiRhcHAtPm1ha2UoSWxsdW1pbmF0ZVxDb250cmFjdHNcQ29uc29sZVxLZXJuZWw6OmNsYXNzKS0+Ym9vdHN0cmFwKCk7CnVzZSBJbGx1bWluYXRlXFN1cHBvcnRcRmFjYWRlc1xEQjsKLy8gVHlwb3M6ICIxNzY5OCIgKFZpbnlsIC0gVXNlZCkgYW5kICIxNzY5IiAoQ0QgLSBVc2VkKSBhcmUgY3V0LW9mZiBlQmF5IGlkcy4KZm9yZWFjaCAoW1snVmlueWwgLSBVc2VkJywnMTc2OTgnLCcxNzY5ODUnXSxbJ0NEIC0gVXNlZCcsJzE3NjknLCcxNzY5ODQnXV0gYXMgWyRuYW1lLCRiYWQsJGdvb2RdKSB7CiAgJG4gPSBEQjo6dGFibGUoJ2NhdGVnb3JpZXMnKS0+d2hlcmUoJ25hbWUnLCRuYW1lKS0+d2hlcmUoJ2ViYXlfY2F0ZWdvcnlfaWRzJywkYmFkKS0+dXBkYXRlKFsnZWJheV9jYXRlZ29yeV9pZHMnPT4kZ29vZF0pOwogIGVjaG8gIkZJWFx0JG5hbWVcdCRiYWQgLT4gJGdvb2RcdHJvd3M9JG5cbiI7Cn0KLy8gQ2xlYXIgY292ZXJzIGNhY2hlZCBlbXB0eSB3aGlsZSBEaXNjb2dzIHdhcyByYXRlLWxpbWl0aW5nLgokayA9IDA7CiRpZHMgPSBEQjo6dGFibGUoJ3Byb2R1Y3RzJyktPndoZXJlKCdkaXNjb2dzX3JlbGVhc2VfaWQnLCc+JywwKS0+cGx1Y2soJ2Rpc2NvZ3NfcmVsZWFzZV9pZCcpLT51bmlxdWUoKTsKZm9yZWFjaCAoJGlkcyBhcyAkcmlkKSB7ICRrZXkgPSAnZWJheS1kaXNjb2dzLWNvdmVyOicgLiAoaW50KSRyaWQ7IGlmIChDYWNoZTo6Z2V0KCRrZXkpID09PSAnJykgeyBDYWNoZTo6Zm9yZ2V0KCRrZXkpOyAkaysrOyB9IH0KZWNobyAiQ0xFQVJFRCBlbXB0eSBjb3ZlciBjYWNoZT0ka1xuIjsK' | base64 -d > /tmp/fix_ebay_cat.php
+            php /tmp/fix_ebay_cat.php 2>&1
+            rm -f /tmp/fix_ebay_cat.php

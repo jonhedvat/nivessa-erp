@@ -244,7 +244,10 @@ class EbayProductListingMapper
         $url = '';
         try {
             $res = (new DiscogsService($businessId))->getReleaseById($releaseId);
-            if (empty($res['error']) && !empty($res['data'])) {
+            if (!empty($res['error'])) {
+                return null; // rate limit / outage: try again next time
+            }
+            if (!empty($res['data'])) {
                 $data = json_decode(json_encode($res['data']), true);
                 $images = $data['images'] ?? [];
                 usort($images, function ($a, $b) {
