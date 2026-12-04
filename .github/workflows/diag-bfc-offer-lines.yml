@@ -51,6 +51,7 @@ jobs:
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
+            php -l app/Http/Controllers/BuyFromCustomerController.php
             export N="${{ github.event.inputs.name }}"
             php artisan tinker --no-ansi <<'PHP'
             $n = getenv('N');

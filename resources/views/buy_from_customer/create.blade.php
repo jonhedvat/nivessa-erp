@@ -2115,8 +2115,11 @@ HTML;
         var BFC_MARGINS = @json($bfcMargins);
         var BFC_RARE_PAY = @json(\App\Services\BuyOfferCalculatorService::RARE_SPEED_PAY);
         var BFC_SPEED_NAMES = { slow: 'slow seller', normal: 'normal speed', fast: 'fast seller', super_fast: 'super-fast seller' };
+        // Until the server says how fast the category sells, price at the
+        // lowest (slow) rate so the screen never shows more than Save will pay
+        // (Sarah 2026-12-03: screen said $78 for framed art, saved $66).
         function bfcRareSpeed($row) {
-            return $row.attr('data-super-fast') === '1' ? 'super_fast' : ($row.attr('data-tier') || 'normal');
+            return $row.attr('data-super-fast') === '1' ? 'super_fast' : ($row.attr('data-tier') || 'slow');
         }
         // eBay-value line: fraction of the eBay value we pay. The server's
         // margin for the line's category once known, else the normal margin.
@@ -2217,6 +2220,11 @@ HTML;
                     var label = lvl === 'normal' ? 'No change' : (pct < 0 ? names[lvl] + ' −' + Math.abs(pct) + '%' : (pct > 0 ? names[lvl] + ' +' + pct + '%' : names[lvl] + ' (sells fast)'));
                     $row.find('.bfc-line-cell').append($('<span>').addClass('bfc-demand-chip bfc-demand-' + lvl).text(label + ': ' + d.reason));
                 }
+                bfcRecalcAll();
+            }).fail(function () {
+                if ($row.data('demand-seq') !== seq) return;
+                $row.find('.bfc-line-cell').append($('<span>').addClass('bfc-demand-chip bfc-demand-cool')
+                    .text("Couldn't check sales speed. Priced low for now; Save and continue shows the real number."));
                 bfcRecalcAll();
             });
         }

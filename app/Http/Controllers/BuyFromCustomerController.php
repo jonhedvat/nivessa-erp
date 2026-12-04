@@ -276,7 +276,7 @@ class BuyFromCustomerController extends Controller
 
         $this->validateRequest($request, false);
         $lines = $request->input('lines', []);
-        $calculation = $this->calculator->calculate($lines, $request->all(), $this->demandFor($request));
+        $calculation = $this->calculator->calculate($lines, $request->all(), $this->demandFor($request, true));
 
         // Auto-save a draft on every Calculate so history captures the
         // negotiation even if the cashier doesn't explicitly hit Save Draft.
@@ -703,6 +703,13 @@ class BuyFromCustomerController extends Controller
         $quoted = [];
         if ($pinOfferId) {
             $prev = $this->betaRecord($business_id, $pinOfferId);
+            // A draft reopened more than a day later gets today's numbers,
+            // except on accept / reject, which always pay what was quoted.
+            $route = request()->route();
+            $acceptOrReject = $route && in_array($route->getActionMethod(), ['accept', 'reject'], true);
+            if (!$acceptOrReject && !empty($prev['updated_at']) && \Carbon\Carbon::parse($prev['updated_at'])->lt(now()->subDay())) {
+                $prev = [];
+            }
             foreach ((array) ($prev['lines'] ?? []) as $pl) {
                 $quoted[self::demandLineKey($pl['line_order'] ?? '', $pl['item_type'] ?? '', $pl['title'] ?? '', $pl['genre'] ?? '')] = $pl;
             }
@@ -1942,8 +1949,11 @@ class BuyFromCustomerController extends Controller
         $business_id = request()->session()->get('user.business_id');
         $user_id = request()->session()->get('user.id');
         $contact = $this->resolveSellerContact($request, $business_id, $user_id, $createContact);
-        // Drafts re-price fresh; accept / reject keep the quoted demand bonus.
-        $calculation = $this->calculator->calculate($request->input('lines', []), $request->all(), $this->demandFor($request, $status !== 'draft'));
+        // Every save keeps each already-quoted line's demand / speed rating
+        // (draft saves used to re-price, so a quote texted at $78 reopened at
+        // $66, Sarah 2026-12-03). Changed or new lines are priced fresh, and a
+        // draft quoted over a day ago re-prices (demandHook).
+        $calculation = $this->calculator->calculate($request->input('lines', []), $request->all(), $this->demandFor($request, true));
 
         // If we were handed an existing offer id, reuse it — UNLESS that offer
         // is already finalized (accepted/rejected). Finalized offers are
