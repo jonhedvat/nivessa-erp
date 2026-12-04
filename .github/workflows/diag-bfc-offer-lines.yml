@@ -1,0 +1,66 @@
+# READ-ONLY: a seller's buy offers with every line, the saved calculation
+# snapshot and edit times, to explain offer changes between save and reload.
+name: Diag BFC offer lines
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Seller name fragment"
+        required: true
+        default: "egan"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Inspect (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 300s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export N="${{ github.event.inputs.name }}"
+            php artisan tinker --no-ansi <<'PHP'
+            $n = getenv('N');
+            foreach (\App\BuyCustomerOffer::where('seller_name','like','%'.$n.'%')->orderBy('id','desc')->limit(5)->get() as $o) {
+              echo "\n=== OFFER {$o->id} {$o->buy_record_number} status={$o->status} seller=[{$o->seller_name}] payout={$o->payout_type} calc_cash={$o->calculated_cash_total} calc_credit=" . ($o->calculated_credit_total ?? '-') . " final_cash={$o->final_offer_cash} final_credit={$o->final_offer_credit} by={$o->created_by} loc={$o->location_id} created={$o->created_at} updated={$o->updated_at}\n";
+              $a = $o->getAttributes(); unset($a['calculation_snapshot']);
+              echo 'ATTR ' . json_encode($a) . "\n";
+              echo 'SNAP ' . mb_substr((string) $o->calculation_snapshot, 0, 6000) . "\n";
+              foreach ($o->lines()->get() as $i => $l) { echo "  LINE {$i} " . json_encode($l->getAttributes()) . "\n"; }
+            }
+            PHP
+            echo "--- log ---"
+            grep -i -n "egan\|BuyFromCustomer" storage/logs/laravel-$(date +%F).log 2>/dev/null | tail -20
