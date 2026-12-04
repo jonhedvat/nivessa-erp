@@ -1,0 +1,56 @@
+# READ-ONLY: one buy offer's timeline: approval requests + web requests that touched it.
+# number on file (contact_number) vs not — informs whether the new
+# task/project-assignment SMS notifications will actually reach people.
+name: Diag BFC offer timeline
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Count staff with/without a phone number (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 60s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            OID="${{ github.event.inputs.offer_id }}"
+            echo "=== approvals today ==="
+            for f in $(ls -t storage/app/buy-approvals/*.json 2>/dev/null | head -25); do grep -l "" "$f" >/dev/null; php -r '$r=json_decode(file_get_contents($argv[1]),true); if (substr((string)($r["created_at"]??""),0,10) >= date("Y-m-d", time()-86400)) { $x=$r; unset($x["lines"]); echo json_encode($x)."\n"; }' "$f"; done
+            echo "=== web requests for offer $OID ==="
+            for L in /var/log/nginx/*access*.log /www/wwwlogs/*.log; do [ -r "$L" ] && grep -h -E "buy-from-customer[^ ]*(/$OID|offer_id=$OID)|buy-from-customer/(store|calculate|beta)" "$L" | grep "$(date -u +%d/%b/%Y)" | tail -60; done
+            echo "=== laravel log ==="
+            grep -h -n "$OID\|BFC\|BuyApproval" storage/logs/laravel-$(date +%F).log storage/logs/laravel-$(date -u +%F).log 2>/dev/null | tail -30
