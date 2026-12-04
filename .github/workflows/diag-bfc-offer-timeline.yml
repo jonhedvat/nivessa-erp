@@ -1,10 +1,13 @@
 # READ-ONLY: one buy offer's timeline: approval requests + web requests that touched it.
-# number on file (contact_number) vs not — informs whether the new
-# task/project-assignment SMS notifications will actually reach people.
 name: Diag BFC offer timeline
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      offer_id:
+        description: "Buy offer id"
+        required: true
+        default: "1556"
 
 concurrency:
   group: production-diag
