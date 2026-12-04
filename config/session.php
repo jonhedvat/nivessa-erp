@@ -31,7 +31,9 @@ return [
     |
     */
 
-    'lifetime' => env('SESSION_LIFETIME', 120),
+    // 30 days. 120 min meant any tab left open past lunch 419'd on the next
+    // click (Sarah, 2026-12-03). Remember-me keeps auth; session matches.
+    'lifetime' => env('SESSION_LIFETIME', 43200),
 
     'expire_on_close' => false,
 

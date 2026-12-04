@@ -62,6 +62,24 @@ class Handler extends ExceptionHandler
      */
     public function render($request, Exception $exception)
     {
+        // A stale CSRF token (session timed out, tab was open overnight, link
+        // bounced through Slack) used to dump Sarah on the ugly 419 page.
+        // Remember-me brings her back signed in, so refresh the token and send
+        // her back to where she was instead — no dead-end (Sarah, 2026-12-03).
+        if ($exception instanceof \Illuminate\Session\TokenMismatchException) {
+            if ($request->hasSession()) {
+                $request->session()->regenerateToken();
+            }
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Your session timed out. Reload the page and try again.',
+                    'csrf_token' => csrf_token(),
+                ], 419);
+            }
+            $target = \Auth::check() ? ($request->headers->get('referer') ?: url('/home')) : route('login');
+            return redirect($target)->with('status', 'Session refreshed — try that again.');
+        }
         return parent::render($request, $exception);
     }
 
