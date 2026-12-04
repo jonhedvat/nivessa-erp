@@ -732,7 +732,12 @@ class EbayInventoryApiClient
         $errors = $res['body']['errors'] ?? null;
         if (is_array($errors) && !empty($errors)) {
             $msgs = array_map(function ($e) {
-                return $e['message'] ?? ($e['longMessage'] ?? '');
+                $m = $e['message'] ?? ($e['longMessage'] ?? '');
+                // eBay's generic "Invalid request" hides which field; show it.
+                $params = array_filter(array_map(function ($p) {
+                    return $p['value'] ?? '';
+                }, $e['parameters'] ?? []));
+                return $m . ($params ? ' (' . implode(', ', $params) . ')' : '');
             }, $errors);
             return 'HTTP ' . $status . ' — ' . implode('; ', array_filter($msgs));
         }

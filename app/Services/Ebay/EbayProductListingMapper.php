@@ -424,7 +424,7 @@ class EbayProductListingMapper
             return $box(0.5, 8, 8, 1);
         }
         if (preg_match('/vinyl|\blp\b/', $catName) || $categoryId === '176985') {
-            return $box(1.5, 13, 13, 1, 'PACKAGE');
+            return $box(1.5, 13, 13, 1, 'MAILING_BOX');
         }
         if (preg_match('/cassette/', $catName) || $categoryId === '176983') {
             return $box(0.375, 6, 4, 1);
@@ -438,7 +438,7 @@ class EbayProductListingMapper
         if (preg_match('/card/', $catName)) {
             return $box(0.25, 6, 4, 1, 'LETTER');
         }
-        return $box(1.5, 12, 10, 3, 'PACKAGE');
+        return $box(1.5, 12, 10, 3, 'MAILING_BOX');
     }
 
     /**
