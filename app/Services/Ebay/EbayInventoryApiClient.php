@@ -237,6 +237,40 @@ class EbayInventoryApiClient
      *
      * @return array{success: bool, locations: array, msg?: string}
      */
+    /**
+     * Fix a store's eBay ship-from address. Tries update_location_details; if eBay
+     * refuses (warehouse addresses can be locked), creates "<key>-2" with the right
+     * address and points the ERP location map at it.
+     */
+    public function fixLocationAddress($erpLocationId, $key, $label, array $address)
+    {
+        $token = $this->ebayService->getSellerAccessToken();
+        if (!$token) {
+            return ['success' => false, 'msg' => 'No seller token.'];
+        }
+        $res = $this->sellerApiRequest('POST', '/sell/inventory/v1/location/' . rawurlencode($key) . '/update_location_details', $token, [
+            'name' => $label,
+            'location' => ['address' => $address],
+        ]);
+        if ($res['status'] >= 200 && $res['status'] < 300) {
+            $this->getListingPrereqs($token, true);
+            return ['success' => true, 'msg' => "Updated $key", 'key' => $key];
+        }
+        $first = $this->ebayErr($res);
+        $newKey = $key . '-2';
+        $make = $this->createSingleWarehouseLocation($token, $newKey, $label, $address);
+        if (empty($make['success']) && stripos($make['msg'] ?? '', 'already') === false) {
+            return ['success' => false, 'msg' => "Update failed ($first); create failed: " . ($make['msg'] ?? '')];
+        }
+        $business = \App\Business::find($this->businessId);
+        $api = $business->api_settings ? json_decode($business->api_settings, true) : [];
+        $api['ebay']['location_map'][(string) $erpLocationId] = $newKey;
+        $business->api_settings = json_encode($api);
+        $business->save();
+        $this->sellerApiRequest('POST', '/sell/inventory/v1/location/' . rawurlencode($key) . '/disable', $token);
+        return ['success' => true, 'msg' => "Update refused ($first); created $newKey and mapped store $erpLocationId to it", 'key' => $newKey];
+    }
+
     public function listInventoryLocations()
     {
         $token = $this->ebayService->getSellerAccessToken();
