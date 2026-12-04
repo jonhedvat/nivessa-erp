@@ -70,6 +70,7 @@ class EbayListingController extends Controller
         $add = function ($url, $source, $label) use (&$out, &$seen) {
             $url = trim((string) $url);
             if (stripos($url, 'http://') === 0) $url = 'https://' . substr($url, 7);
+            $url = preg_replace('#/s-l\d+\.(jpg|jpeg|png|webp)#i', '/s-l1600.$1', $url); // eBay thumbs -> full size
             if ($url === '' || isset($seen[$url]) || !$this->allowedPhotoHost($url)) return;
             if (preg_match('/spacer\.gif|\/images\/default/i', $url)) return;
             $seen[$url] = true;
