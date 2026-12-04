@@ -75,6 +75,7 @@ class EbayProductListingMapper
         $draft->merchant_location_key = $shipFrom['merchant_location_key'];
         $draft->category_id = $this->resolveCategoryId($product, $ebaySettings);
         $draft->condition = $this->resolveCondition($product, (string) $draft->category_id, $ebaySettings);
+        $draft->package = $this->resolvePackage($product, (string) $draft->category_id);
         $draft->image_urls = $this->resolveImageUrls($product);
         $draft->not_for_selling = !empty($product->not_for_selling);
 
@@ -403,6 +404,41 @@ class EbayProductListingMapper
             }
         }
         return '';
+    }
+
+    /**
+     * Packed shipping weight + box by format (eBay calculated shipping needs it).
+     * Weights include the mailer: LP ~1.5 lb, 7" / CD / DVD ~8 oz, cassette ~6 oz.
+     */
+    private function resolvePackage(Product $product, $categoryId)
+    {
+        $catName = mb_strtolower((string) Category::where('id', $product->category_id)->value('name'));
+        $box = function ($lbs, $l, $w, $h, $type = 'PACKAGE_THICK_ENVELOPE') {
+            return [
+                'packageType' => $type,
+                'weight' => ['value' => $lbs, 'unit' => 'POUND'],
+                'dimensions' => ['length' => $l, 'width' => $w, 'height' => $h, 'unit' => 'INCH'],
+            ];
+        };
+        if (preg_match('/7"|\b45\b|7 inch/', $catName)) {
+            return $box(0.5, 8, 8, 1);
+        }
+        if (preg_match('/vinyl|\blp\b/', $catName) || $categoryId === '176985') {
+            return $box(1.5, 13, 13, 1, 'PACKAGE');
+        }
+        if (preg_match('/cassette/', $catName) || $categoryId === '176983') {
+            return $box(0.375, 6, 4, 1);
+        }
+        if (preg_match('/\bcds?\b|dvd|blu/', $catName) || in_array($categoryId, ['176984', '617'], true)) {
+            return $box(0.5, 7, 6, 1);
+        }
+        if (preg_match('/vhs/', $catName) || $categoryId === '309') {
+            return $box(0.75, 9, 5, 2);
+        }
+        if (preg_match('/card/', $catName)) {
+            return $box(0.25, 6, 4, 1, 'LETTER');
+        }
+        return $box(1.5, 12, 10, 3, 'PACKAGE');
     }
 
     /**

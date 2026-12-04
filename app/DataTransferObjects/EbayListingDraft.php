@@ -52,6 +52,9 @@ class EbayListingDraft
     /** @var string|null eBay merchantLocationKey */
     public $merchant_location_key;
 
+    /** @var array|null eBay packageWeightAndSize (packed weight + box) */
+    public $package;
+
     public function toArray()
     {
         return [
@@ -71,6 +74,7 @@ class EbayListingDraft
             'erp_location_id' => $this->erp_location_id,
             'erp_location_name' => $this->erp_location_name,
             'merchant_location_key' => $this->merchant_location_key,
+            'package' => $this->package,
         ];
     }
 }

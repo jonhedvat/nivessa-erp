@@ -81,6 +81,9 @@ class EbayInventoryApiClient
                     'imageUrls' => $imageUrls,
                 ],
             ];
+            if (!empty($draft->package)) {
+                $inventoryItem['packageWeightAndSize'] = $draft->package;
+            }
 
             $res = $this->sellerApiRequest(
                 'PUT',
