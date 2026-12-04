@@ -2420,6 +2420,20 @@ a, b, c, d, e</textarea>
             .insertAfter($price);
     }
     window.markPriceGuard = markPriceGuard;
+    // One price check for a batch of rows (buy → Mass Add uses it after all rows are in).
+    window.massAddGuardRows = function (rows) {
+        const items = [], byIdx = {};
+        (rows || []).forEach(function ($r) {
+            if (!$r || !$r.closest('body').length) return;
+            const it = priceGuardItem($r);
+            if (it) { items.push(it); byIdx[it.idx] = $r; }
+        });
+        if (!items.length) return;
+        runPriceGuard(items).then(function (res) {
+            if (!res) return;
+            Object.keys(byIdx).forEach(function (idx) { if (res[idx]) markPriceGuard(byIdx[idx], res[idx]); });
+        });
+    };
 
     $(document).on('click', '.price-guard-use', function (e) {
         e.preventDefault();
@@ -4588,6 +4602,71 @@ a, b, c, d, e</textarea>
         var done = 0;
         var total = queue.length;
         if (!total) bfcProgress(0, 0, 'Sending ' + toPrice.length + ' to web pricing…', true);
+
+        // Jon 12/3: a 21-item buy took minutes because each copy waited for the
+        // previous one (release fetch → grade price → row). Now every release and
+        // grade price is fetched up front, 3 at a time (copies of the same
+        // release share one fetch), while rows are added in order as each one's
+        // data arrives. A Discogs rate limit (429) waits and retries instead of
+        // leaving a blank row. The price check runs once at the end, not per row.
+        var slots = 3, waiting = [];
+        function limited(fn) {
+            return new Promise(function (resolve) {
+                var run = function () {
+                    slots--;
+                    fn().then(function (v) { slots++; if (waiting.length) waiting.shift()(); resolve(v); });
+                };
+                if (slots > 0) run(); else waiting.push(run);
+            });
+        }
+        function getJSON(url, params) {
+            return new Promise(function (resolve) {
+                $.getJSON(url, params || {}).done(resolve).fail(function (xhr) { resolve(xhr && xhr.status === 429 ? { rate: true } : null); });
+            });
+        }
+        function rateLimited(r, isEstimate) {
+            if (!r) return false;
+            if (r.rate) return true;
+            if (r.success) return false;
+            return /\b429\b|rate limit/i.test(r.message || r.msg || '') || (isEstimate && r.msg === 'Discogs did not answer');
+        }
+        function discogsCall(url, params, isEstimate) {
+            var tries = 0;
+            var attempt = function () {
+                return limited(function () { return getJSON(url, params); }).then(function (r) {
+                    if (!rateLimited(r, isEstimate) || ++tries > 2) return r;
+                    $('#bfc_add_status').text('Discogs asked us to slow down — waiting a moment, then continuing…');
+                    return new Promise(function (res) { setTimeout(res, 20000 * tries); }).then(attempt);
+                });
+            };
+            return attempt();
+        }
+        var releaseReq = {}, estimateReq = {};
+        function prepare(l) {
+            var id = String(l.discogs_release_id), ek = id + '|' + (l.condition || '');
+            // Release first: it caches lowest/for-sale/wants, so the grade price
+            // then needs only one more Discogs call.
+            if (!releaseReq[id]) releaseReq[id] = discogsCall(fetchUrl + encodeURIComponent(id));
+            if (!estimateReq[ek]) {
+                estimateReq[ek] = releaseReq[id].then(function () {
+                    return discogsCall(estimateUrl, { release_id: id, condition: l.condition || '' }, true);
+                });
+            }
+            return Promise.all([releaseReq[id], estimateReq[ek]]).then(function (r) {
+                var data = r[0] && r[0].success ? r[0].data : { title: l.title };
+                var e = r[1];
+                if (e && e.success && e.price > 0) data = $.extend({}, data, { _bfcEstimate: e });
+                return data;
+            });
+        }
+        var prepared = queue.map(prepare);
+        var guardRows = [];
+        var prevDeferred = window.massAddDeferredGuardRows;
+        window.massAddDeferredGuardRows = total ? guardRows : prevDeferred;
+        function finishGuard() {
+            if (window.massAddDeferredGuardRows === guardRows) window.massAddDeferredGuardRows = prevDeferred || null;
+            if (guardRows.length && window.massAddGuardRows) window.massAddGuardRows(guardRows);
+        }
         function priceOnWeb() {
             var lines = toPrice.map(function (l) {
                 return String(l.title || l.upc).replace(/\s+/g, ' ').trim() + ' (' + hint(l) + ')';
@@ -4606,6 +4685,7 @@ a, b, c, d, e</textarea>
         }
         function next() {
             if (!queue.length) {
+                finishGuard();
                 if (toPrice.length) return priceOnWeb();
                 $('#bfc_add_status').text('Added ' + done + ' row' + (done === 1 ? '' : 's') + ' with a starting price from Discogs for each grade. Check each one, then Save.');
                 $btn.html('<i class="fa fa-check"></i> Added ' + done + ' row' + (done === 1 ? '' : 's'));
@@ -4613,7 +4693,7 @@ a, b, c, d, e</textarea>
                 return;
             }
             var l = queue.shift();
-            var idx = nextMassRowIndex();
+            var ready = prepared.shift();
             $('#bfc_add_status').text('Adding ' + (done + 1) + ' of ' + total + '…');
             $btn.html('<i class="fa fa-spinner fa-spin"></i> Adding ' + (done + 1) + ' of ' + total + '…');
             bfcProgress(done, total, lotName(l));
@@ -4641,6 +4721,7 @@ a, b, c, d, e</textarea>
                 }
                 // Sarah 11/24: starting price = Discogs for this copy's grade.
                 var est = data._bfcEstimate || null;
+                var idx = nextMassRowIndex();
                 return addRowFromDiscogsData(data, idx, est ? est.price.toFixed(2) : '', l.condition || '').then(function () {
                     var $row = $('#product_rows_container .product-row[data-row-index="' + idx + '"]');
                     if (est) {
@@ -4655,20 +4736,7 @@ a, b, c, d, e</textarea>
                     next();
                 });
             };
-            if (l.discogs_release_id) {
-                // Release fetch first (caches lowest/for-sale/wants), then the
-                // grade price, which then needs only one more Discogs call.
-                var withEstimate = function (data) {
-                    $.getJSON(estimateUrl, { release_id: l.discogs_release_id, condition: l.condition || '' }).done(function (e) {
-                        if (e && e.success && e.price > 0) data = $.extend({}, data, { _bfcEstimate: e });
-                    }).always(function () { addRow(data); });
-                };
-                $.getJSON(fetchUrl + encodeURIComponent(l.discogs_release_id)).done(function (resp) {
-                    withEstimate(resp && resp.success ? resp.data : { title: l.title });
-                }).fail(function () { withEstimate({ title: l.title }); });
-            } else {
-                addRow({ title: l.title });
-            }
+            ready.then(addRow);
         }
         next();
     });
