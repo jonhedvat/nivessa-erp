@@ -9989,6 +9989,10 @@ class ReportController extends Controller
             $offset = 0;
             $limit = 200;
             $max_iterations = 25; // 5000-order safety cap per render
+            // Orders nivessa:sync-ebay-sales already recorded as ERP sales are
+            // counted with the ERP channel='ebay' rows; don't add them twice.
+            $imported = array_flip(\DB::table('transactions')->where('business_id', $business_id)
+                ->where('import_source', 'ebay')->pluck('import_external_id')->map(function ($v) { return (string) $v; })->all());
             for ($i = 0; $i < $max_iterations; $i++) {
                 $resp = $service->fetchOrders($created_after, $created_before, $offset, $limit);
                 if (!empty($resp['error'])) {
@@ -10003,6 +10007,9 @@ class ReportController extends Controller
                     // count as revenue; FULLY_REFUNDED nets to zero anyway.
                     $pay_status = $o['orderPaymentStatus'] ?? '';
                     if (!in_array($pay_status, ['PAID', 'PARTIALLY_REFUNDED'], true)) {
+                        continue;
+                    }
+                    if (isset($imported[(string) ($o['orderId'] ?? '')])) {
                         continue;
                     }
                     $revenue += isset($o['pricingSummary']['total']['value'])

@@ -280,6 +280,60 @@ class EbayInventoryApiClient
         return ['success' => true, 'msg' => "Update refused ($first); created $newKey and mapped store $erpLocationId to it", 'key' => $newKey];
     }
 
+    /** First EBAY_US offer for a SKU (offerId, availableQuantity, merchantLocationKey, status) or null. */
+    public function getOfferBySku($sku)
+    {
+        $token = $this->ebayService->getSellerAccessToken();
+        if (!$token) {
+            return ['error' => 'No seller token.'];
+        }
+        $res = $this->sellerApiRequest('GET', '/sell/inventory/v1/offer?sku=' . rawurlencode($sku) . '&marketplace_id=EBAY_US', $token);
+        if ($res['status'] === 404) {
+            return null;
+        }
+        if ($res['status'] < 200 || $res['status'] >= 300) {
+            return ['error' => $this->ebayErr($res)];
+        }
+        return $res['body']['offers'][0] ?? null;
+    }
+
+    /** Set the eBay quantity for a SKU + its offer. */
+    public function setQuantity($sku, $offerId, $qty)
+    {
+        $token = $this->ebayService->getSellerAccessToken();
+        if (!$token) {
+            return ['success' => false, 'msg' => 'No seller token.'];
+        }
+        $qty = max(0, (int) $qty);
+        $res = $this->sellerApiRequest('POST', '/sell/inventory/v1/bulk_update_price_quantity', $token, [
+            'requests' => [[
+                'sku' => $sku,
+                'shipToLocationAvailability' => ['quantity' => $qty],
+                'offers' => [['offerId' => (string) $offerId, 'availableQuantity' => $qty]],
+            ]],
+        ]);
+        $r = $res['body']['responses'][0] ?? [];
+        $ok = $res['status'] >= 200 && $res['status'] < 300 && (int) ($r['statusCode'] ?? 200) < 300;
+        return ['success' => $ok, 'msg' => $ok ? 'ok' : $this->ebayErr(['status' => $r['statusCode'] ?? $res['status'], 'body' => ['errors' => $r['errors'] ?? ($res['body']['errors'] ?? [])]])];
+    }
+
+    /** ERP business_locations.id for an eBay merchantLocationKey (via the saved location map). */
+    public function erpLocationForKey($key)
+    {
+        $map = $this->businessUtil->getApiSettings($this->businessId)['ebay']['location_map'] ?? [];
+        foreach ($map as $locId => $k) {
+            if ((string) $k === (string) $key) {
+                return (int) $locId;
+            }
+        }
+        foreach ($this->erpShipFromLocations(['id', 'name']) as $loc) {
+            if (self::merchantKeyForLocationName($loc->name, $loc->id) === (string) $key) {
+                return (int) $loc->id;
+            }
+        }
+        return null;
+    }
+
     public function listInventoryLocations()
     {
         $token = $this->ebayService->getSellerAccessToken();
