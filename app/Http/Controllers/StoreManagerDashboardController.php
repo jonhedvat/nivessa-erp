@@ -30,6 +30,7 @@ class StoreManagerDashboardController extends Controller
         '14' => 'Last 2 weeks', '21' => 'Last 3 weeks', '30' => 'Last 30 days', '60' => 'Last 2 months',
         '90' => 'Last 3 months', '180' => 'Last 6 months', '365' => 'Last year',
     ];
+    const PF_TARGET_WEEKS = 8;    // "price these first": keep this many weeks of a fast seller on the shelf
     const GRID_MIN_ITEMS = 25;    // a person needs this many items in a format for a sell-through grid cell
     const MAX_RANGE_DAYS = 400;
     const LATE_MIN = 10;          // opened the ERP more than this many minutes after shift start
@@ -292,6 +293,13 @@ class StoreManagerDashboardController extends Controller
             });
         }, null);
 
+        // 7e. What to price first / hold off on, and buys waiting to be priced.
+        $priceFirst = $safe('price_first', function () use ($ck, $ttl, $business_id, $loc) {
+            return Cache::remember($ck . 'price_first', $ttl, function () use ($business_id, $loc) {
+                return $this->priceFirst($business_id, $loc);
+            });
+        }, null);
+
         // 8. Items priced at the store each day.
         $daily = $safe('daily', function () use ($business_id, $loc, $roster, $from, $to) {
             return $this->dailyPriced($business_id, $loc, $roster, $from, $to);
@@ -429,6 +437,9 @@ class StoreManagerDashboardController extends Controller
             'discogs' => $discogs,
             'flow' => $flow,
             'flowPrev' => $flowPrev,
+            'priceFirst' => $priceFirst,
+            'location_id' => $loc,
+            'pfWeeks' => self::PF_TARGET_WEEKS,
             'prevLabel' => $prevLabel,
             'sellThrough' => $sellThrough,
             'sellThroughPrev' => $sellThroughPrev,
@@ -499,6 +510,173 @@ class StoreManagerDashboardController extends Controller
             $out[(int) $r->created_by] = ['revenue' => (float) $r->revenue, 'sold' => (int) round((float) $r->sold)];
         }
         return $out;
+    }
+
+    /* ---------- 7e. price these first ---------- */
+
+    /**
+     * Per format + genre at this store: how fast it sells (last 90 days), how
+     * much is on the shelf, listed vs sold the last 4 weeks, how much of what
+     * was priced 120-30 days ago sold within 30 days, and how many bought
+     * copies are still waiting to be priced (Price New Buys, $0 not-for-sale).
+     * 'first' = fast sellers running short (ranked by copies needed to get
+     * back to PF_TARGET_WEEKS of stock); 'hold' = piling up and slow.
+     */
+    private function priceFirst($business_id, $loc)
+    {
+        $now = Carbon::now();
+        $d90 = $now->copy()->subDays(90)->toDateTimeString();
+        $d28 = $now->copy()->subDays(28)->toDateTimeString();
+        $stFrom = Carbon::today()->subDays(120)->format('Y-m-d') . ' 00:00:00';
+        $stTo = Carbon::today()->subDays(30)->format('Y-m-d') . ' 00:00:00';
+        $g = [];
+        $put = function ($cat, $sub, $field, $n) use (&$g) {
+            $k = (int) $cat . '|' . (int) $sub;
+            if (!isset($g[$k])) {
+                $g[$k] = ['sold90' => 0.0, 'on_hand' => 0.0, 'listed28' => 0.0, 'sold28' => 0.0, 'st_added' => 0.0, 'st_sold' => 0.0, 'waiting' => 0.0];
+            }
+            $g[$k][$field] += (float) $n;
+        };
+
+        $sales = DB::table('transaction_sell_lines as tsl')
+            ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
+            ->join('products as p', 'p.id', '=', 'tsl.product_id')
+            ->where('t.business_id', $business_id)->where('t.type', 'sell')->where('t.status', 'final')
+            ->where('t.location_id', $loc)->where('t.transaction_date', '>=', $d90)
+            ->groupBy('p.category_id', 'p.sub_category_id')
+            ->select('p.category_id', 'p.sub_category_id',
+                DB::raw('SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) as q'),
+                DB::raw('SUM(CASE WHEN t.transaction_date >= ' . DB::getPdo()->quote($d28) . ' THEN tsl.quantity - COALESCE(tsl.quantity_returned, 0) ELSE 0 END) as q28'))
+            ->get();
+        foreach ($sales as $r) {
+            $put($r->category_id, $r->sub_category_id, 'sold90', $r->q);
+            $put($r->category_id, $r->sub_category_id, 'sold28', $r->q28);
+        }
+        $stock = DB::table('variation_location_details as vld')
+            ->join('products as p', 'p.id', '=', 'vld.product_id')
+            ->where('p.business_id', $business_id)->where('vld.location_id', $loc)
+            ->where('vld.qty_available', '>', 0)->where('p.not_for_selling', 0)
+            ->groupBy('p.category_id', 'p.sub_category_id')
+            ->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(vld.qty_available) as q'))
+            ->get();
+        foreach ($stock as $r) {
+            $put($r->category_id, $r->sub_category_id, 'on_hand', $r->q);
+        }
+        $at = 'COALESCE(pl.created_at, t.created_at)';
+        $listed = $this->pricedBase($business_id, $loc)
+            ->whereRaw("$at >= ?", [$d28])
+            ->groupBy('p.category_id', 'p.sub_category_id')
+            ->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(pl.quantity) as q'))
+            ->get();
+        foreach ($listed as $r) {
+            $put($r->category_id, $r->sub_category_id, 'listed28', $r->q);
+        }
+        $stAdded = $this->pricedBase($business_id, $loc)
+            ->whereRaw("$at >= ? AND $at < ?", [$stFrom, $stTo])
+            ->groupBy('p.category_id', 'p.sub_category_id')
+            ->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(pl.quantity) as q'))
+            ->get();
+        foreach ($stAdded as $r) {
+            $put($r->category_id, $r->sub_category_id, 'st_added', $r->q);
+        }
+        $stSold = DB::table('transaction_sell_lines_purchase_lines as tslp')
+            ->join('purchase_lines as pl', 'pl.id', '=', 'tslp.purchase_line_id')
+            ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+            ->join('products as p', 'p.id', '=', 'pl.product_id')
+            ->join('transaction_sell_lines as tsl', 'tsl.id', '=', 'tslp.sell_line_id')
+            ->join('transactions as sale', 'sale.id', '=', 'tsl.transaction_id')
+            ->where('t.business_id', $business_id)->whereIn('t.type', ['purchase', 'opening_stock'])->where('t.location_id', $loc)
+            ->whereRaw("$at >= ? AND $at < ?", [$stFrom, $stTo])
+            ->where('sale.type', 'sell')->where('sale.status', 'final')
+            ->whereRaw("sale.transaction_date < DATE_ADD($at, INTERVAL 30 DAY)")
+            ->groupBy('p.category_id', 'p.sub_category_id')
+            ->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(GREATEST(tslp.quantity - COALESCE(tslp.qty_returned, 0), 0)) as q'))
+            ->get();
+        foreach ($stSold as $r) {
+            $put($r->category_id, $r->sub_category_id, 'st_sold', $r->q);
+        }
+
+        // Bought from customers here, still $0 / not for sale = waiting on Price New Buys.
+        $buyQ = DB::table('products as p')
+            ->join('variation_location_details as vld', 'vld.product_id', '=', 'p.id')
+            ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('p.not_for_selling', 1)
+            ->where('vld.location_id', $loc)->where('vld.qty_available', '>', 0);
+        if (\Schema::hasColumn('products', 'added_via')) {
+            $buyQ->where(function ($w) {
+                $w->where('p.added_via', 'buy_from_customer')->orWhere('p.product_description', 'like', 'Bought from customer%');
+            });
+        } else {
+            $buyQ->where('p.product_description', 'like', 'Bought from customer%');
+        }
+        $waiting = ['items' => 0, 'products' => 0, 'oldest_days' => null];
+        $wRows = (clone $buyQ)->groupBy('p.category_id', 'p.sub_category_id')
+            ->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(vld.qty_available) as q'), DB::raw('COUNT(DISTINCT p.id) as n'), DB::raw('MIN(p.created_at) as oldest'))
+            ->get();
+        foreach ($wRows as $r) {
+            $put($r->category_id, $r->sub_category_id, 'waiting', $r->q);
+            $waiting['items'] += (int) round((float) $r->q);
+            $waiting['products'] += (int) $r->n;
+            if ($r->oldest) {
+                $days = Carbon::parse($r->oldest)->diffInDays($now);
+                $waiting['oldest_days'] = max((int) $waiting['oldest_days'], $days);
+            }
+        }
+
+        // Buys accepted here that nobody has marked finished processing.
+        $openBuys = null;
+        if (\Schema::hasColumn('buy_customer_offers', 'processing_status')) {
+            $ob = DB::table('buy_customer_offers')
+                ->where('business_id', $business_id)->where('location_id', $loc)->where('status', 'accepted')
+                ->where(function ($w) { $w->whereNull('processing_status')->orWhere('processing_status', '!=', 'complete'); })
+                ->where(DB::raw('COALESCE(accepted_at, created_at)'), '>=', $now->copy()->subDays(180)->toDateTimeString())
+                ->select(DB::raw('COUNT(*) as n'), DB::raw("SUM(processing_status = 'in_progress') as started"), DB::raw('MIN(COALESCE(accepted_at, created_at)) as oldest'))
+                ->first();
+            $openBuys = [
+                'count' => (int) ($ob->n ?? 0),
+                'started' => (int) ($ob->started ?? 0),
+                'oldest_days' => !empty($ob->oldest) ? Carbon::parse($ob->oldest)->diffInDays($now) : null,
+            ];
+        }
+
+        $names = DB::table('categories')->where('business_id', $business_id)->pluck('name', 'id')->all();
+        $first = [];
+        $hold = [];
+        foreach ($g as $k => $x) {
+            list($cat, $sub) = array_map('intval', explode('|', $k));
+            $weekly = $x['sold90'] / 13;
+            $row = [
+                'format' => $cat ? ($names[$cat] ?? 'Uncategorized') : 'Uncategorized',
+                'genre' => $sub ? ($names[$sub] ?? null) : null,
+                'weekly' => $weekly,
+                'on_hand' => (int) round($x['on_hand']),
+                'weeks' => $weekly > 0 ? $x['on_hand'] / $weekly : null,
+                'listed28' => (int) round($x['listed28']),
+                'sold28' => (int) round($x['sold28']),
+                'st_pct' => $x['st_added'] >= 10 ? 100 * $x['st_sold'] / $x['st_added'] : null,
+                'waiting' => (int) round($x['waiting']),
+            ];
+            if (!$cat || $row['format'] === 'Uncategorized') {
+                continue;
+            }
+            $need = (int) ceil($weekly * self::PF_TARGET_WEEKS - $x['on_hand']);
+            if ($weekly >= 1 && $need >= 3) {
+                $row['need'] = $need;
+                $first[] = $row;
+            } elseif ($row['listed28'] >= 15 && ($row['weeks'] === null || $row['weeks'] > 26)
+                && $row['sold28'] * 3 < $row['listed28'] && ($row['st_pct'] === null || $row['st_pct'] < 15)) {
+                $hold[] = $row;
+            }
+        }
+        usort($first, function ($a, $b) {
+            return [$b['need'] * (1 + ($b['st_pct'] ?? 0) / 100), $b['weekly']] <=> [$a['need'] * (1 + ($a['st_pct'] ?? 0) / 100), $a['weekly']];
+        });
+        usort($hold, function ($a, $b) { return $b['listed28'] - $b['sold28'] <=> $a['listed28'] - $a['sold28']; });
+        return [
+            'first' => array_slice($first, 0, 20),
+            'hold' => array_slice($hold, 0, 10),
+            'waiting' => $waiting,
+            'open_buys' => $openBuys,
+        ];
     }
 
     /* ---------- 7c. listed vs sold ---------- */

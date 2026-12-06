@@ -192,6 +192,66 @@
         </div>
     </div>
 
+    {{-- What to price next --}}
+    <div class="md-box">
+        <div class="md-h">Price these first</div>
+        <div class="md-note">Genres that sell about once a week or more at {{ $storeLabel }} and are running short. Need = copies to price to get back to {{ $pfWeeks }} weeks on the shelf. Sells in 30 days = share of what was priced here 1 to 4 months ago that sold within 30 days. Waiting = bought from customers here and not priced yet.</div>
+        @if(!$priceFirst)
+            {!! $fail !!}
+        @else
+            @php $pw = $priceFirst['waiting']; $ob = $priceFirst['open_buys']; @endphp
+            <div class="md-key">
+                <span><strong>{{ $num($pw['items']) }}</strong> bought items waiting to be priced@if($pw['oldest_days'] !== null) (oldest {{ $num($pw['oldest_days']) }} days)@endif &middot; <a href="{{ url('/price-new-buys') }}">Price New Buys &rarr;</a></span>
+                @if($ob)<span><strong>{{ $num($ob['count']) }}</strong> buys not marked finished ({{ $num($ob['started']) }} in progress)@if($ob['oldest_days'] !== null), oldest {{ $num($ob['oldest_days']) }} days@endif &middot; <a href="{{ url('/buy-from-customer/storage-locations') }}?location_id={{ $location_id ?? '' }}">Where they're stored &rarr;</a></span>@endif
+            </div>
+            @if(!$priceFirst['first'])
+                <div class="md-empty">Nothing that sells weekly is running short right now.</div>
+            @else
+            <div class="md-scroll">
+            <table class="md-t">
+                <thead><tr><th>Category</th><th>Genre</th><th class="r">Need</th><th class="r">Sells / week</th><th class="r">On shelf</th><th class="r">Weeks left</th><th class="r">Last 4 weeks listed / sold</th><th class="r">Sells in 30 days</th><th class="r">Waiting</th></tr></thead>
+                <tbody>
+                @foreach($priceFirst['first'] as $r)
+                    <tr>
+                        <td>{{ $r['format'] }}</td>
+                        <td class="nm">{{ $r['genre'] ?? '(no genre)' }}</td>
+                        <td class="r"><strong>{{ $num($r['need']) }}</strong></td>
+                        <td class="r">{{ number_format($r['weekly'], 1) }}</td>
+                        <td class="r">{{ $num($r['on_hand']) }}</td>
+                        <td class="r {{ $r['weeks'] !== null && $r['weeks'] < 4 ? 'md-bad' : '' }}">{{ $r['weeks'] === null ? '-' : number_format($r['weeks'], 1) }}</td>
+                        <td class="r">{{ $num($r['listed28']) }} / <span class="{{ $r['sold28'] > $r['listed28'] ? 'md-bad' : '' }}">{{ $num($r['sold28']) }}</span></td>
+                        <td class="r">{{ $r['st_pct'] === null ? '-' : number_format($r['st_pct']) . '%' }}</td>
+                        <td class="r">@if($r['waiting'] > 0)<span class="md-good">{{ $num($r['waiting']) }}</span>@else<span class="md-dim">0</span>@endif</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            </div>
+            @endif
+            @if($priceFirst['hold'])
+            <div class="md-h" style="padding-top:18px;">Hold off on</div>
+            <div class="md-note">Priced a lot here in the last 4 weeks, selling slowly, with half a year or more already on the shelf.</div>
+            <div class="md-scroll">
+            <table class="md-t">
+                <thead><tr><th>Category</th><th>Genre</th><th class="r">Last 4 weeks listed / sold</th><th class="r">On shelf</th><th class="r">Weeks left</th><th class="r">Sells in 30 days</th></tr></thead>
+                <tbody>
+                @foreach($priceFirst['hold'] as $r)
+                    <tr>
+                        <td>{{ $r['format'] }}</td>
+                        <td class="nm">{{ $r['genre'] ?? '(no genre)' }}</td>
+                        <td class="r">{{ $num($r['listed28']) }} / {{ $num($r['sold28']) }}</td>
+                        <td class="r">{{ $num($r['on_hand']) }}</td>
+                        <td class="r">{{ $r['weeks'] === null ? 'no sales' : number_format($r['weeks']) }}</td>
+                        <td class="r">{{ $r['st_pct'] === null ? '-' : number_format($r['st_pct']) . '%' }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            </div>
+            @endif
+        @endif
+    </div>
+
     {{-- Listed vs sold, week by week --}}
     @if($flow && count($flow['weeks']) >= 2)
     <div class="md-box">
