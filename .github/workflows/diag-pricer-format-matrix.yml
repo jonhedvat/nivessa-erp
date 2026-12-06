@@ -1,0 +1,73 @@
+# READ-ONLY (2026-12-05): person x format matrix, items added 8/7-11/4,
+# share sold within 30 days of being added (equal window for everyone).
+# (original header follows) Per product creator
+# (the person who mass-added/priced it): items added in the window, units
+# sold, sell-through %, revenue, gross margin (vs default purchase price),
+# median days to sell, and the same split by category so pricers of
+# different categories compare fairly. Also: all sales in the last 90 days
+# attributed to who priced the item (regardless of when it was added).
+name: Diag pricer format matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Items added in the last N days"
+        required: true
+        default: "120"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Pricer sell-through (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_DAYS: ${{ github.event.inputs.days }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: DIAG_DAYS
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DIAG_DAYS
+            php artisan tinker --no-ansi <<'PHP'
+            $staff = [18, 28, 69, 22, 26, 77, 64, 43, 84, 83, 73, 54, 90, 89, 56, 76]; $names = \DB::table('users')->whereIn('id', $staff)->get(['id', 'first_name', 'last_name'])->keyBy('id')->map(fn ($u) => trim($u->first_name . ' ' . $u->last_name));
+            $sold = \DB::table('transaction_sell_lines as sl')->join('transactions as t', 't.id', '=', 'sl.transaction_id')->where('t.type', 'sell')->where('t.status', 'final')->selectRaw('sl.product_id, sum((sl.quantity - coalesce(sl.quantity_returned,0)) * sl.unit_price_inc_tax) rev, min(t.transaction_date) first_sale')->groupBy('sl.product_id');
+            $rows = \DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->leftJoinSub($sold, 's', 's.product_id', '=', 'p.id')->whereIn('p.created_by', $staff)->whereBetween('p.created_at', ['2026-08-07 00:00:00', '2026-11-04 23:59:59'])->get(['p.created_by as u', 'c.name as cat', 'p.created_at', 's.rev', 's.first_sale']);
+            $rows = $rows->map(function ($r) { $r->s30 = $r->first_sale && strtotime($r->first_sale) - strtotime($r->created_at) <= 30 * 86400 ? 1 : 0; $r->cat = $r->cat ?: 'Uncategorized'; return $r; });
+            $cats = $rows->groupBy('cat')->filter(fn ($g) => $g->count() >= 150)->keys();
+            $m = ['cats' => [], 'people' => []]; foreach ($cats as $c) { $g = $rows->where('cat', $c); $m['cats'][$c] = ['n' => $g->count(), 'p' => round(100 * $g->sum('s30') / $g->count(), 1)]; }
+            foreach ($rows->groupBy('u') as $u => $g) { $cells = []; foreach ($cats as $c) { $h = $g->where('cat', $c); if ($h->count()) $cells[$c] = ['n' => $h->count(), 'p' => round(100 * $h->sum('s30') / $h->count(), 1), 'rev' => round($h->sum('rev'))]; } $m['people'][$names[$u] ?? $u] = ['n' => $g->count(), 'p' => round(100 * $g->sum('s30') / $g->count(), 1), 'cells' => $cells]; }
+            echo 'MATRIX ' . json_encode($m) . "\n";
+            PHP
+            echo "=== done ==="
