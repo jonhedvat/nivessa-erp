@@ -1,0 +1,115 @@
+# READ-ONLY (2026-12-05): who actually does what over the last N days?
+# Per-employee matrix: sales rung (by store, hour band), products created
+# (by category), non-sell transactions by type (purchases/BFC, transfers,
+# adjustments), activity_log actions, task completions, and a generic sweep
+# of every table with a user column. Used to suggest dedicated roles.
+name: Diag employee role matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Lookback days"
+        required: true
+        default: "90"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Employee role matrix (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_DAYS: ${{ github.event.inputs.days }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: DIAG_DAYS
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DIAG_DAYS
+            php artisan tinker --no-ansi <<'PHP'
+            $days = (int) getenv('DIAG_DAYS') ?: 90;
+            $from = now()->subDays($days)->startOfDay()->toDateTimeString();
+            echo "FROM $from\n";
+            $S = \Schema::getFacadeRoot();
+            $names = \DB::table('users')->get(['id', 'first_name', 'last_name', 'username'])->keyBy('id')->map(fn ($u) => trim($u->first_name . ' ' . $u->last_name) ?: $u->username);
+            $out = [];
+            $add = function ($uid, $k, $v) use (&$out) { if (!$uid || !$v) return; $out[$uid][$k] = ($out[$uid][$k] ?? 0) + $v; };
+
+            // Sales rung, by store + hour band + distinct days
+            $rows = \DB::table('transactions as t')->leftJoin('business_locations as bl', 'bl.id', '=', 't.location_id')
+              ->where('t.type', 'sell')->where('t.status', 'final')->where('t.transaction_date', '>=', $from)
+              ->selectRaw("t.created_by u, bl.name loc, case when hour(t.transaction_date)<13 then 'am' when hour(t.transaction_date)<18 then 'pm' else 'eve' end band, count(*) n, round(sum(t.final_total)) amt, count(distinct date(t.transaction_date)) d")
+              ->groupBy('u', 'loc', 'band')->get();
+            foreach ($rows as $r) { $add($r->u, 'sales_n', $r->n); $add($r->u, 'sales_$', $r->amt); $add($r->u, 'sales@' . substr((string) $r->loc, 0, 10), $r->n); $add($r->u, 'band_' . $r->band, $r->n); }
+            foreach (\DB::table('transactions')->where('type', 'sell')->where('status', 'final')->where('transaction_date', '>=', $from)->selectRaw('created_by u, count(distinct date(transaction_date)) d')->groupBy('u')->get() as $r) $add($r->u, 'days_selling', $r->d);
+
+            // Products created by category
+            foreach (\DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->where('p.created_at', '>=', $from)->selectRaw('p.created_by u, c.name cat, count(*) n')->groupBy('u', 'cat')->get() as $r) { $add($r->u, 'products_created', $r->n); $add($r->u, 'pc:' . ($r->cat ?? '?'), $r->n); }
+
+            // Non-sell transactions by type
+            foreach (\DB::table('transactions')->where('type', '!=', 'sell')->where('created_at', '>=', $from)->selectRaw('created_by u, type, count(*) n')->groupBy('u', 'type')->get() as $r) $add($r->u, 'tx:' . $r->type, $r->n);
+
+            // activity_log actions
+            if ($S->hasTable('activity_log')) foreach (\DB::table('activity_log')->where('created_at', '>=', $from)->whereNotNull('causer_id')->selectRaw('causer_id u, description d, count(*) n')->groupBy('u', 'd')->get() as $r) $add($r->u, 'log:' . $r->d, $r->n);
+
+            // Generic sweep: every table with a user column + created_at
+            $db = \DB::getDatabaseName();
+            $skip = ['transactions', 'products', 'activity_log', 'transaction_sell_lines', 'purchase_lines', 'transaction_payments', 'variations', 'product_variations', 'variation_location_details', 'notifications', 'sessions', 'jobs', 'failed_jobs'];
+            $cols = \DB::select("select table_name t, column_name c from information_schema.columns where table_schema=? and column_name in ('created_by','user_id','scanned_by','counted_by','received_by','assigned_by','completed_by','listed_by','checked_by','packed_by','shipped_by','priced_by')", [$db]);
+            foreach ($cols as $cc) {
+              $t = $cc->t ?? $cc->TABLE_NAME; $c = $cc->c ?? $cc->COLUMN_NAME;
+              if (in_array($t, $skip) || !$S->hasColumn($t, 'created_at')) continue;
+              try { foreach (\DB::table($t)->where('created_at', '>=', $from)->whereNotNull($c)->selectRaw("$c u, count(*) n")->groupBy('u')->get() as $r) $add($r->u, "$t.$c", $r->n); } catch (\Throwable $e) {}
+            }
+
+            // Print one block per user with any activity, biggest first
+            uksort($out, fn ($a, $b) => (array_sum($out[$b]) <=> array_sum($out[$a])));
+            foreach ($out as $uid => $m) {
+              arsort($m);
+              $pc = collect($m)->filter(fn ($v, $k) => str_starts_with($k, 'pc:'))->take(8);
+              $rest = collect($m)->reject(fn ($v, $k) => str_starts_with($k, 'pc:'));
+              echo "\n=== USER $uid " . ($names[$uid] ?? '?') . " ===\n";
+              echo 'CORE ' . json_encode($rest->only(['sales_n', 'sales_$', 'days_selling', 'band_am', 'band_pm', 'band_eve', 'products_created'])) . "\n";
+              echo 'STORES ' . json_encode($rest->filter(fn ($v, $k) => str_starts_with($k, 'sales@'))) . "\n";
+              echo 'CATS ' . json_encode($pc) . "\n";
+              echo 'OTHER ' . json_encode($rest->reject(fn ($v, $k) => str_starts_with($k, 'sales') || str_starts_with($k, 'band_') || in_array($k, ['days_selling', 'products_created']))->take(30)) . "\n";
+            }
+
+            // Task completions by title per user (if tasks tables exist)
+            foreach (['task_completions', 'task_logs', 'checklist_completions'] as $t) {
+              if (!$S->hasTable($t)) continue;
+              echo "\n=== $t columns " . json_encode($S->getColumnListing($t)) . "\n";
+            }
+            PHP
+            echo "=== done ==="
