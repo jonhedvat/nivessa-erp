@@ -1,0 +1,78 @@
+# READ-ONLY (2026-12-05): whose priced/added items sell? Per product creator
+# (the person who mass-added/priced it): items added in the window, units
+# sold, sell-through %, revenue, gross margin (vs default purchase price),
+# median days to sell, and the same split by category so pricers of
+# different categories compare fairly. Also: all sales in the last 90 days
+# attributed to who priced the item (regardless of when it was added).
+name: Diag pricer sell-through
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Items added in the last N days"
+        required: true
+        default: "120"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Pricer sell-through (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_DAYS: ${{ github.event.inputs.days }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: DIAG_DAYS
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DIAG_DAYS
+            php artisan tinker --no-ansi <<'PHP'
+            $days = (int) getenv('DIAG_DAYS') ?: 120; $from = now()->subDays($days)->startOfDay()->toDateTimeString(); $from90 = now()->subDays(90)->startOfDay()->toDateTimeString(); echo "ADDED_SINCE $from SALES90_SINCE $from90\n";
+            $names = \DB::table('users')->get(['id', 'first_name', 'last_name'])->keyBy('id')->map(fn ($u) => trim($u->first_name . ' ' . $u->last_name));
+            $sold = \DB::table('transaction_sell_lines as sl')->join('transactions as t', 't.id', '=', 'sl.transaction_id')->where('t.type', 'sell')->where('t.status', 'final')->selectRaw('sl.product_id, sum(sl.quantity - coalesce(sl.quantity_returned,0)) q, sum((sl.quantity - coalesce(sl.quantity_returned,0)) * sl.unit_price_inc_tax) rev, min(t.transaction_date) first_sale')->groupBy('sl.product_id');
+            $base = \DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->leftJoin('variations as v', 'v.product_id', '=', 'p.id')->leftJoinSub($sold, 's', 's.product_id', '=', 'p.id')->where('p.created_at', '>=', $from)->where('p.created_by', '!=', 60)->selectRaw('p.id, p.created_by u, c.name cat, p.created_at, max(v.sell_price_inc_tax) price, max(v.default_purchase_price) cost, coalesce(max(s.q),0) q, coalesce(max(s.rev),0) rev, max(s.first_sale) first_sale')->groupBy('p.id', 'p.created_by', 'c.name', 'p.created_at')->get();
+            echo 'ROWS ' . $base->count() . "\n";
+            $summ = function ($g) { $n = $g->count(); $soldItems = $g->where('q', '>', 0); $d = $soldItems->map(fn ($r) => max(0, (strtotime($r->first_sale) - strtotime($r->created_at)) / 86400))->sort()->values(); $rev = $g->sum('rev'); $cost = $soldItems->sum(fn ($r) => min($r->q, 50) * (float) $r->cost); return ['added' => $n, 'sold_items' => $soldItems->count(), 'sell_thru%' => $n ? round(100 * $soldItems->count() / $n, 1) : 0, 'rev' => round($rev), 'rev_per_added' => $n ? round($rev / $n, 2) : 0, 'avg_list_price' => round($g->avg('price'), 2), 'avg_sold_price' => $soldItems->sum('q') ? round($rev / $soldItems->sum('q'), 2) : 0, 'margin%' => $rev ? round(100 * ($rev - $cost) / $rev) : null, 'median_days_to_sell' => $d->count() ? round($d[intdiv($d->count(), 2)], 1) : null]; };
+            echo "\n=== BY PRICER (items they added in window) ===\n";
+            foreach ($base->groupBy('u')->map($summ)->filter(fn ($m) => $m['added'] >= 100)->sortByDesc('rev') as $u => $m) echo str_pad($names[$u] ?? $u, 22) . json_encode($m) . "\n";
+            echo "\n=== BY CATEGORY x PRICER (categories with 2+ pricers, 40+ items each) ===\n";
+            foreach ($base->groupBy('cat') as $cat => $g) { $rows = $g->groupBy('u')->map($summ)->filter(fn ($m) => $m['added'] >= 40)->sortByDesc('sell_thru%'); if ($rows->count() < 2) continue; $all = $summ($g); echo "-- $cat  (all: sell_thru " . $all['sell_thru%'] . '% rev/added $' . $all['rev_per_added'] . ' median_days ' . $all['median_days_to_sell'] . ")\n"; foreach ($rows as $u => $m) echo '   ' . str_pad($names[$u] ?? $u, 22) . json_encode($m) . "\n"; }
+            echo "\n=== LAST 90 DAYS SALES by who priced the item (any add date) ===\n";
+            foreach (\DB::table('transaction_sell_lines as sl')->join('transactions as t', 't.id', '=', 'sl.transaction_id')->join('products as p', 'p.id', '=', 'sl.product_id')->where('t.type', 'sell')->where('t.status', 'final')->where('t.transaction_date', '>=', $from90)->selectRaw('p.created_by u, sum(sl.quantity) units, round(sum(sl.quantity*sl.unit_price_inc_tax)) rev, count(distinct p.id) items')->groupBy('u')->orderByDesc('rev')->limit(25)->get() as $r) echo str_pad($names[$r->u] ?? $r->u, 22) . json_encode(['units' => (int) $r->units, 'rev' => (int) $r->rev, 'distinct_items' => $r->items]) . "\n";
+            echo "\n=== JACOB detail: top categories he added + their sell-through ===\n";
+            $jid = \DB::table('users')->where('first_name', 'Jacob')->value('id'); echo "jacob_id=$jid\n";
+            foreach ($base->where('u', $jid)->groupBy('cat')->map($summ)->sortByDesc('rev')->take(12) as $cat => $m) echo str_pad((string) $cat, 22) . json_encode($m) . "\n";
+            PHP
+            echo "=== done ==="
