@@ -1203,7 +1203,8 @@ class TimeClockService
             // no cache
         }
         $uid = preg_match('/^\d{4}$/', $pin) ? self::pinOwner($businessId, $pin) : null;
-        $user = $uid ? DB::table('users')->where('id', $uid)->whereNull('deleted_at')->where('allow_login', 1)->first() : null;
+        // Terminated / inactive / no ERP login = PIN and remembered phone stop working (Sarah 12/6).
+        $user = $uid ? DB::table('users')->where('id', $uid)->whereNull('deleted_at')->where('allow_login', 1)->where(function ($q) { $q->whereNull('status')->orWhere('status', 'active'); })->first() : null;
         if (!$user) {
             try {
                 foreach ($keys as $k => $ttl) {
@@ -1575,7 +1576,8 @@ class TimeClockService
         if (!$d) {
             return null;
         }
-        $user = DB::table('users')->where('id', $d->user_id)->whereNull('deleted_at')->where('allow_login', 1)->first();
+        // Terminated / inactive / no ERP login = PIN and remembered phone stop working (Sarah 12/6).
+        $user = DB::table('users')->where('id', $d->user_id)->whereNull('deleted_at')->where('allow_login', 1)->where(function ($q) { $q->whereNull('status')->orWhere('status', 'active'); })->first();
         if (!$user) {
             return null;
         }
