@@ -302,7 +302,7 @@
     {{-- Sold within 30 days, per pricer --}}
     <div class="md-box">
         <div class="md-h">Sold within 30 days of pricing</div>
-        <div class="md-note">Same footing for everyone: items each person put into stock at {{ $storeLabel }} from {{ $stStart->format('M j') }} to {{ $stEnd->copy()->subDay()->format('M j') }}, and how many sold (any store) within 30 days of being priced. Arrows compare with what they priced the 90 days before that.</div>
+        <div class="md-note">Same footing for everyone: items each person put into stock at {{ $storeLabel }} from {{ $stStart->format('M j') }} to {{ $stEnd->copy()->subDay()->format('M j') }}, and how many sold (any store) within 30 days of being priced. People with under 20 items are left out. Arrows compare with what they priced the 90 days before that.</div>
         @if(!$sellThrough)
             {!! $fail !!}
         @elseif(!$sellThrough['people'])

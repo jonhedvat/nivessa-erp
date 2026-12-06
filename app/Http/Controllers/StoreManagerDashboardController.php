@@ -26,7 +26,7 @@ class StoreManagerDashboardController extends Controller
     const DAY_CHOICES = [7, 14, 30, 90];
     /** Window pills: key => label. Numbers are "last N days" ending today. */
     const RANGE_CHOICES = [
-        'today' => 'Today', 'yesterday' => 'Yesterday', 'week' => 'This week (since Monday)', '7' => 'Last 7 days',
+        'today' => 'Today', 'yesterday' => 'Yesterday', 'week' => 'This week', '7' => 'Last 7 days',
         '14' => 'Last 2 weeks', '21' => 'Last 3 weeks', '30' => 'Last 30 days', '60' => 'Last 2 months',
         '90' => 'Last 3 months', '180' => 'Last 6 months', '365' => 'Last year',
     ];
@@ -679,7 +679,7 @@ class StoreManagerDashboardController extends Controller
             $pp['pct'] = $pct($pp);
         }
         unset($pp);
-        $people = array_filter($people, function ($pp) { return $pp['added'] > 0; });
+        $people = array_filter($people, function ($pp) { return $pp['added'] >= 20; });
         uasort($people, function ($a, $b) {
             return [$b['added'] >= 20, $b['pct']] <=> [$a['added'] >= 20, $a['pct']];
         });
@@ -689,7 +689,7 @@ class StoreManagerDashboardController extends Controller
         uasort($formats, function ($a, $b) { return $b['added'] <=> $a['added']; });
         $cols = [];
         foreach ($formats as $f => $fx) {
-            if ($fx['added'] >= 50 && count($cols) < 12) {
+            if ($fx['added'] >= 50 && $f !== 'Uncategorized' && count($cols) < 12) {
                 $cols[$f] = ['avg' => $pct($fx), 'added' => $fx['added']];
             }
         }
