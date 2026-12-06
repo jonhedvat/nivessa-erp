@@ -1,0 +1,79 @@
+# READ-ONLY (2026-12-05): everything tied to the vulnerability-scanner
+# accounts (user 60 "pHqghUme", 87/88 "reg..."), so we can scope a cleanup.
+name: Diag scanner user footprint
+
+on:
+  workflow_dispatch:
+    inputs:
+      uids:
+        description: "Comma-separated user ids"
+        required: true
+        default: "60,87,88"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Scanner footprint (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_UIDS: ${{ github.event.inputs.uids }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: DIAG_UIDS
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DIAG_UIDS
+            php artisan tinker --no-ansi <<'PHP'
+            $uids = array_map('intval', explode(',', getenv('DIAG_UIDS')));
+            $S = \Schema::getFacadeRoot(); $db = \DB::getDatabaseName();
+            echo "=== USERS ===\n";
+            foreach (\DB::table('users')->whereIn('id', $uids)->get() as $u) { $a = (array) $u; unset($a['password'], $a['remember_token']); echo json_encode($a) . "\n"; }
+            echo "\n=== ACTIVITY ON THE USER RECORDS (who created/renamed them) ===\n";
+            foreach (\DB::table('activity_log')->where('subject_type', 'like', '%User')->whereIn('subject_id', $uids)->orderBy('id')->limit(40)->get(['id', 'created_at', 'causer_id', 'description', 'properties']) as $r) echo json_encode([$r->id, $r->created_at, $r->causer_id, $r->description, substr((string) $r->properties, 0, 300)]) . "\n";
+            echo "\n=== ALL TABLES: rows by these users (all time) ===\n";
+            $cols = \DB::select("select table_name t, column_name c from information_schema.columns where table_schema=? and column_name in ('created_by','user_id','updated_by','added_by','causer_id','assigned_by','completed_by','started_by','received_by','deleted_by')", [$db]);
+            foreach ($cols as $cc) { $t = $cc->t ?? $cc->TABLE_NAME; $c = $cc->c ?? $cc->COLUMN_NAME; try { $q = \DB::table($t)->whereIn($c, $uids); $n = (clone $q)->count(); if (!$n) continue; $ts = $S->hasColumn($t, 'created_at') ? (clone $q)->selectRaw('min(created_at) a, max(created_at) b')->first() : null; echo str_pad("$t.$c", 48) . " n=$n " . ($ts ? "$ts->a .. $ts->b" : '') . ' by_uid=' . json_encode((clone $q)->selectRaw("$c u, count(*) n")->groupBy('u')->pluck('n', 'u')) . "\n"; } catch (\Throwable $e) { echo "$t.$c ERR " . substr($e->getMessage(), 0, 120) . "\n"; } }
+            echo "\n=== PRODUCTS by these users ===\n";
+            $pids = \DB::table('products')->whereIn('created_by', $uids)->pluck('id');
+            echo 'count=' . $pids->count() . ' inactive=' . \DB::table('products')->whereIn('id', $pids)->where('is_inactive', 1)->count() . "\n";
+            echo 'with_sell_lines=' . \DB::table('transaction_sell_lines')->whereIn('product_id', $pids)->count() . ' with_purchase_lines=' . \DB::table('purchase_lines')->whereIn('product_id', $pids)->count() . ' stock_rows_qty_gt0=' . \DB::table('variation_location_details')->whereIn('product_id', $pids)->where('qty_available', '>', 0)->count() . "\n";
+            echo 'categories=' . json_encode(\DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->whereIn('p.id', $pids)->selectRaw('p.category_id, c.name, c.created_by, count(*) n')->groupBy('p.category_id', 'c.name', 'c.created_by')->get()) . "\n";
+            foreach (\DB::table('products')->whereIn('id', $pids)->orderBy('id')->limit(8)->get(['id', 'name', 'sku', 'created_at']) as $r) echo json_encode($r) . "\n";
+            echo "\n=== SAMPLES ===\n";
+            foreach (['customer_pickups' => 'created_by', 'customer_wants' => 'created_by', 'in_store_orders' => 'created_by', 'projects' => 'created_by', 'weekly_tasks' => 'created_by', 'contacts' => 'created_by', 'units' => 'created_by', 'help_searches' => 'user_id'] as $t => $c) { if (!$S->hasTable($t)) continue; echo "-- $t\n"; foreach (\DB::table($t)->whereIn($c, $uids)->orderBy('id')->limit(4)->get() as $r) echo substr(json_encode($r), 0, 400) . "\n"; }
+            echo "\n=== RECORDS THEY EDITED (activity_log edited/deleted, subject not their own rows) ===\n";
+            foreach (\DB::table('activity_log')->whereIn('causer_id', $uids)->whereNotIn('description', ['login', 'logout', 'pos_duty'])->selectRaw('description, subject_type, count(*) n, min(created_at) a, max(created_at) b')->groupBy('description', 'subject_type')->get() as $r) echo json_encode($r) . "\n";
+            foreach (\DB::table('activity_log')->whereIn('causer_id', $uids)->where('description', 'edited')->orderBy('id')->limit(30)->get(['created_at', 'subject_type', 'subject_id', 'properties']) as $r) echo json_encode([$r->created_at, $r->subject_type, $r->subject_id, substr((string) $r->properties, 0, 250)]) . "\n";
+            PHP
+            echo "=== done ==="
