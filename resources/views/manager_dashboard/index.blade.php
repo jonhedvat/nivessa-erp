@@ -195,13 +195,13 @@
     {{-- What to price next --}}
     <div class="md-box">
         <div class="md-h">Price these first</div>
-        <div class="md-note">Genres that sell about once a week or more at {{ $storeLabel }} and are running short. Need = copies to price to get back to {{ $pfWeeks }} weeks on the shelf. Sells in 30 days = share of what was priced here 1 to 4 months ago that sold within 30 days. Waiting = bought from customers here and not priced yet.</div>
+        <div class="md-note">Genres that sell about once a week or more at {{ $storeLabel }} and are running short. Need = copies to price to get back to {{ $pfWeeks }} weeks on the shelf. Sells in 30 days = share of what was priced here 1 to 4 months ago that sold within 30 days.</div>
         @if(!$priceFirst)
             {!! $fail !!}
         @else
             @php $pw = $priceFirst['waiting']; $ob = $priceFirst['open_buys']; @endphp
             <div class="md-key">
-                <span><strong>{{ $num($pw['items']) }}</strong> bought items waiting to be priced @if($pw['oldest_days'] !== null)(oldest {{ $num($pw['oldest_days']) }} days)@endif &middot; <a href="{{ url('/price-new-buys') }}">Price New Buys &rarr;</a></span>
+                <span><strong>{{ $num($pw['items']) }}</strong> bought items waiting to be priced @if($pw['items'] > 0)({{ $num($pw['over_week']) }} over a week old, oldest {{ $num($pw['oldest_days']) }} days: @foreach($pw['types'] as $tn => $tc){{ $loop->first ? '' : ', ' }}{{ $tn }} {{ $num($tc) }}@endforeach) @endif&middot; <a href="{{ url('/price-new-buys') }}">Price New Buys &rarr;</a></span>
                 @if($ob)<span><strong>{{ $num($ob['count']) }}</strong> buys not marked finished ({{ $num($ob['started']) }} in progress)@if($ob['oldest_days'] !== null), oldest {{ $num($ob['oldest_days']) }} days @endif&middot; <a href="{{ url('/buy-from-customer/storage-locations') }}?location_id={{ $location_id ?? '' }}">Where they're stored &rarr;</a></span>@endif
             </div>
             @if(!$priceFirst['first'])
@@ -209,7 +209,7 @@
             @else
             <div class="md-scroll">
             <table class="md-t">
-                <thead><tr><th>Category</th><th>Genre</th><th class="r">Need</th><th class="r">Sells / week</th><th class="r">On shelf</th><th class="r">Weeks left</th><th class="r">Last 4 weeks listed / sold</th><th class="r">Sells in 30 days</th><th class="r">Waiting</th></tr></thead>
+                <thead><tr><th>Category</th><th>Genre</th><th class="r">Need</th><th class="r">Sells / week</th><th class="r">On shelf</th><th class="r">Weeks left</th><th class="r">Last 4 weeks listed / sold</th><th class="r">Sells in 30 days</th></tr></thead>
                 <tbody>
                 @foreach($priceFirst['first'] as $r)
                     <tr>
@@ -221,7 +221,6 @@
                         <td class="r {{ $r['weeks'] !== null && $r['weeks'] < 4 ? 'md-bad' : '' }}">{{ $r['weeks'] === null ? '-' : number_format($r['weeks'], 1) }}</td>
                         <td class="r">{{ $num($r['listed28']) }} / <span class="{{ $r['sold28'] > $r['listed28'] ? 'md-bad' : '' }}">{{ $num($r['sold28']) }}</span></td>
                         <td class="r">{{ $r['st_pct'] === null ? '-' : number_format($r['st_pct']) . '%' }}</td>
-                        <td class="r">@if($r['waiting'] > 0)<span class="md-good">{{ $num($r['waiting']) }}</span>@else<span class="md-dim">0</span>@endif</td>
                     </tr>
                 @endforeach
                 </tbody>

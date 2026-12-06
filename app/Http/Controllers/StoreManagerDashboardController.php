@@ -295,7 +295,7 @@ class StoreManagerDashboardController extends Controller
 
         // 7e. What to price first / hold off on, and buys waiting to be priced.
         $priceFirst = $safe('price_first', function () use ($ck, $ttl, $business_id, $loc) {
-            return Cache::remember($ck . 'price_first', $ttl, function () use ($business_id, $loc) {
+            return Cache::remember($ck . 'price_first2', $ttl, function () use ($business_id, $loc) {
                 return $this->priceFirst($business_id, $loc);
             });
         }, null);
@@ -596,11 +596,13 @@ class StoreManagerDashboardController extends Controller
             $put($r->category_id, $r->sub_category_id, 'st_sold', $r->q);
         }
 
-        // Bought from customers here, still $0 / not for sale = waiting on Price New Buys.
+        // Bought from customers here, still $0 / not for sale = waiting on
+        // Price New Buys. Same rows that page lists (store via product_locations;
+        // they carry no stock or category until priced).
         $buyQ = DB::table('products as p')
-            ->join('variation_location_details as vld', 'vld.product_id', '=', 'p.id')
+            ->join('product_locations as plc', 'plc.product_id', '=', 'p.id')
             ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('p.not_for_selling', 1)
-            ->where('vld.location_id', $loc)->where('vld.qty_available', '>', 0);
+            ->where('plc.location_id', $loc);
         if (\Schema::hasColumn('products', 'added_via')) {
             $buyQ->where(function ($w) {
                 $w->where('p.added_via', 'buy_from_customer')->orWhere('p.product_description', 'like', 'Bought from customer%');
@@ -608,19 +610,19 @@ class StoreManagerDashboardController extends Controller
         } else {
             $buyQ->where('p.product_description', 'like', 'Bought from customer%');
         }
-        $waiting = ['items' => 0, 'products' => 0, 'oldest_days' => null];
-        $wRows = (clone $buyQ)->groupBy('p.category_id', 'p.sub_category_id')
-            ->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(vld.qty_available) as q'), DB::raw('COUNT(DISTINCT p.id) as n'), DB::raw('MIN(p.created_at) as oldest'))
-            ->get();
-        foreach ($wRows as $r) {
-            $put($r->category_id, $r->sub_category_id, 'waiting', $r->q);
-            $waiting['items'] += (int) round((float) $r->q);
-            $waiting['products'] += (int) $r->n;
-            if ($r->oldest) {
-                $days = Carbon::parse($r->oldest)->diffInDays($now);
-                $waiting['oldest_days'] = max((int) $waiting['oldest_days'], $days);
+        $waiting = ['items' => 0, 'oldest_days' => null, 'over_week' => 0, 'types' => []];
+        foreach ($buyQ->select('p.id', 'p.created_at', 'p.product_description')->distinct()->get() as $r) {
+            $waiting['items']++;
+            $days = $r->created_at ? Carbon::parse($r->created_at)->diffInDays($now) : 0;
+            $waiting['oldest_days'] = max((int) $waiting['oldest_days'], $days);
+            if ($days >= 7) {
+                $waiting['over_week']++;
             }
+            $type = preg_match('/type:\s*([^|]+)/i', (string) $r->product_description, $m) ? ucfirst(trim(str_replace('_', ' ', $m[1]))) : 'Other';
+            $waiting['types'][$type] = ($waiting['types'][$type] ?? 0) + 1;
         }
+        arsort($waiting['types']);
+        $waiting['types'] = array_slice($waiting['types'], 0, 6, true);
 
         // Buys accepted here that nobody has marked finished processing.
         $openBuys = null;
