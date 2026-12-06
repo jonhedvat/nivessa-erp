@@ -1,0 +1,33 @@
+# One-off, read-only: sealed/shirt/poster categories + Rockoff supplier for check-in stats exclusions
+# (last 5 months + MTD). SELECTs only. Writes nothing.
+
+name: Diag checkin exclusions (read-only)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Run diag
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          command_timeout: 30m
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7CiRhcHAgPSByZXF1aXJlICdib290c3RyYXAvYXBwLnBocCc7CiRhcHAtPm1ha2UoSWxsdW1pbmF0ZVxDb250cmFjdHNcQ29uc29sZVxLZXJuZWw6OmNsYXNzKS0+Ym9vdHN0cmFwKCk7CnVzZSBJbGx1bWluYXRlXFN1cHBvcnRcRmFjYWRlc1xEQjsKZnVuY3Rpb24gcSgkbCwkcyl7IGVjaG8gIlxuIyMjICRsXG4iOyB0cnl7IGZvcmVhY2goREI6OnNlbGVjdCgkcykgYXMgJHIpIGVjaG8gaW1wbG9kZSgnIHwgJywgYXJyYXlfbWFwKGZ1bmN0aW9uKCRrLCR2KXtyZXR1cm4gIiRrPSR2Ijt9LCBhcnJheV9rZXlzKChhcnJheSkkciksKGFycmF5KSRyKSksIlxuIjsgfWNhdGNoKFxUaHJvd2FibGUgJGUpeyBlY2hvICJFUlIgIi5zdWJzdHIoJGUtPmdldE1lc3NhZ2UoKSwwLDMwMCkuIlxuIjsgfSB9CnEoImNhdGVnb3JpZXMgd2l0aCBzZWFsZWQvcG9zdGVyL3NoaXJ0IiwgIlNFTEVDVCBpZCxuYW1lLHBhcmVudF9pZCBGUk9NIGNhdGVnb3JpZXMgV0hFUkUgZGVsZXRlZF9hdCBJUyBOVUxMIEFORCAobmFtZSBMSUtFICclc2VhbCUnIE9SIG5hbWUgTElLRSAnJXBvc3RlciUnIE9SIG5hbWUgTElLRSAnJXNoaXJ0JScgT1IgbmFtZSBMSUtFICclbmV3ICUnIE9SIG5hbWUgTElLRSAnJW1lcmNoJScpIik7CnEoInJvY2sgY29udGFjdHMiLCAiU0VMRUNUIGlkLG5hbWUsc3VwcGxpZXJfYnVzaW5lc3NfbmFtZSx0eXBlIEZST00gY29udGFjdHMgV0hFUkUgbmFtZSBMSUtFICclcm9jayUnIE9SIHN1cHBsaWVyX2J1c2luZXNzX25hbWUgTElLRSAnJXJvY2slJyIpOwpxKCJzaGlydC9wb3N0ZXIgcHJvZHVjdHMgY3JlYXRlZCBsYXN0IDkwZCBieSBjcmVhdG9yK3N1cHBsaWVyIiwgIlNFTEVDVCBDT0FMRVNDRShzYy5uYW1lLGMubmFtZSkgY2F0LCB1LmZpcnN0X25hbWUgd2hvLCAoU0VMRUNUIENPQUxFU0NFKE5VTExJRihjdC5zdXBwbGllcl9idXNpbmVzc19uYW1lLCcnKSxjdC5uYW1lKSBGUk9NIHB1cmNoYXNlX2xpbmVzIHBsIEpPSU4gdHJhbnNhY3Rpb25zIHB0IE9OIHB0LmlkPXBsLnRyYW5zYWN0aW9uX2lkIExFRlQgSk9JTiBjb250YWN0cyBjdCBPTiBjdC5pZD1wdC5jb250YWN0X2lkIFdIRVJFIHBsLnByb2R1Y3RfaWQ9cC5pZCBPUkRFUiBCWSBwbC5pZCBMSU1JVCAxKSBzdXAsIENPVU5UKCopIG4sIFJPVU5EKEFWRyh2LmRlZmF1bHRfcHVyY2hhc2VfcHJpY2UpLDIpIGNvc3QsIFJPVU5EKEFWRyh2LnNlbGxfcHJpY2VfaW5jX3RheCksMikgcHJpY2UgRlJPTSBwcm9kdWN0cyBwIEpPSU4gdmFyaWF0aW9ucyB2IE9OIHYucHJvZHVjdF9pZD1wLmlkIExFRlQgSk9JTiBjYXRlZ29yaWVzIGMgT04gYy5pZD1wLmNhdGVnb3J5X2lkIExFRlQgSk9JTiBjYXRlZ29yaWVzIHNjIE9OIHNjLmlkPXAuc3ViX2NhdGVnb3J5X2lkIExFRlQgSk9JTiB1c2VycyB1IE9OIHUuaWQ9cC5jcmVhdGVkX2J5IFdIRVJFIHAuY3JlYXRlZF9hdD49REFURV9TVUIoTk9XKCksSU5URVJWQUwgOTAgREFZKSBBTkQgKGMubmFtZSBMSUtFICclc2hpcnQlJyBPUiBzYy5uYW1lIExJS0UgJyVzaGlydCUnIE9SIGMubmFtZSBMSUtFICclcG9zdGVyJScgT1Igc2MubmFtZSBMSUtFICclcG9zdGVyJScgT1IgYy5uYW1lIExJS0UgJyVhcHBhcmVsJScgT1IgYy5uYW1lIExJS0UgJyVtZXJjaCUnKSBHUk9VUCBCWSBjYXQsd2hvLHN1cCBPUkRFUiBCWSBuIERFU0MgTElNSVQgNjAiKTsKcSgicHJvZHVjdCBuYW1lcyBtZW50aW9uaW5nIHJvY2sgb2ZmIiwgIlNFTEVDVCBDT1VOVCgqKSBuIEZST00gcHJvZHVjdHMgV0hFUkUgbmFtZSBMSUtFICclcm9jayBvZmYlJyBPUiBuYW1lIExJS0UgJyVyb2Nrb2ZmJScgT1IgcHJvZHVjdF9kZXNjcmlwdGlvbiBMSUtFICclcm9jayBvZmYlJyBPUiBwcm9kdWN0X2Rlc2NyaXB0aW9uIExJS0UgJyVyb2Nrb2ZmJSciKTsK' | base64 -d > /tmp/diag_shirt_suppliers.php
+            php /tmp/diag_shirt_suppliers.php
+            rm -f /tmp/diag_shirt_suppliers.php
