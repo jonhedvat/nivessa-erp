@@ -1,0 +1,77 @@
+# READ-ONLY (2026-12-05): bias checks for diag-pricer-sellthrough (equal
+# 30-day window, sales channel, restocks, duplicate accounts).
+# (original header follows) Per product creator
+# (the person who mass-added/priced it): items added in the window, units
+# sold, sell-through %, revenue, gross margin (vs default purchase price),
+# median days to sell, and the same split by category so pricers of
+# different categories compare fairly. Also: all sales in the last 90 days
+# attributed to who priced the item (regardless of when it was added).
+name: Diag pricer sell-through check
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Items added in the last N days"
+        required: true
+        default: "120"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Pricer sell-through (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_DAYS: ${{ github.event.inputs.days }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: DIAG_DAYS
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DIAG_DAYS
+            php artisan tinker --no-ansi <<'PHP'
+            $names = \DB::table('users')->get(['id', 'first_name', 'last_name'])->keyBy('id')->map(fn ($u) => trim($u->first_name . ' ' . $u->last_name));
+            echo "=== JACOB ACCOUNTS ===\n"; foreach (\DB::table('users')->where('first_name', 'like', 'Jacob%')->get(['id', 'first_name', 'last_name', 'username', 'status', 'allow_login', 'created_at']) as $u) echo json_encode([$u, 'products_all_time' => \DB::table('products')->where('created_by', $u->id)->count(), 'first' => \DB::table('products')->where('created_by', $u->id)->min('created_at'), 'last' => \DB::table('products')->where('created_by', $u->id)->max('created_at'), 'last_login' => \DB::table('activity_log')->where('causer_id', $u->id)->where('description', 'login')->max('created_at')]) . "\n";
+            $staff = [18, 28, 69, 22, 26, 77, 64, 43, 84, 83, 73];
+            $sold = \DB::table('transaction_sell_lines as sl')->join('transactions as t', 't.id', '=', 'sl.transaction_id')->where('t.type', 'sell')->where('t.status', 'final')->selectRaw('sl.product_id, sum(sl.quantity - coalesce(sl.quantity_returned,0)) q, sum((sl.quantity - coalesce(sl.quantity_returned,0)) * sl.unit_price_inc_tax) rev, min(t.transaction_date) first_sale')->groupBy('sl.product_id');
+            $rows = \DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->leftJoinSub($sold, 's', 's.product_id', '=', 'p.id')->whereIn('p.created_by', $staff)->whereBetween('p.created_at', ['2026-08-07 00:00:00', '2026-10-31 23:59:59'])->get(['p.id', 'p.created_by as u', 'c.name as cat', 'p.created_at', 's.q', 's.rev', 's.first_sale']);
+            echo "\n=== EQUAL WINDOW: items added 8/7-10/31, sold within 30 days of being added ===\n";
+            $f = function ($g) { $n = $g->count(); $s30 = $g->filter(fn ($r) => $r->first_sale && strtotime($r->first_sale) - strtotime($r->created_at) <= 30 * 86400)->count(); $ever = $g->filter(fn ($r) => $r->q > 0)->count(); return ['added' => $n, 'sold30%' => $n ? round(100 * $s30 / $n, 1) : 0, 'sold_ever%' => $n ? round(100 * $ever / $n, 1) : 0, 'rev' => round($g->sum('rev')), 'rev_per_added' => $n ? round($g->sum('rev') / $n, 2) : 0]; };
+            foreach ($rows->groupBy('u')->map($f)->sortByDesc('sold30%') as $u => $m) echo str_pad($names[$u] ?? $u, 20) . json_encode($m) . "\n";
+            echo "\n=== EQUAL WINDOW by category (40+ items) ===\n"; foreach (['Vinyl - Used', 'CD - Used', 'DVD', 'Trading Cards', 'VHS', 'Books', 'Apparel', 'Cassettes - Used'] as $cat) { echo "-- $cat\n"; foreach ($rows->where('cat', $cat)->groupBy('u')->map($f)->filter(fn ($m) => $m['added'] >= 40)->sortByDesc('sold30%') as $u => $m) echo '   ' . str_pad($names[$u] ?? $u, 20) . json_encode($m) . "\n"; }
+            echo "\n=== ITEMS ADDED BY MONTH ===\n"; foreach (\DB::table('products')->whereIn('created_by', $staff)->where('created_at', '>=', '2026-08-01')->selectRaw("created_by u, date_format(created_at,'%m') m, count(*) n")->groupBy('u', 'm')->get()->groupBy('u') as $u => $g) echo str_pad($names[$u] ?? $u, 20) . json_encode($g->pluck('n', 'm')) . "\n";
+            echo "\n=== WHERE THEIR ITEMS SOLD (units by location, items added since 8/7) ===\n"; foreach (\DB::table('transaction_sell_lines as sl')->join('transactions as t', 't.id', '=', 'sl.transaction_id')->join('products as p', 'p.id', '=', 'sl.product_id')->leftJoin('business_locations as bl', 'bl.id', '=', 't.location_id')->where('t.type', 'sell')->where('t.status', 'final')->whereIn('p.created_by', $staff)->where('p.created_at', '>=', '2026-08-07')->selectRaw('p.created_by u, bl.name loc, sum(sl.quantity) q')->groupBy('u', 'loc')->get()->groupBy('u') as $u => $g) echo str_pad($names[$u] ?? $u, 20) . json_encode($g->pluck('q', 'loc')->map(fn ($v) => (int) $v)) . "\n";
+            echo "\n=== RESTOCK SHARE: revenue from their items that someone else restocked (purchase lines entered by another user) ===\n"; foreach ($staff as $u) { $pids = \DB::table('products')->where('created_by', $u)->where('created_at', '>=', '2026-08-07')->pluck('id'); $other = \DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')->whereIn('pl.product_id', $pids)->where('t.created_by', '!=', $u)->distinct()->pluck('pl.product_id'); echo str_pad($names[$u] ?? $u, 20) . json_encode(['items' => $pids->count(), 'restocked_by_others' => $other->count()]) . "\n"; }
+            PHP
+            echo "=== done ==="
