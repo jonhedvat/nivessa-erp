@@ -67,10 +67,7 @@ jobs:
             $add = function ($uid, $k, $v) use (&$out) { if (!$uid || !$v) return; $out[$uid][$k] = ($out[$uid][$k] ?? 0) + $v; };
 
             // Sales rung, by store + hour band + distinct days
-            $rows = \DB::table('transactions as t')->leftJoin('business_locations as bl', 'bl.id', '=', 't.location_id')
-              ->where('t.type', 'sell')->where('t.status', 'final')->where('t.transaction_date', '>=', $from)
-              ->selectRaw("t.created_by u, bl.name loc, case when hour(t.transaction_date)<13 then 'am' when hour(t.transaction_date)<18 then 'pm' else 'eve' end band, count(*) n, round(sum(t.final_total)) amt, count(distinct date(t.transaction_date)) d")
-              ->groupBy('u', 'loc', 'band')->get();
+            $rows = \DB::table('transactions as t')->leftJoin('business_locations as bl', 'bl.id', '=', 't.location_id')->where('t.type', 'sell')->where('t.status', 'final')->where('t.transaction_date', '>=', $from)->selectRaw("t.created_by u, bl.name loc, case when hour(t.transaction_date)<13 then 'am' when hour(t.transaction_date)<18 then 'pm' else 'eve' end band, count(*) n, round(sum(t.final_total)) amt")->groupBy('u', 'loc', 'band')->get();
             foreach ($rows as $r) { $add($r->u, 'sales_n', $r->n); $add($r->u, 'sales_$', $r->amt); $add($r->u, 'sales@' . substr((string) $r->loc, 0, 10), $r->n); $add($r->u, 'band_' . $r->band, $r->n); }
             foreach (\DB::table('transactions')->where('type', 'sell')->where('status', 'final')->where('transaction_date', '>=', $from)->selectRaw('created_by u, count(distinct date(transaction_date)) d')->groupBy('u')->get() as $r) $add($r->u, 'days_selling', $r->d);
 
@@ -106,10 +103,15 @@ jobs:
               echo 'OTHER ' . json_encode($rest->reject(fn ($v, $k) => str_starts_with($k, 'sales') || str_starts_with($k, 'band_') || in_array($k, ['days_selling', 'products_created']))->take(30)) . "\n";
             }
 
-            // Task completions by title per user (if tasks tables exist)
-            foreach (['task_completions', 'task_logs', 'checklist_completions'] as $t) {
-              if (!$S->hasTable($t)) continue;
-              echo "\n=== $t columns " . json_encode($S->getColumnListing($t)) . "\n";
-            }
+            echo "\n=== TASK COMPLETIONS by user/title ===\n";
+            foreach (\DB::table('task_completion_logs')->where('log_date', '>=', substr($from, 0, 10))->where('status', 'complete')->whereNotNull('completed_by')->selectRaw('completed_by u, title, count(*) n')->groupBy('u', 'title')->orderBy('u')->orderByDesc('n')->get()->groupBy('u') as $u => $g) echo ($names[$u] ?? $u) . ' ' . json_encode($g->take(12)->mapWithKeys(fn ($r) => [$r->title => $r->n])) . "\n";
+            echo "\n=== SHIFT CHECKINS by user/phase/response ===\n";
+            foreach (\DB::table('task_shift_checkins')->where('created_at', '>=', $from)->selectRaw("user_id u, concat(phase,':',response) k, count(*) n")->groupBy('u', 'k')->get()->groupBy('u') as $u => $g) echo ($names[$u] ?? $u) . ' ' . json_encode($g->mapWithKeys(fn ($r) => [$r->k => $r->n])) . "\n";
+            echo "\n=== CHECKIN not_done reasons + titles ===\n";
+            $hasReason = $S->hasColumn('task_shift_checkins', 'reason');
+            foreach (\DB::table('task_shift_checkins')->where('created_at', '>=', $from)->where('response', 'not_done')->orderBy('user_id')->limit(300)->get() as $r) echo json_encode([$names[$r->user_id] ?? $r->user_id, substr($r->created_at, 0, 10), $r->task_title, $hasReason ? substr((string) $r->reason, 0, 120) : null]) . "\n";
+            echo "\n=== TASK NOTES by user ===\n";
+            $tn = $S->getColumnListing('task_notes'); $txt = collect(['note', 'body', 'text', 'content'])->first(fn ($c) => in_array($c, $tn));
+            if ($txt) foreach (\DB::table('task_notes')->where('created_at', '>=', $from)->orderBy('user_id')->limit(200)->get() as $r) echo json_encode([$names[$r->user_id] ?? $r->user_id, substr($r->created_at, 0, 10), substr((string) $r->$txt, 0, 160)]) . "\n";
             PHP
             echo "=== done ==="
