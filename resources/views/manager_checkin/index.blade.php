@@ -145,6 +145,9 @@
 .open-shell .ci-stats ul { margin: 0; padding-left: 18px; }
 .open-shell .ci-stats .st, .open-shell .ci-stats .none { font-size: 12px; color: var(--d-ink-3); font-weight: 600; }
 .open-shell .ci-stats a { color: var(--d-ink); }
+.open-shell .ci-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.open-shell .ci-tabs button { border: 1px solid var(--d-line); background: #fff; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; color: var(--d-ink-2); cursor: pointer; }
+.open-shell .ci-tabs button.on { background: var(--d-ink); color: #fff; border-color: var(--d-ink); }
 .open-shell .ci-stats .note { font-size: 12px; color: var(--d-ink-3); margin-top: 4px; }
 .open-shell .work h4 { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--d-ink-2); margin: 8px 0 4px; }
 .open-shell .work h4:first-child { margin-top: 0; }
@@ -529,47 +532,83 @@
             .then(function (d) {
                 if (req !== statsReq) { return; }
                 if (d.error) { statsBox.innerHTML = '<div class="note">' + esc(d.error) + '</div>'; return; }
-                var w = d.week, a = d.all;
-                var soldPct = a.items ? Math.round(a.sold_items / a.items * 100) : 0;
-                var h = '<h4>This past week (last 7 days)</h4><div class="ci-tiles">'
-                    + tile(num(w.clocked), 'shifts clocked in' + (w.scheduled ? ' (' + w.scheduled + ' on Sling)' : ''))
-                    + tile(num(w.items), 'items priced')
-                    + tile(money(w.value), 'value of items priced')
-                    + '</div>';
-                h += '<h4>Since they started' + (d.first_day ? ' (' + d.first_day + ')' : '') + '</h4><div class="ci-tiles">'
-                    + tile(num(a.shifts), 'shifts worked')
-                    + tile(num(a.items), 'items priced')
-                    + tile(money(a.value), 'value of items priced')
-                    + tile(num(a.sold_items) + ' <small style="font-size:13px;font-weight:600">(' + soldPct + '%)</small>', 'of those sold')
-                    + tile(money(a.sold_value), 'sold for (' + num(a.sold_units) + ' copies)')
-                    + tile(a.per_shift === null ? '-' : a.per_shift, 'items priced per shift')
-                    + '</div>';
-                if (d.clock_start) {
-                    h += '<div class="note">Shifts from ' + d.clock_start + ' on are time-clock punches; earlier ones are their Sling schedule.' + (a.off_shift ? ' ' + num(a.off_shift) + ' items were priced outside any shift.' : '') + '</div>';
-                } else if (a.shifts) {
-                    h += '<div class="note">Shifts are from their Sling schedule (no time-clock punches yet).</div>';
-                }
-                h += '<h4>Items priced per shift</h4>';
-                if (!d.shifts.length) {
-                    h += '<div class="none">No shifts on record</div>';
-                } else {
-                    var max = Math.max.apply(null, d.shifts.map(function (s) { return s.items; }).concat([1]));
-                    h += '<div class="ci-shifts"><table><thead><tr><th>Shift</th><th>Store</th><th>Hrs</th><th>Items</th><th>Value</th></tr></thead><tbody>'
-                        + d.shifts.map(function (s) {
-                            return '<tr><td>' + esc(s.date) + (s.source === 'scheduled' ? ' <span class="st">Sling</span>' : '') + (s.open ? ' <span class="st">on now</span>' : '') + '</td>'
-                                + '<td>' + esc(s.where || '') + '</td><td class="n">' + s.hours + '</td>'
-                                + '<td class="n">' + s.items + '<span class="ci-bar" style="width:' + Math.round(s.items / max * 60) + 'px"></span></td>'
-                                + '<td class="n">' + money(s.value) + '</td></tr>';
-                        }).join('') + '</tbody></table></div>';
-                }
-                h += '<h4>Tasks done in the last 2 weeks: ' + d.tasks.count + '</h4>';
-                h += d.tasks.list.length ? '<ul>' + d.tasks.list.map(function (t) {
-                    return '<li><a href="' + t.url + '" target="_blank" rel="noopener">' + esc(t.title) + '</a>' + (t.times > 1 ? ' <span class="st">x' + t.times + '</span>' : '') + '</li>';
-                }).join('') + '</ul>' : '<div class="none">None</div>';
-                statsBox.innerHTML = h;
+                statsData = d;
+                drawStats();
             })
             .catch(function () { if (req === statsReq) { statsBox.innerHTML = '<div class="note">Could not load their numbers.</div>'; } });
     }
+    var statsData = null, statsTab = 'two';
+    function shiftTable(rows, clean) {
+        if (!rows.length) { return '<div class="none">No shifts on record</div>'; }
+        var k = clean ? 'items_x' : 'items', kv = clean ? 'value_x' : 'value';
+        var max = Math.max.apply(null, rows.map(function (s) { return s[k]; }).concat([1]));
+        return '<div class="ci-shifts"><table><thead><tr><th>Shift</th><th>Store</th><th>Hrs</th><th>Items</th><th>Value</th></tr></thead><tbody>'
+            + rows.map(function (s) {
+                return '<tr><td>' + esc(s.date) + (s.source === 'scheduled' ? ' <span class="st">Sling</span>' : '') + (s.open ? ' <span class="st">on now</span>' : '') + '</td>'
+                    + '<td>' + esc(s.where || '') + '</td><td class="n">' + s.hours + '</td>'
+                    + '<td class="n">' + s[k] + '<span class="ci-bar" style="width:' + Math.round(s[k] / max * 60) + 'px"></span></td>'
+                    + '<td class="n">' + money(s[kv]) + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+    }
+    function drawStats() {
+        var d = statsData;
+        if (!d) { return; }
+        var tabs = [['week', 'This past week'], ['two', 'Last 2 weeks'], ['all', 'Since they started']];
+        var h = '<div class="ci-tabs">' + tabs.map(function (t) {
+            return '<button type="button" data-tab="' + t[0] + '" class="' + (statsTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+        }).join('') + '</div>';
+        if (statsTab === 'week') {
+            var w = d.week;
+            h += '<div class="ci-tiles">'
+                + tile(num(w.clocked), 'shifts clocked in' + (w.scheduled ? ' (' + w.scheduled + ' on Sling)' : ''))
+                + tile(num(w.items), 'items priced')
+                + tile(money(w.value), 'value of items priced')
+                + '</div><h4>Items priced per shift</h4>'
+                + shiftTable(d.shifts.filter(function (s) { return s.recent && s.week; }), false);
+        } else if (statsTab === 'two') {
+            var t = d.two_weeks;
+            var pct = t.items ? Math.round(t.sold_items / t.items * 100) : 0;
+            h += '<div class="ci-tiles">'
+                + tile(num(t.clocked), 'shifts clocked in' + (t.scheduled ? ' (' + t.scheduled + ' on Sling)' : ''))
+                + tile(num(t.items), 'items priced')
+                + tile(money(t.value), 'value of items priced')
+                + tile(num(t.sold_items) + ' <small style="font-size:13px;font-weight:600">(' + pct + '%)</small>', 'of those sold already')
+                + tile(money(t.sold_value), 'sold for (' + num(t.sold_units) + ' copies)')
+                + tile(t.per_shift === null ? '-' : t.per_shift, 'items priced per shift')
+                + '</div><div class="note">Not counted: sealed vinyl, sealed CDs, sealed cassettes, and Rockoff shirts/posters'
+                + (t.excluded ? ' (' + num(t.excluded) + ' items left out)' : '') + '.</div>'
+                + '<h4>Items priced per shift</h4>'
+                + shiftTable(d.shifts.filter(function (s) { return s.recent; }), true);
+        } else {
+            var a = d.all;
+            var soldPct = a.items ? Math.round(a.sold_items / a.items * 100) : 0;
+            h += '<div class="ci-tiles">'
+                + tile(num(a.shifts), 'shifts worked' + (d.first_day ? ' since ' + d.first_day : ''))
+                + tile(num(a.items), 'items priced')
+                + tile(money(a.value), 'value of items priced')
+                + tile(num(a.sold_items) + ' <small style="font-size:13px;font-weight:600">(' + soldPct + '%)</small>', 'of those sold')
+                + tile(money(a.sold_value), 'sold for (' + num(a.sold_units) + ' copies)')
+                + tile(a.per_shift === null ? '-' : a.per_shift, 'items priced per shift')
+                + '</div>';
+            if (d.clock_start) {
+                h += '<div class="note">Shifts from ' + d.clock_start + ' on are time-clock punches; earlier ones are their Sling schedule.' + (a.off_shift ? ' ' + num(a.off_shift) + ' items were priced outside any shift.' : '') + '</div>';
+            } else if (a.shifts) {
+                h += '<div class="note">Shifts are from their Sling schedule (no time-clock punches yet).</div>';
+            }
+            h += '<h4>Items priced per shift</h4>' + shiftTable(d.shifts, false);
+        }
+        h += '<h4>Tasks done in the last 2 weeks: ' + d.tasks.count + '</h4>';
+        h += d.tasks.list.length ? '<ul>' + d.tasks.list.map(function (t) {
+            return '<li><a href="' + t.url + '" target="_blank" rel="noopener">' + esc(t.title) + '</a>' + (t.times > 1 ? ' <span class="st">x' + t.times + '</span>' : '') + '</li>';
+        }).join('') + '</ul>' : '<div class="none">None</div>';
+        statsBox.innerHTML = h;
+    }
+    statsBox.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-tab]');
+        if (!b) { return; }
+        statsTab = b.getAttribute('data-tab');
+        drawStats();
+    });
     sel.addEventListener('change', renderStats);
     renderStats();
 

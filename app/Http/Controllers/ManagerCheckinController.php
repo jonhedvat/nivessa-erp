@@ -423,6 +423,7 @@ class ManagerCheckinController extends Controller
         }
         $now     = date('Y-m-d H:i:s');
         $weekAgo = date('Y-m-d H:i:s', strtotime('-7 days'));
+        $twoWkAgo = date('Y-m-d H:i:s', strtotime('-14 days'));
 
         // ---- Shifts: punches (actual) + Sling (scheduled, used before the time clock)
         $locNames = DB::table('business_locations')->where('business_id', $businessId)->pluck('name', 'id')->all();
@@ -450,24 +451,52 @@ class ManagerCheckinController extends Controller
         usort($shifts, function ($a, $b) { return strcmp($a['start'], $b['start']); });
 
         // ---- Items they priced (all time), bucketed into shifts
+        // "Last 2 weeks" leaves out stock that is just scanned in, not priced
+        // by hand (Sarah 2026-12-06): sealed vinyl / CD / cassettes (any
+        // category or subcategory named "sealed") and Rockoff shirts/posters
+        // (bought from the "Rock off" supplier, or "rock off" in the name).
+        $rockoff = "EXISTS (SELECT 1 FROM purchase_lines xpl JOIN transactions xt ON xt.id = xpl.transaction_id"
+            . " JOIN contacts xc ON xc.id = xt.contact_id WHERE xpl.product_id = p.id"
+            . " AND (xc.name LIKE 'rock off%' OR xc.name LIKE 'rockoff%' OR xc.supplier_business_name LIKE 'rock off%' OR xc.supplier_business_name LIKE 'rockoff%'))";
+        $excludedSql = "CASE WHEN COALESCE(c.name, '') LIKE '%sealed%' OR COALESCE(sc.name, '') LIKE '%sealed%'"
+            . " OR p.name LIKE '%rock off%' OR p.name LIKE '%rockoff%' OR $rockoff THEN 1 ELSE 0 END";
         $items = DB::table('products as p')
             ->leftJoin('variations as v', function ($j) {
                 $j->on('v.product_id', '=', 'p.id')->whereNull('v.deleted_at');
             })
+            ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+            ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
             ->where('p.business_id', $businessId)->where('p.created_by', $uid)
-            ->groupBy('p.id', 'p.created_at')
+            ->groupBy('p.id', 'p.created_at', 'p.name', 'c.name', 'sc.name')
             ->orderBy('p.created_at')
-            ->select('p.created_at', DB::raw('COALESCE(SUM(v.sell_price_inc_tax), 0) as price'))
+            ->select('p.id', 'p.created_at', DB::raw('COALESCE(SUM(v.sell_price_inc_tax), 0) as price'),
+                DB::raw("CASE WHEN p.created_at >= " . DB::getPdo()->quote($twoWkAgo) . " THEN $excludedSql ELSE 0 END as excluded"))
             ->get();
+
+        // Units + $ sold per product they priced (final sales, net of returns).
+        $soldBy = DB::table('transaction_sell_lines as tsl')
+            ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
+            ->join('products as p', 'p.id', '=', 'tsl.product_id')
+            ->where('p.business_id', $businessId)->where('p.created_by', $uid)
+            ->where('t.type', 'sell')->where('t.status', 'final')
+            ->whereRaw('tsl.quantity - COALESCE(tsl.quantity_returned, 0) > 0')
+            ->groupBy('tsl.product_id')
+            ->selectRaw('tsl.product_id, SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) as units,
+                SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * tsl.unit_price_inc_tax) as revenue')
+            ->get()->keyBy('product_id');
 
         foreach ($shifts as &$s) {
             $s['items'] = 0;
             $s['value'] = 0.0;
+            $s['items_x'] = 0; // without sealed / Rockoff
+            $s['value_x'] = 0.0;
         }
         unset($s);
         $offShift = ['items' => 0, 'value' => 0.0];
         $week = ['items' => 0, 'value' => 0.0];
         $total = ['items' => 0, 'value' => 0.0];
+        $two = ['items' => 0, 'value' => 0.0, 'excluded' => 0, 'sold_items' => 0, 'sold_units' => 0, 'sold_value' => 0.0];
+        $sold = ['items' => 0, 'units' => 0, 'revenue' => 0.0];
         $i = 0;
         $n = count($shifts);
         foreach ($items as $it) {
@@ -478,6 +507,25 @@ class ManagerCheckinController extends Controller
             if ($t >= $weekAgo) {
                 $week['items']++;
                 $week['value'] += $price;
+            }
+            $sl = $soldBy[$it->id] ?? null;
+            if ($sl) {
+                $sold['items']++;
+                $sold['units'] += (int) $sl->units;
+                $sold['revenue'] += (float) $sl->revenue;
+            }
+            if ($t >= $twoWkAgo) {
+                if ($it->excluded) {
+                    $two['excluded']++;
+                } else {
+                    $two['items']++;
+                    $two['value'] += $price;
+                    if ($sl) {
+                        $two['sold_items']++;
+                        $two['sold_units'] += (int) $sl->units;
+                        $two['sold_value'] += (float) $sl->revenue;
+                    }
+                }
             }
             // Shifts and items are both sorted by time: walk forward.
             while ($i < $n && $shifts[$i]['end'] < $t) {
@@ -499,19 +547,12 @@ class ManagerCheckinController extends Controller
             } else {
                 $shifts[$hit]['items']++;
                 $shifts[$hit]['value'] += $price;
+                if (!$it->excluded) {
+                    $shifts[$hit]['items_x']++;
+                    $shifts[$hit]['value_x'] += $price;
+                }
             }
         }
-
-        // ---- Of everything they priced, what has sold
-        $sold = DB::table('transaction_sell_lines as tsl')
-            ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
-            ->join('products as p', 'p.id', '=', 'tsl.product_id')
-            ->where('p.business_id', $businessId)->where('p.created_by', $uid)
-            ->where('t.type', 'sell')->where('t.status', 'final')
-            ->whereRaw('tsl.quantity - COALESCE(tsl.quantity_returned, 0) > 0')
-            ->selectRaw('COUNT(DISTINCT p.id) as items, SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) as units,
-                SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * tsl.unit_price_inc_tax) as revenue')
-            ->first();
 
         // ---- Tasks they finished in the last 2 weeks (chores included)
         $tasks = collect();
@@ -533,17 +574,20 @@ class ManagerCheckinController extends Controller
             $taskGroups[$key]['times']++;
         }
 
+        $twoShifts = array_values(array_filter($shifts, function ($s) use ($twoWkAgo) { return $s['start'] >= $twoWkAgo; }));
+        $twoInShifts = array_sum(array_column($twoShifts, 'items_x'));
         $weekShifts = array_values(array_filter($shifts, function ($s) use ($weekAgo) { return $s['start'] >= $weekAgo; }));
         $scheduledWeek = $sling->filter(function ($s) use ($weekAgo) { return $s->dtstart >= $weekAgo; })->count();
         $totalShifts = count($shifts);
         $firstDay = $shifts ? substr($shifts[0]['start'], 0, 10) : ($items->count() ? substr($items->first()->created_at, 0, 10) : null);
 
-        $fmtShift = function ($s) {
+        $fmtShift = function ($s) use ($twoWkAgo, $weekAgo) {
             return ['date' => date('D m/d/y', strtotime($s['start'])),
                 'hours' => round((strtotime($s['end']) - strtotime($s['start'])) / 3600, 1),
                 'where' => preg_replace('/^nivessa\s*/i', '', $s['where']),
                 'source' => $s['source'], 'open' => !empty($s['open']),
-                'items' => $s['items'], 'value' => round($s['value'], 2)];
+                'items' => $s['items'], 'value' => round($s['value'], 2),
+                'items_x' => $s['items_x'], 'value_x' => round($s['value_x'], 2), 'recent' => $s['start'] >= $twoWkAgo, 'week' => $s['start'] >= $weekAgo];
         };
 
         return response()->json([
@@ -557,14 +601,26 @@ class ManagerCheckinController extends Controller
                 'items'     => $week['items'],
                 'value'     => round($week['value'], 2),
             ],
+            'two_weeks' => [
+                'clocked'    => count(array_filter($twoShifts, function ($s) { return $s['source'] === 'clocked'; })),
+                'scheduled'  => $sling->filter(function ($s) use ($twoWkAgo) { return $s->dtstart >= $twoWkAgo; })->count(),
+                'shifts'     => count($twoShifts),
+                'items'      => $two['items'],
+                'value'      => round($two['value'], 2),
+                'excluded'   => $two['excluded'],
+                'sold_items' => $two['sold_items'],
+                'sold_units' => $two['sold_units'],
+                'sold_value' => round($two['sold_value'], 2),
+                'per_shift'  => count($twoShifts) ? round($twoInShifts / count($twoShifts), 1) : null,
+            ],
             'all' => [
                 'shifts'     => $totalShifts,
                 'clocked'    => count(array_filter($shifts, function ($s) { return $s['source'] === 'clocked'; })),
                 'items'      => $total['items'],
                 'value'      => round($total['value'], 2),
-                'sold_items' => (int) ($sold->items ?? 0),
-                'sold_units' => (int) ($sold->units ?? 0),
-                'sold_value' => round((float) ($sold->revenue ?? 0), 2),
+                'sold_items' => $sold['items'],
+                'sold_units' => $sold['units'],
+                'sold_value' => round($sold['revenue'], 2),
                 'per_shift'  => $totalShifts ? round(($total['items'] - $offShift['items']) / $totalShifts, 1) : null,
                 'off_shift'  => $offShift['items'],
             ],
