@@ -202,7 +202,7 @@
             @php $pw = $priceFirst['waiting']; $ob = $priceFirst['open_buys']; @endphp
             <div class="md-key">
                 <span><strong>{{ $num($pw['items']) }}</strong> bought items waiting to be priced @if($pw['oldest_days'] !== null)(oldest {{ $num($pw['oldest_days']) }} days)@endif &middot; <a href="{{ url('/price-new-buys') }}">Price New Buys &rarr;</a></span>
-                @if($ob)<span><strong>{{ $num($ob['count']) }}</strong> buys not marked finished ({{ $num($ob['started']) }} in progress)@if($ob['oldest_days'] !== null), oldest {{ $num($ob['oldest_days']) }} days@endif &middot; <a href="{{ url('/buy-from-customer/storage-locations') }}?location_id={{ $location_id ?? '' }}">Where they're stored &rarr;</a></span>@endif
+                @if($ob)<span><strong>{{ $num($ob['count']) }}</strong> buys not marked finished ({{ $num($ob['started']) }} in progress)@if($ob['oldest_days'] !== null), oldest {{ $num($ob['oldest_days']) }} days @endif&middot; <a href="{{ url('/buy-from-customer/storage-locations') }}?location_id={{ $location_id ?? '' }}">Where they're stored &rarr;</a></span>@endif
             </div>
             @if(!$priceFirst['first'])
                 <div class="md-empty">Nothing that sells weekly is running short right now.</div>
