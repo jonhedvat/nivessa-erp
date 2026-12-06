@@ -27,6 +27,39 @@
     $lowWhole = array_filter($low, function ($l) { return $l['whole']; });
     $lowGenres = array_filter($low, function ($l) { return !$l['whole']; });
     $fail = '<div class="md-empty">Couldn\'t load this part right now. Refresh in a minute.</div>';
+    $money = function ($v) { return '$' . number_format(round((float) $v)); };
+    // Up / down vs the previous period, as a small colored arrow.
+    $delta = function ($cur, $prev) {
+        $cur = (float) $cur; $prev = (float) $prev;
+        if ($prev <= 0 && $cur <= 0) return '<span class="md-d md-dim">&ndash;</span>';
+        if ($prev <= 0) return '<span class="md-d md-good">&#9650; new</span>';
+        $ch = ($cur - $prev) / $prev * 100;
+        if (abs($ch) < 1) return '<span class="md-d md-dim">= same</span>';
+        return '<span class="md-d ' . ($ch > 0 ? 'md-good' : 'md-bad') . '">' . ($ch > 0 ? '&#9650;' : '&#9660;') . ' ' . number_format(abs($ch)) . '%</span>';
+    };
+    // Same, for a percentage (difference in points).
+    $deltaPts = function ($cur, $prev) {
+        if ($cur === null || $prev === null) return '<span class="md-d md-dim">&ndash;</span>';
+        $ch = $cur - $prev;
+        if (abs($ch) < 0.5) return '<span class="md-d md-dim">= same</span>';
+        return '<span class="md-d ' . ($ch > 0 ? 'md-good' : 'md-bad') . '">' . ($ch > 0 ? '&#9650;' : '&#9660;') . ' ' . number_format(abs($ch)) . ' pts</span>';
+    };
+    $ft = $flow['total'] ?? null;
+    $fp = $flowPrev['total'] ?? null;
+    $prevFmt = $flowPrev['formats'] ?? [];
+    $prevGenre = [];
+    foreach (($flowPrev['genres'] ?? []) as $g) { $prevGenre[$g['format'] . '|' . $g['genre']] = $g; }
+    $weekKeys = array_keys($flow['weeks'] ?? []);
+    $showWeekCols = count($weekKeys) >= 2 && count($weekKeys) <= 14;
+    $dg = $discogs['all'] ?? null;
+    $dgHere = $discogs[$store] ?? null;
+    $stPrevPeople = $sellThroughPrev['people'] ?? [];
+    $cellStyle = function ($pct, $avg) {
+        $d = $pct - $avg;
+        if (abs($d) < 3) return 'background:#f1efee;';
+        $a = min(0.85, 0.2 + abs($d) / 25);
+        return $d > 0 ? 'background:rgba(52,120,220,' . $a . ');' . ($a > 0.5 ? 'color:#fff;' : '') : 'background:rgba(220,80,80,' . $a . ');' . ($a > 0.5 ? 'color:#fff;' : '');
+    };
 @endphp
 
 <style>
@@ -64,6 +97,14 @@
 .md-dates.on { background: #1e1f21; }
 .md-dates.on .md-dim { color: #ccc; }
 .md-dates button.md-pill { cursor: pointer; }
+.md-d { font-size: 12px; white-space: nowrap; margin-left: 4px; }
+.md-card .d { margin-top: 4px; font-size: 12.5px; color: #6d6e6f; }
+.md-grid td.c { text-align: center; padding: 6px 4px; min-width: 54px; }
+.md-grid td.c span { display: block; border-radius: 4px; padding: 5px 2px; border: 2px solid transparent; }
+.md-grid td.c span.best { border-color: #1e1f21; }
+.md-grid th.c { text-align: center; white-space: normal; min-width: 54px; }
+.md-key { display: flex; flex-wrap: wrap; gap: 14px; padding: 0 16px 10px; font-size: 12.5px; color: #6d6e6f; }
+.md-key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
 .md-sel { padding: 4px 8px; border: 1px solid #dcd9d7; border-radius: 6px; font-size: 13px; }
 </style>
 
@@ -99,11 +140,42 @@
     <div class="md-cards">
         <div class="md-card {{ ($web && $web['orders'] > 0) ? 'warn' : '' }}">
             @if($web)
-                <div class="n">{{ $num($web['orders']) }}</div>
-                <div class="l">Website orders not shipped ({{ $num($web['items']) }} {{ $web['items'] == 1 ? 'item' : 'items' }}, {{ $num($web['to_pull']) }} still to pull)</div>
+                <div class="n">{{ $money($web['amount'] ?? 0) }} <span style="font-size:15px;font-weight:500;">&middot; {{ $num($web['orders']) }} {{ $web['orders'] == 1 ? 'order' : 'orders' }}</span></div>
+                <div class="l">Website orders paid, not shipped ({{ $num($web['items']) }} {{ $web['items'] == 1 ? 'item' : 'items' }}, {{ $num($web['to_pull']) }} still to pull)</div>
+                @if(is_array($webAll))
+                    <div class="d">Both stores: {{ $num(($webAll['pico']['orders'] ?? 0) + ($webAll['hollywood']['orders'] ?? 0)) }} orders, {{ $money(($webAll['pico']['amount'] ?? 0) + ($webAll['hollywood']['amount'] ?? 0)) }}</div>
+                @endif
             @else
                 <div class="n md-dim">-</div>
                 <div class="l">Website orders not shipped: couldn't reach the website</div>
+            @endif
+        </div>
+        <div class="md-card {{ ($dg && $dg['orders'] > 0) ? 'warn' : '' }}">
+            @if($dg)
+                <div class="n">{{ $money($dg['amount']) }} <span style="font-size:15px;font-weight:500;">&middot; {{ $num($dg['orders']) }} {{ $dg['orders'] == 1 ? 'order' : 'orders' }}</span></div>
+                <div class="l">Discogs orders paid (payment received), not shipped, all stores</div>
+                <div class="d">Packed at {{ $storeLabel }}: {{ $num($dgHere['orders'] ?? 0) }} ({{ $money($dgHere['amount'] ?? 0) }})@if(($dg['old_orders'] ?? 0) > 0) &middot; <span class="md-bad">{{ $num($dg['old_orders']) }} over 30 days old</span>@endif</div>
+            @else
+                <div class="n md-dim">-</div>
+                <div class="l">Discogs orders not shipped: couldn't reach the website</div>
+            @endif
+        </div>
+        <div class="md-card">
+            @if($ft)
+                <div class="n">{{ $num($ft['listed']) }}{!! $delta($ft['listed'], $fp['listed'] ?? 0) !!}</div>
+                <div class="l">Items listed by the whole team, {{ $rangeLabel }} ({{ $money($ft['listed_amt']) }}{!! $delta($ft['listed_amt'], $fp['listed_amt'] ?? 0) !!})</div>
+                <div class="d">vs {{ $num($fp['listed'] ?? 0) }} items, {{ $prevLabel }}</div>
+            @else
+                <div class="n md-dim">-</div><div class="l">Items listed: couldn't load</div>
+            @endif
+        </div>
+        <div class="md-card">
+            @if($ft)
+                <div class="n">{{ $num($ft['sold']) }}{!! $delta($ft['sold'], $fp['sold'] ?? 0) !!}</div>
+                <div class="l">Items sold at {{ $storeLabel }}, {{ $rangeLabel }} ({{ $money($ft['sold_amt']) }}{!! $delta($ft['sold_amt'], $fp['sold_amt'] ?? 0) !!})</div>
+                <div class="d">vs {{ $num($fp['sold'] ?? 0) }} items, {{ $money($fp['sold_amt'] ?? 0) }}, {{ $prevLabel }}</div>
+            @else
+                <div class="n md-dim">-</div><div class="l">Items sold: couldn't load</div>
             @endif
         </div>
         <div class="md-card">
@@ -120,10 +192,213 @@
         </div>
     </div>
 
+    {{-- Listed vs sold, week by week --}}
+    @if($flow && count($flow['weeks']) >= 2)
+    <div class="md-box">
+        <div class="md-h">Week by week at {{ $storeLabel }}</div>
+        <div class="md-note">Listed = items the whole team put into stock here. Sold = items sold at {{ $storeLabel }} (final sales, returns taken off). Weeks start Monday; arrows compare with the week before.</div>
+        <div class="md-scroll">
+        <table class="md-t">
+            <thead><tr><th>Week of</th><th class="r">Listed</th><th class="r">Value listed</th><th class="r">Sold</th><th class="r">Sales</th><th class="r">Shelf +/&minus;</th></tr></thead>
+            <tbody>
+            @php $wkList = $flow['weeks']; $wkKeys = array_keys($wkList); @endphp
+            @foreach($wkList as $wk => $w)
+                @php
+                    $i = array_search($wk, $wkKeys, true);
+                    $pw = $wkList[$wkKeys[$i + 1] ?? ''] ?? null;
+                    $ws = \Carbon\Carbon::parse($wk);
+                    $partial = $ws->lt($from) || $ws->copy()->addDays(6)->gt($to);
+                    $net = $w['listed'] - $w['sold'];
+                @endphp
+                <tr>
+                    <td class="nm">{{ $ws->format('M j') }}@if($partial) <span class="md-dim">(part)</span>@endif</td>
+                    <td class="r">{{ $num($w['listed']) }}@if($pw){!! $delta($w['listed'], $pw['listed']) !!}@endif</td>
+                    <td class="r">{{ $money($w['listed_amt']) }}</td>
+                    <td class="r">{{ $num($w['sold']) }}@if($pw){!! $delta($w['sold'], $pw['sold']) !!}@endif</td>
+                    <td class="r">{{ $money($w['sold_amt']) }}@if($pw){!! $delta($w['sold_amt'], $pw['sold_amt']) !!}@endif</td>
+                    <td class="r {{ $net < 0 ? 'md-bad' : '' }}">{{ $net > 0 ? '+' : '' }}{{ $num($net) }}</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+    </div>
+    @endif
+
+    {{-- Listed vs sold by format --}}
+    <div class="md-box">
+        <div class="md-h">Listed vs sold by category, {{ $rangeLabel }}</div>
+        <div class="md-note">Arrows compare with {{ $prevLabel }}. Shelf +/&minus; = listed minus sold: red means that category's shelf is shrinking.</div>
+        @if(!$flow)
+            {!! $fail !!}
+        @elseif(!$flow['formats'])
+            <div class="md-empty">Nothing listed or sold in this window.</div>
+        @else
+        <div class="md-scroll">
+        <table class="md-t">
+            <thead><tr><th>Category</th><th class="r">Listed</th><th class="r">Sold</th><th class="r">Sales</th><th class="r">Shelf +/&minus;</th></tr></thead>
+            <tbody>
+            @foreach($flow['formats'] as $fmt => $f)
+                @php $pf = $prevFmt[$fmt] ?? ['listed' => 0, 'sold' => 0, 'sold_amt' => 0]; $net = $f['listed'] - $f['sold']; @endphp
+                <tr>
+                    <td class="nm">{{ $fmt }}</td>
+                    <td class="r">{{ $num($f['listed']) }}{!! $delta($f['listed'], $pf['listed']) !!}</td>
+                    <td class="r">{{ $num($f['sold']) }}{!! $delta($f['sold'], $pf['sold']) !!}</td>
+                    <td class="r">{{ $money($f['sold_amt']) }}{!! $delta($f['sold_amt'], $pf['sold_amt']) !!}</td>
+                    <td class="r {{ $net < 0 ? 'md-bad' : '' }}">{{ $net > 0 ? '+' : '' }}{{ $num($net) }}</td>
+                </tr>
+            @endforeach
+                <tr>
+                    <td class="nm">All</td>
+                    <td class="r"><strong>{{ $num($ft['listed']) }}</strong>{!! $delta($ft['listed'], $fp['listed'] ?? 0) !!}</td>
+                    <td class="r"><strong>{{ $num($ft['sold']) }}</strong>{!! $delta($ft['sold'], $fp['sold'] ?? 0) !!}</td>
+                    <td class="r"><strong>{{ $money($ft['sold_amt']) }}</strong>{!! $delta($ft['sold_amt'], $fp['sold_amt'] ?? 0) !!}</td>
+                    <td class="r">{{ ($ft['listed'] - $ft['sold']) > 0 ? '+' : '' }}{{ $num($ft['listed'] - $ft['sold']) }}</td>
+                </tr>
+            </tbody>
+        </table>
+        </div>
+        @endif
+    </div>
+
+    {{-- Listed vs sold by genre, each week --}}
+    @if($flow && $flow['genres'])
+    <div class="md-box">
+        <div class="md-h">Listed vs sold by genre, {{ $rangeLabel }}</div>
+        <div class="md-note">Biggest {{ count($flow['genres']) }} of {{ $num($flow['genre_count']) }} genres. Arrows compare with {{ $prevLabel }}.@if($showWeekCols) Week columns show listed / sold that week (week of Monday).@else Pick 2 weeks to 3 months to see each week.@endif</div>
+        <div class="md-scroll">
+        <table class="md-t">
+            <thead><tr>
+                <th>Category</th><th>Genre</th><th class="r">Listed</th><th class="r">Sold</th><th class="r">Shelf +/&minus;</th>
+                @if($showWeekCols)
+                    @foreach(array_reverse($weekKeys) as $wk)
+                        <th class="r">{{ \Carbon\Carbon::parse($wk)->format('M j') }}</th>
+                    @endforeach
+                @endif
+            </tr></thead>
+            <tbody>
+            @foreach($flow['genres'] as $g)
+                @php $pg = $prevGenre[$g['format'] . '|' . $g['genre']] ?? ['listed' => 0, 'sold' => 0]; $net = $g['listed'] - $g['sold']; @endphp
+                <tr>
+                    <td>{{ $g['format'] }}</td>
+                    <td class="nm">{{ $g['genre'] }}</td>
+                    <td class="r">{{ $num($g['listed']) }}{!! $delta($g['listed'], $pg['listed']) !!}</td>
+                    <td class="r">{{ $num($g['sold']) }}{!! $delta($g['sold'], $pg['sold']) !!}</td>
+                    <td class="r {{ $net < 0 ? 'md-bad' : '' }}">{{ $net > 0 ? '+' : '' }}{{ $num($net) }}</td>
+                    @if($showWeekCols)
+                        @foreach(array_reverse($weekKeys) as $wk)
+                            @php $gw = $g['weeks'][$wk] ?? null; @endphp
+                            <td class="r">@if($gw){{ $gw['listed'] }} <span class="md-dim">/</span> {{ $gw['sold'] }}@else<span class="md-dim">&middot;</span>@endif</td>
+                        @endforeach
+                    @endif
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+    </div>
+    @endif
+
+    {{-- Sold within 30 days, per pricer --}}
+    <div class="md-box">
+        <div class="md-h">Sold within 30 days of pricing</div>
+        <div class="md-note">Same footing for everyone: items each person put into stock at {{ $storeLabel }} from {{ $stStart->format('M j') }} to {{ $stEnd->copy()->subDay()->format('M j') }}, and how many sold (any store) within 30 days of being priced. Arrows compare with what they priced the 90 days before that.</div>
+        @if(!$sellThrough)
+            {!! $fail !!}
+        @elseif(!$sellThrough['people'])
+            <div class="md-empty">Nothing priced here in that window.</div>
+        @else
+        <div class="md-scroll">
+        <table class="md-t">
+            <thead><tr><th>Pricer</th><th class="r">Items added</th><th class="r">Sold within 30 days</th><th class="r">Revenue</th></tr></thead>
+            <tbody>
+            @foreach($sellThrough['people'] as $uid => $sp)
+                @php $pp = $stPrevPeople[$uid] ?? null; @endphp
+                <tr>
+                    <td class="nm">{{ $sp['name'] }}</td>
+                    <td class="r">{{ $num($sp['added']) }}</td>
+                    <td class="r">{{ number_format($sp['pct'], 1) }}%{!! $pp ? $deltaPts($sp['pct'], $pp['pct']) : '' !!}</td>
+                    <td class="r">{{ $money($sp['revenue']) }}</td>
+                </tr>
+            @endforeach
+                <tr>
+                    <td class="nm">Whole store</td>
+                    <td class="r"><strong>{{ $num($sellThrough['team']['added']) }}</strong></td>
+                    <td class="r"><strong>{{ number_format($sellThrough['team']['pct'], 1) }}%</strong>{!! $deltaPts($sellThrough['team']['pct'], $sellThroughPrev['team']['pct'] ?? null) !!}</td>
+                    <td class="r"><strong>{{ $money($sellThrough['team']['revenue']) }}</strong></td>
+                </tr>
+            </tbody>
+        </table>
+        </div>
+        @endif
+    </div>
+
+    @if($sellThrough && $sellThrough['cols'] && $sellThrough['grid'])
+    <div class="md-box">
+        <div class="md-h">Who sells fastest, by category</div>
+        <div class="md-key">
+            <span><i style="background:rgba(52,120,220,.7)"></i>Sells faster than the store average</span>
+            <span><i style="background:#f1efee"></i>About average</span>
+            <span><i style="background:rgba(220,80,80,.7)"></i>Slower than average</span>
+            <span><i style="border:2px solid #1e1f21"></i>Best in that category</span>
+        </div>
+        <div class="md-scroll">
+        <table class="md-t md-grid">
+            <thead>
+                <tr><th></th><th class="c">All</th>
+                    @foreach($sellThrough['cols'] as $fmt => $c)<th class="c">{{ $fmt }}</th>@endforeach
+                </tr>
+                <tr><td class="md-dim">store avg</td><td class="c md-dim">{{ number_format($sellThrough['team']['pct']) }}%</td>
+                    @foreach($sellThrough['cols'] as $fmt => $c)<td class="c md-dim">{{ number_format($c['avg']) }}%</td>@endforeach
+                </tr>
+            </thead>
+            <tbody>
+            @foreach($sellThrough['people'] as $uid => $sp)
+                @if(isset($sellThrough['grid'][$uid]))
+                <tr>
+                    <td class="nm">{{ $sp['name'] }}</td>
+                    <td class="c">{{ number_format($sp['pct']) }}%</td>
+                    @foreach($sellThrough['cols'] as $fmt => $c)
+                        @php $cell = $sellThrough['grid'][$uid][$fmt] ?? null; $isBest = ($sellThrough['best'][$fmt]['best']['uid'] ?? null) === $uid; @endphp
+                        <td class="c">@if($cell)<span class="{{ $isBest ? 'best' : '' }}" style="{{ $cellStyle($cell['pct'], $c['avg']) }}" title="{{ $sp['name'] }}: {{ $cell['sold'] }} of {{ $cell['added'] }} sold within 30 days">{{ number_format($cell['pct']) }}%</span>@else<span class="md-dim">&middot;</span>@endif</td>
+                    @endforeach
+                </tr>
+                @endif
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+        <div class="md-note" style="padding-top:8px;">% of the items each person priced ({{ $stStart->format('M j') }} to {{ $stEnd->copy()->subDay()->format('M j') }}) that sold within 30 days. Blank = fewer than 25 items in that category. Hover a cell for counts.</div>
+    </div>
+
+    <div class="md-box">
+        <div class="md-h">Best person for each category</div>
+        <div class="md-scroll">
+        <table class="md-t">
+            <thead><tr><th>Category</th><th class="r">Store avg</th><th>Best</th><th>Runner-up</th><th>Lowest</th></tr></thead>
+            <tbody>
+            @foreach($sellThrough['cols'] as $fmt => $c)
+                @php $b = $sellThrough['best'][$fmt] ?? null; @endphp
+                @if($b && $b['best'])
+                <tr>
+                    <td class="nm">{{ $fmt }}</td>
+                    <td class="r">{{ number_format($c['avg']) }}%</td>
+                    <td><span class="md-good">{{ $b['best']['name'] }}</span> ({{ number_format($b['best']['pct']) }}%)</td>
+                    <td>@if($b['runner']){{ $b['runner']['name'] }} ({{ number_format($b['runner']['pct']) }}%)@else<span class="md-dim">-</span>@endif</td>
+                    <td>@if($b['worst'])<span class="md-bad">{{ $b['worst']['name'] }}</span> ({{ number_format($b['worst']['pct']) }}%)@else<span class="md-dim">-</span>@endif</td>
+                </tr>
+                @endif
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+    </div>
+    @endif
+
     {{-- Team, in the picked window --}}
     <div class="md-box">
         <div class="md-h">Your team, {{ $rangeLabel }}</div>
-        <div class="md-note">Shifts are clock-ins at {{ $storeLabel }}. Late = opened the ERP more than {{ $lateMin }} minutes after their scheduled start. Priced = items they put into stock here in this window, clocked in or not. Value listed = what those items sell for. Sold so far = what the items they priced here in this window have actually sold for (final sales, returns taken off). Median price / item = the middle sale price of what they priced in this window, per category. Fixed by shelf count = items whose stock here a shelf count changed. Shipped = items in website and Discogs orders they marked shipped in the ERP; Discogs orders shipped on Discogs.com count for Nick.@if(!$shippedOk) Shipped counts couldn't load from the website.@endif</div>
+        <div class="md-note">Shifts are clock-ins at {{ $storeLabel }}. Late = opened the ERP more than {{ $lateMin }} minutes after their scheduled start. Priced = items they put into stock here in this window, clocked in or not; arrows compare with {{ $prevLabel }}. Value listed = what those items sell for. Sold so far = what the items they priced here in this window have actually sold for (final sales, returns taken off). Median price / item = the middle sale price of what they priced in this window, per category. Fixed by shelf count = items whose stock here a shelf count changed. Shipped = items in website and Discogs orders they marked shipped in the ERP; Discogs orders shipped on Discogs.com count for Nick.@if(!$shippedOk) Shipped counts couldn't load from the website.@endif</div>
         <div class="md-scroll">
         <table class="md-t">
             <thead><tr>
@@ -152,9 +427,9 @@
                     <td class="nm">{{ $p['name'] }}</td>
                     <td class="r">{{ $p['shifts'] }}</td>
                     <td class="r">{{ $p['shifts'] ? $hrs($p['hours'] / $p['shifts']) : '-' }}</td>
-                    <td class="r">{{ $num($p['priced']) }}</td>
+                    <td class="r">{{ $num($p['priced']) }}{!! $delta($p['priced'], $p['priced_prev']) !!}</td>
                     <td class="r">{{ $p['shifts'] ? number_format($p['priced'] / $p['shifts'], 1) : '-' }}</td>
-                    <td class="r">{{ $p['value'] > 0 ? '$' . number_format($p['value']) : '-' }}</td>
+                    <td class="r">{{ $p['value'] > 0 ? '$' . number_format($p['value']) : '-' }}@if($p['value'] > 0 || $p['value_prev'] > 0){!! $delta($p['value'], $p['value_prev']) !!}@endif</td>
                     <td class="r">
                         @if($p['revenue'] === null)
                             <span class="md-dim">-</span>

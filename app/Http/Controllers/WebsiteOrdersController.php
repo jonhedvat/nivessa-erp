@@ -2738,7 +2738,7 @@ class WebsiteOrdersController extends Controller
         $orders = $resp['data'] ?? [];
         $this->loadBinMap();
         self::$erpCache = self::erpLocations($orders);
-        $blank = ['orders' => 0, 'items' => 0, 'to_pull' => 0];
+        $blank = ['orders' => 0, 'items' => 0, 'to_pull' => 0, 'amount' => 0.0];
         $out = ['pico' => $blank, 'hollywood' => $blank];
         foreach ($orders as $o) {
             if (($o['payment_status'] ?? '') !== 'completed' || ($o['fulfillment_method'] ?? null) !== 'shipping') continue;
@@ -2746,6 +2746,7 @@ class WebsiteOrdersController extends Controller
             if (!$toShip && !self::matchesTab($o, 'ready_ship')) continue;
             $store = self::shipStore($o);
             $out[$store]['orders']++;
+            $out[$store]['amount'] += (float) ($o['total_amount'] ?? 0);
             $items = 0;
             foreach (($o['items'] ?? []) as $it) {
                 if (!empty($it['cancelled']) || !empty($it['is_gift_card'])) continue;
@@ -2757,6 +2758,48 @@ class WebsiteOrdersController extends Controller
                 $out[$store]['to_pull'] += is_array($p)
                     ? max(0, (int) ($p['total'] ?? 0) - (int) ($p['picked'] ?? 0))
                     : $items;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Paid Discogs orders not shipped yet, for the Manager Dashboard, by where
+     * they get packed (same rule as the To Ship tab: all at Pico = pico, all in
+     * the warehouse = warehouse, else hollywood) plus 'all'. Includes the
+     * 30+ day old ones (old_orders / old_amount). Null when the website can't
+     * be reached.
+     */
+    public function unshippedDiscogsByStore(): ?array
+    {
+        $d = $this->websiteApi('GET', '/erp/discogs/to-ship', null, 20);
+        if (($d['success'] ?? false) !== true) {
+            return null;
+        }
+        $od = $this->websiteApi('GET', '/erp/discogs/to-ship?old=1', null, 20);
+        $lists = [[$d['data'] ?? [], false], [($od['success'] ?? false) ? ($od['data'] ?? []) : [], true]];
+        $this->loadBinMap();
+        $blank = ['orders' => 0, 'amount' => 0.0, 'old_orders' => 0, 'old_amount' => 0.0];
+        $out = ['pico' => $blank, 'hollywood' => $blank, 'warehouse' => $blank, 'all' => $blank];
+        foreach ($lists as [$list, $isOld]) {
+            $dgErp = self::erpLocations(array_map(fn($x) => ['items' => array_map(fn($it) => ['product_id' => ['posProductId' => $it['erp_product_id'] ?? null]], $x['items'] ?? [])], $list));
+            foreach ($list as $o) {
+                $spots = [];
+                foreach (($o['items'] ?? []) as $it) {
+                    $pid = (int) ($it['erp_product_id'] ?? 0);
+                    $spot = self::pullStore(self::pullParts(['discogs_code' => $it['location'] ?? null, 'location' => ['zone' => (string) ($it['zone'] ?? '')], 'product_id' => ['posProductId' => $pid]], $pid ? ($dgErp[$pid] ?? null) : null)['place']);
+                    if ($spot !== '') $spots[$spot] = true;
+                }
+                $pack = isset($spots['pico']) && count($spots) === 1 ? 'pico' : ((isset($spots['warehouse']) && count($spots) === 1) ? 'warehouse' : 'hollywood');
+                $amt = (float) ($o['total'] ?? 0);
+                foreach ([$pack, 'all'] as $k) {
+                    $out[$k]['orders']++;
+                    $out[$k]['amount'] += $amt;
+                    if ($isOld) {
+                        $out[$k]['old_orders']++;
+                        $out[$k]['old_amount'] += $amt;
+                    }
+                }
             }
         }
         return $out;

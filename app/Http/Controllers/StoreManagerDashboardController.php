@@ -26,9 +26,11 @@ class StoreManagerDashboardController extends Controller
     const DAY_CHOICES = [7, 14, 30, 90];
     /** Window pills: key => label. Numbers are "last N days" ending today. */
     const RANGE_CHOICES = [
-        'today' => 'Today', 'yesterday' => 'Yesterday', '7' => 'Last 7 days', '14' => 'Last 2 weeks',
-        '21' => 'Last 3 weeks', '30' => 'Last 30 days', '90' => 'Last 90 days',
+        'today' => 'Today', 'yesterday' => 'Yesterday', 'week' => 'This week (since Monday)', '7' => 'Last 7 days',
+        '14' => 'Last 2 weeks', '21' => 'Last 3 weeks', '30' => 'Last 30 days', '60' => 'Last 2 months',
+        '90' => 'Last 3 months', '180' => 'Last 6 months', '365' => 'Last year',
     ];
+    const GRID_MIN_ITEMS = 25;    // a person needs this many items in a format for a sell-through grid cell
     const MAX_RANGE_DAYS = 400;
     const LATE_MIN = 10;          // opened the ERP more than this many minutes after shift start
     const LOW_WEEKS = 8;          // under this many weeks of stock = low
@@ -121,6 +123,9 @@ class StoreManagerDashboardController extends Controller
             } elseif ($range === 'yesterday') {
                 $from = $today->copy()->subDay();
                 $to = $from->copy();
+            } elseif ($range === 'week') {
+                $from = $today->copy()->startOfWeek(Carbon::MONDAY);
+                $to = $today->copy();
             } else {
                 $to = $today->copy();
                 $from = $today->copy()->subDays((int) $range - 1);
@@ -223,16 +228,69 @@ class StoreManagerDashboardController extends Controller
         }, ['by_user' => [], 'not_done' => []]);
 
         // 7. Website orders not shipped.
-        $web = $safe('web', function () use ($store) {
-            $all = Cache::remember('mgr_dash:web_unshipped', 300, function () {
+        $webAll = $safe('web', function () {
+            $all = Cache::remember('mgr_dash:web_unshipped2', 300, function () {
                 return app(WebsiteOrdersController::class)->unshippedByStore();
             });
             if ($all === null) {
-                Cache::forget('mgr_dash:web_unshipped');
-                return null;
+                Cache::forget('mgr_dash:web_unshipped2');
             }
-            return $all[$store] ?? null;
+            return $all;
         });
+        $web = $webAll[$store] ?? null;
+
+        // 7b. Paid Discogs orders not shipped (whole business + packed at this store).
+        $discogs = $safe('discogs', function () {
+            $all = Cache::remember('mgr_dash:discogs_unshipped', 300, function () {
+                return app(WebsiteOrdersController::class)->unshippedDiscogsByStore();
+            });
+            if ($all === null) {
+                Cache::forget('mgr_dash:discogs_unshipped');
+            }
+            return $all;
+        });
+
+        // Previous period to compare against: the same days last week for "This
+        // week", else the same number of days right before the window.
+        if ($range === 'week') {
+            $pFrom = $from->copy()->subWeek();
+            $pTo = $to->copy()->subWeek();
+        } else {
+            $pTo = $from->copy()->subDay();
+            $pFrom = $pTo->copy()->subDays($days - 1);
+        }
+        $pFromStr = $pFrom->format('Y-m-d') . ' 00:00:00';
+        $pToStr = $pTo->copy()->addDay()->format('Y-m-d') . ' 00:00:00';
+        $prevLabel = $pFrom->eq($pTo) ? $pFrom->format('D M j') : $pFrom->format('M j') . ' to ' . $pTo->format('M j');
+
+        // 7c. Listed vs sold at this store in the window, by format + genre and by week.
+        $flow = $safe('flow', function () use ($ck, $ttl, $business_id, $loc, $from, $to, $fromStr, $toStr) {
+            return Cache::remember($ck . 'flow:' . $from->format('Ymd') . ':' . $to->format('Ymd'), $ttl, function () use ($business_id, $loc, $from, $to, $fromStr, $toStr) {
+                return $this->listedVsSold($business_id, $loc, $from, $to, $fromStr, $toStr);
+            });
+        }, null);
+        $flowPrev = $safe('flow_prev', function () use ($ck, $ttl, $business_id, $loc, $pFrom, $pTo, $pFromStr, $pToStr) {
+            return Cache::remember($ck . 'flow:' . $pFrom->format('Ymd') . ':' . $pTo->format('Ymd'), $ttl, function () use ($business_id, $loc, $pFrom, $pTo, $pFromStr, $pToStr) {
+                return $this->listedVsSold($business_id, $loc, $pFrom, $pTo, $pFromStr, $pToStr);
+            });
+        }, null);
+
+        // 7d. Sold within 30 days of pricing, per pricer: everyone judged on the
+        // same footing (items priced in the 90 days that ended 30 days ago, so
+        // every item has had its full 30 days), vs the 90 days before that.
+        $stEnd = $today->copy()->subDays(30);
+        $stStart = $stEnd->copy()->subDays(90);
+        $stPrevStart = $stStart->copy()->subDays(90);
+        $sellThrough = $safe('sell_through', function () use ($ck, $ttl, $business_id, $loc, $stStart, $stEnd) {
+            return Cache::remember($ck . 'st:' . $stStart->format('Ymd'), $ttl, function () use ($business_id, $loc, $stStart, $stEnd) {
+                return $this->sellThrough($business_id, $loc, $stStart, $stEnd);
+            });
+        }, null);
+        $sellThroughPrev = $safe('sell_through_prev', function () use ($ck, $ttl, $business_id, $loc, $stPrevStart, $stStart) {
+            return Cache::remember($ck . 'st:' . $stPrevStart->format('Ymd'), $ttl, function () use ($business_id, $loc, $stPrevStart, $stStart) {
+                return $this->sellThrough($business_id, $loc, $stPrevStart, $stStart);
+            });
+        }, null);
 
         // 8. Items priced at the store each day.
         $daily = $safe('daily', function () use ($business_id, $loc, $roster, $from, $to) {
@@ -255,6 +313,10 @@ class StoreManagerDashboardController extends Controller
         // 9b. Value listed (sale price x qty) in the window, per person.
         $valueListed = $safe('value', function () use ($business_id, $loc, $roster, $fromStr, $toStr) {
             return $this->valueListed($business_id, $loc, $roster, $fromStr, $toStr);
+        }, []);
+
+        $valueListedPrev = $safe('value_prev', function () use ($business_id, $loc, $roster, $pFromStr, $pToStr) {
+            return $this->valueListed($business_id, $loc, $roster, $pFromStr, $pToStr);
         }, []);
 
         $mediansWindow = $safe('medians_window', function () use ($business_id, $loc, $roster, $fromStr, $toStr) {
@@ -317,6 +379,8 @@ class StoreManagerDashboardController extends Controller
                 'shifts' => $sh ? $sh['shifts'] : 0,
                 'hours' => $sh ? $sh['hours'] : 0,
                 'priced' => (int) ($valueListed[$uid]['qty'] ?? 0),
+                'priced_prev' => (int) ($valueListedPrev[$uid]['qty'] ?? 0),
+                'value_prev' => (float) ($valueListedPrev[$uid]['value'] ?? 0),
                 'signups' => $sh ? $sh['signups'] : 0,
                 'tasks_done' => (int) ($tasks['by_user'][$uid]['done'] ?? 0),
                 'tasks_in_progress' => (int) ($tasks['by_user'][$uid]['in_progress'] ?? 0),
@@ -361,6 +425,15 @@ class StoreManagerDashboardController extends Controller
             'late' => $late,
             'checkins' => $checkins,
             'web' => $web,
+            'webAll' => $webAll,
+            'discogs' => $discogs,
+            'flow' => $flow,
+            'flowPrev' => $flowPrev,
+            'prevLabel' => $prevLabel,
+            'sellThrough' => $sellThrough,
+            'sellThroughPrev' => $sellThroughPrev,
+            'stStart' => $stStart,
+            'stEnd' => $stEnd,
             'daily' => $daily,
             'pricedToday' => $pricedToday,
             'low' => $low,
@@ -426,6 +499,224 @@ class StoreManagerDashboardController extends Controller
             $out[(int) $r->created_by] = ['revenue' => (float) $r->revenue, 'sold' => (int) round((float) $r->sold)];
         }
         return $out;
+    }
+
+    /* ---------- 7c. listed vs sold ---------- */
+
+    /**
+     * Items put into stock at this store (listed, by anyone) vs items sold at
+     * this store (final sales, returns taken off) in the window, by format +
+     * genre and by week (weeks start Monday).
+     */
+    private function listedVsSold($business_id, $loc, Carbon $from, Carbon $to, $fromStr, $toStr)
+    {
+        $wk = function ($col) {
+            return "DATE_SUB(DATE($col), INTERVAL WEEKDAY($col) DAY)";
+        };
+        $listedAt = 'COALESCE(pl.created_at, t.created_at)';
+        $listed = $this->pricedBase($business_id, $loc)
+            ->leftJoin('variations as va', 'va.id', '=', 'pl.variation_id')
+            ->whereRaw("$listedAt >= ? AND $listedAt < ?", [$fromStr, $toStr])
+            ->groupBy('p.category_id', 'p.sub_category_id', DB::raw($wk($listedAt)))
+            ->select('p.category_id', 'p.sub_category_id', DB::raw($wk($listedAt) . ' as wk'),
+                DB::raw('SUM(pl.quantity) as qty'),
+                DB::raw('SUM(pl.quantity * COALESCE(va.sell_price_inc_tax, 0)) as amt'))
+            ->get();
+        $sold = DB::table('transaction_sell_lines as tsl')
+            ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
+            ->join('products as p', 'p.id', '=', 'tsl.product_id')
+            ->where('t.business_id', $business_id)->where('t.type', 'sell')->where('t.status', 'final')
+            ->where('t.location_id', $loc)
+            ->where('t.transaction_date', '>=', $fromStr)->where('t.transaction_date', '<', $toStr)
+            ->groupBy('p.category_id', 'p.sub_category_id', DB::raw($wk('t.transaction_date')))
+            ->select('p.category_id', 'p.sub_category_id', DB::raw($wk('t.transaction_date') . ' as wk'),
+                DB::raw('SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) as qty'),
+                DB::raw('SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * COALESCE(tsl.unit_price_inc_tax, 0)) as amt'))
+            ->get();
+        $names = DB::table('categories')->where('business_id', $business_id)->pluck('name', 'id')->all();
+
+        $weeks = [];
+        for ($w = $from->copy()->startOfWeek(Carbon::MONDAY); $w->lte($to); $w->addWeek()) {
+            $weeks[$w->format('Y-m-d')] = ['listed' => 0, 'listed_amt' => 0.0, 'sold' => 0, 'sold_amt' => 0.0];
+        }
+        $blank = ['listed' => 0, 'listed_amt' => 0.0, 'sold' => 0, 'sold_amt' => 0.0, 'weeks' => []];
+        $formats = [];
+        $genres = [];
+        $total = ['listed' => 0, 'listed_amt' => 0.0, 'sold' => 0, 'sold_amt' => 0.0];
+        foreach ([['listed', $listed], ['sold', $sold]] as [$kind, $rows]) {
+            foreach ($rows as $r) {
+                $qty = (int) round((float) $r->qty);
+                $amt = (float) $r->amt;
+                if ($qty === 0 && $amt == 0) {
+                    continue;
+                }
+                $fmt = $r->category_id ? ($names[(int) $r->category_id] ?? 'Uncategorized') : 'Uncategorized';
+                $gen = $r->sub_category_id ? ($names[(int) $r->sub_category_id] ?? '(no genre)') : '(no genre)';
+                $wkKey = (string) $r->wk;
+                $add = function (array &$bucket, $key) use ($blank, $kind, $qty, $amt, $wkKey) {
+                    if (!isset($bucket[$key])) {
+                        $bucket[$key] = $blank;
+                    }
+                    $bucket[$key][$kind] += $qty;
+                    $bucket[$key][$kind . '_amt'] += $amt;
+                    if (!isset($bucket[$key]['weeks'][$wkKey])) {
+                        $bucket[$key]['weeks'][$wkKey] = ['listed' => 0, 'sold' => 0];
+                    }
+                    $bucket[$key]['weeks'][$wkKey][$kind] += $qty;
+                };
+                $add($formats, $fmt);
+                $add($genres, $fmt . '|' . $gen);
+                if (isset($weeks[$wkKey])) {
+                    $weeks[$wkKey][$kind] += $qty;
+                    $weeks[$wkKey][$kind . '_amt'] += $amt;
+                }
+                $total[$kind] += $qty;
+                $total[$kind . '_amt'] += $amt;
+            }
+        }
+        $order = function ($a, $b) {
+            return ($b['listed'] + $b['sold']) <=> ($a['listed'] + $a['sold']);
+        };
+        uasort($formats, $order);
+        uasort($genres, $order);
+        $genreRows = [];
+        foreach (array_slice($genres, 0, 100, true) as $k => $g) {
+            list($fmt, $gen) = explode('|', $k, 2);
+            $genreRows[] = $g + ['format' => $fmt, 'genre' => $gen];
+        }
+        return [
+            'total' => $total,
+            'weeks' => array_reverse($weeks, true),
+            'formats' => $formats,
+            'genres' => $genreRows,
+            'genre_count' => count($genres),
+        ];
+    }
+
+    /**
+     * Per pricer: items they put into stock at this store between $start and
+     * $end, how many sold (any store, final, returns off) within 30 days of
+     * being priced, and what those sales brought in. Sorted by sold %.
+     */
+    private function sellThrough($business_id, $loc, Carbon $start, Carbon $end)
+    {
+        $at = 'COALESCE(pl.created_at, t.created_at)';
+        $range = [$start->format('Y-m-d') . ' 00:00:00', $end->format('Y-m-d') . ' 00:00:00'];
+        $added = $this->pricedBase($business_id, $loc)
+            ->whereRaw("$at >= ? AND $at < ?", $range)
+            ->groupBy('t.created_by', 'p.category_id')
+            ->select('t.created_by', 'p.category_id', DB::raw('SUM(pl.quantity) as qty'))
+            ->get();
+        $sold = DB::table('transaction_sell_lines_purchase_lines as tslp')
+            ->join('purchase_lines as pl', 'pl.id', '=', 'tslp.purchase_line_id')
+            ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+            ->join('products as p', 'p.id', '=', 'pl.product_id')
+            ->join('transaction_sell_lines as tsl', 'tsl.id', '=', 'tslp.sell_line_id')
+            ->join('transactions as sale', 'sale.id', '=', 'tsl.transaction_id')
+            ->where('t.business_id', $business_id)
+            ->whereIn('t.type', ['purchase', 'opening_stock'])
+            ->where('t.location_id', $loc)
+            ->whereRaw("$at >= ? AND $at < ?", $range)
+            ->where('sale.type', 'sell')->where('sale.status', 'final')
+            ->whereRaw("sale.transaction_date < DATE_ADD($at, INTERVAL 30 DAY)")
+            ->groupBy('t.created_by', 'p.category_id')
+            ->select('t.created_by', 'p.category_id',
+                DB::raw('SUM(GREATEST(tslp.quantity - COALESCE(tslp.qty_returned, 0), 0)) as sold'),
+                DB::raw('SUM(GREATEST(tslp.quantity - COALESCE(tslp.qty_returned, 0), 0) * COALESCE(tsl.unit_price_inc_tax, 0)) as revenue'))
+            ->get();
+        $catNames = DB::table('categories')->where('business_id', $business_id)->pluck('name', 'id')->all();
+        $fmtName = function ($cid) use ($catNames) {
+            return $cid ? ($catNames[(int) $cid] ?? 'Uncategorized') : 'Uncategorized';
+        };
+
+        $blank = ['added' => 0, 'sold' => 0, 'revenue' => 0.0];
+        $people = [];
+        $cells = [];
+        $formats = [];
+        $team = $blank;
+        foreach ($added as $r) {
+            $uid = (int) $r->created_by;
+            $f = $fmtName($r->category_id);
+            $q = (int) round((float) $r->qty);
+            $people[$uid] = $people[$uid] ?? $blank;
+            $people[$uid]['added'] += $q;
+            $cells[$uid][$f] = $cells[$uid][$f] ?? $blank;
+            $cells[$uid][$f]['added'] += $q;
+            $formats[$f] = $formats[$f] ?? $blank;
+            $formats[$f]['added'] += $q;
+            $team['added'] += $q;
+        }
+        foreach ($sold as $r) {
+            $uid = (int) $r->created_by;
+            if (!isset($people[$uid])) {
+                continue;
+            }
+            $f = $fmtName($r->category_id);
+            $q = (int) round((float) $r->sold);
+            $rev = (float) $r->revenue;
+            $formats[$f] = $formats[$f] ?? $blank;
+            $people[$uid]['sold'] += $q;
+            $people[$uid]['revenue'] += $rev;
+            $formats[$f]['sold'] += $q;
+            $formats[$f]['revenue'] += $rev;
+            $team['sold'] += $q;
+            $team['revenue'] += $rev;
+            $cells[$uid][$f] = $cells[$uid][$f] ?? $blank;
+            $cells[$uid][$f]['sold'] += $q;
+            $cells[$uid][$f]['revenue'] += $rev;
+        }
+        $pct = function (array $x) {
+            return $x['added'] > 0 ? 100 * $x['sold'] / $x['added'] : null;
+        };
+
+        $ids = array_keys($people);
+        $names = $ids ? DB::table('users')->whereIn('id', $ids)
+            ->select('id', DB::raw("TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) as n"))
+            ->pluck('n', 'id')->all() : [];
+        foreach ($people as $uid => &$pp) {
+            $pp['uid'] = $uid;
+            $pp['name'] = ($names[$uid] ?? '') ?: 'Unknown';
+            $pp['pct'] = $pct($pp);
+        }
+        unset($pp);
+        $people = array_filter($people, function ($pp) { return $pp['added'] > 0; });
+        uasort($people, function ($a, $b) {
+            return [$b['added'] >= 20, $b['pct']] <=> [$a['added'] >= 20, $a['pct']];
+        });
+        $team['pct'] = $pct($team);
+
+        // Grid columns: the biggest formats, each needs a real sample.
+        uasort($formats, function ($a, $b) { return $b['added'] <=> $a['added']; });
+        $cols = [];
+        foreach ($formats as $f => $fx) {
+            if ($fx['added'] >= 50 && count($cols) < 12) {
+                $cols[$f] = ['avg' => $pct($fx), 'added' => $fx['added']];
+            }
+        }
+        $grid = [];
+        $rank = [];
+        foreach ($people as $uid => $pp) {
+            foreach ($cols as $f => $c) {
+                $x = $cells[$uid][$f] ?? null;
+                if (!$x || $x['added'] < self::GRID_MIN_ITEMS) {
+                    continue;
+                }
+                $grid[$uid][$f] = ['added' => $x['added'], 'sold' => $x['sold'], 'pct' => $pct($x)];
+                $rank[$f][] = ['uid' => $uid, 'name' => $pp['name'], 'pct' => $pct($x), 'added' => $x['added']];
+            }
+        }
+        $best = [];
+        foreach ($rank as $f => $list) {
+            usort($list, function ($a, $b) { return $b['pct'] <=> $a['pct']; });
+            $avg = $cols[$f]['avg'];
+            $best[$f] = [
+                'best' => $list[0] ?? null,
+                'runner' => count($list) > 1 ? $list[1] : null,
+                'worst' => count($list) > 2 && $list[count($list) - 1]['pct'] < $avg ? $list[count($list) - 1] : null,
+                'avg' => $avg,
+            ];
+        }
+        return ['people' => $people, 'team' => $team, 'cols' => $cols, 'grid' => $grid, 'best' => $best];
     }
 
     /* ---------- 10. shelf counts ---------- */
