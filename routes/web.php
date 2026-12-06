@@ -2039,6 +2039,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/pos/clover-pay/recover', 'CloverPayController@recover');
     Route::post('/pos/clover-pay/cancel', 'CloverPayController@cancel');
     Route::get('/manager-checkins', 'ManagerCheckinController@index')->name('manager-checkins.index');
+    Route::get('/manager-checkins/stats', 'ManagerCheckinController@stats')->name('manager-checkins.stats');
     Route::post('/manager-checkins', 'ManagerCheckinController@store')->name('manager-checkins.store');
     Route::post('/manager-checkins/notes', 'ManagerCheckinController@saveNotes')->name('manager-checkins.notes');
     Route::post('/manager-checkins/one-on-one', 'ManagerCheckinController@saveOneOnOne')->name('manager-checkins.one-on-one');

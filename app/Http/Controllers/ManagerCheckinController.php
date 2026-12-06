@@ -400,6 +400,179 @@ class ManagerCheckinController extends Controller
             ->value('id');
     }
 
+    /**
+     * Numbers for the person picked in the check-in form (Sarah 2026-12-06):
+     * shifts this past week, items priced + their value, how many of the items
+     * they ever priced have sold, items priced per shift, and the tasks they
+     * finished in the last 2 weeks. Loaded by the form when an employee is picked.
+     *
+     * Shifts: time-clock punches (actual clock-ins) since the time clock went
+     * live; before that the only record is Sling, so older shifts are the
+     * scheduled Sling shifts. Items priced = products they created
+     * (products.created_by, same as the shift goal "Products added & priced"),
+     * value = sticker price (variations.sell_price_inc_tax).
+     */
+    public function stats(Request $request)
+    {
+        $this->guard();
+        $businessId = $request->session()->get('user.business_id') ?: auth()->user()->business_id;
+        $uid  = (int) $request->input('employee_id');
+        $user = DB::table('users')->where('business_id', $businessId)->where('id', $uid)->first(['id', 'first_name', 'created_at']);
+        if (!$user) {
+            return response()->json(['error' => 'Unknown employee'], 404);
+        }
+        $now     = date('Y-m-d H:i:s');
+        $weekAgo = date('Y-m-d H:i:s', strtotime('-7 days'));
+
+        // ---- Shifts: punches (actual) + Sling (scheduled, used before the time clock)
+        $locNames = DB::table('business_locations')->where('business_id', $businessId)->pluck('name', 'id')->all();
+        $punches = Schema::hasTable('time_clock_punches') ? DB::table('time_clock_punches')
+            ->where('business_id', $businessId)->where('user_id', $uid)->whereNull('voided_at')
+            ->orderBy('clock_in_at')->get(['clock_in_at', 'clock_out_at', 'location_id']) : collect();
+        $sling = Schema::hasTable('sling_shifts') ? DB::table('sling_shifts')
+            ->where('event_type', 'shift')->where('erp_user_id', $uid)->where('dtstart', '<=', $now)
+            ->orderBy('dtstart')->get(['dtstart', 'dtend', 'location_name']) : collect();
+        $clockStart = $punches->count() ? substr($punches->first()->clock_in_at, 0, 10) : null;
+
+        $shifts = [];
+        foreach ($sling as $s) {
+            if ($clockStart && substr($s->dtstart, 0, 10) >= $clockStart) {
+                continue; // time clock covers these days
+            }
+            $shifts[] = ['start' => $s->dtstart, 'end' => $s->dtend ?: date('Y-m-d H:i:s', strtotime($s->dtstart) + 8 * 3600),
+                'where' => (string) $s->location_name, 'source' => 'scheduled'];
+        }
+        foreach ($punches as $p) {
+            $end = $p->clock_out_at ?: min($now, date('Y-m-d H:i:s', strtotime($p->clock_in_at) + 12 * 3600));
+            $shifts[] = ['start' => $p->clock_in_at, 'end' => $end,
+                'where' => $locNames[$p->location_id] ?? '', 'source' => 'clocked', 'open' => !$p->clock_out_at];
+        }
+        usort($shifts, function ($a, $b) { return strcmp($a['start'], $b['start']); });
+
+        // ---- Items they priced (all time), bucketed into shifts
+        $items = DB::table('products as p')
+            ->leftJoin('variations as v', function ($j) {
+                $j->on('v.product_id', '=', 'p.id')->whereNull('v.deleted_at');
+            })
+            ->where('p.business_id', $businessId)->where('p.created_by', $uid)
+            ->groupBy('p.id', 'p.created_at')
+            ->orderBy('p.created_at')
+            ->select('p.created_at', DB::raw('COALESCE(SUM(v.sell_price_inc_tax), 0) as price'))
+            ->get();
+
+        foreach ($shifts as &$s) {
+            $s['items'] = 0;
+            $s['value'] = 0.0;
+        }
+        unset($s);
+        $offShift = ['items' => 0, 'value' => 0.0];
+        $week = ['items' => 0, 'value' => 0.0];
+        $total = ['items' => 0, 'value' => 0.0];
+        $i = 0;
+        $n = count($shifts);
+        foreach ($items as $it) {
+            $t = (string) $it->created_at;
+            $price = (float) $it->price;
+            $total['items']++;
+            $total['value'] += $price;
+            if ($t >= $weekAgo) {
+                $week['items']++;
+                $week['value'] += $price;
+            }
+            // Shifts and items are both sorted by time: walk forward.
+            while ($i < $n && $shifts[$i]['end'] < $t) {
+                $i++;
+            }
+            // 30 min grace either side for clocking late / pricing after clock-out.
+            $hit = null;
+            for ($k = max(0, $i - 1); $k < min($n, $i + 2); $k++) {
+                $a = date('Y-m-d H:i:s', strtotime($shifts[$k]['start']) - 1800);
+                $b = date('Y-m-d H:i:s', strtotime($shifts[$k]['end']) + 1800);
+                if ($t >= $a && $t <= $b) {
+                    $hit = $k;
+                    break;
+                }
+            }
+            if ($hit === null) {
+                $offShift['items']++;
+                $offShift['value'] += $price;
+            } else {
+                $shifts[$hit]['items']++;
+                $shifts[$hit]['value'] += $price;
+            }
+        }
+
+        // ---- Of everything they priced, what has sold
+        $sold = DB::table('transaction_sell_lines as tsl')
+            ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
+            ->join('products as p', 'p.id', '=', 'tsl.product_id')
+            ->where('p.business_id', $businessId)->where('p.created_by', $uid)
+            ->where('t.type', 'sell')->where('t.status', 'final')
+            ->whereRaw('tsl.quantity - COALESCE(tsl.quantity_returned, 0) > 0')
+            ->selectRaw('COUNT(DISTINCT p.id) as items, SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) as units,
+                SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * tsl.unit_price_inc_tax) as revenue')
+            ->first();
+
+        // ---- Tasks they finished in the last 2 weeks (chores included)
+        $tasks = collect();
+        if (Schema::hasTable('weekly_tasks')) {
+            $tasks = DB::table('weekly_tasks')
+                ->where('business_id', $businessId)->where('completed_by', $uid)
+                ->where('status', 'complete')
+                ->where('completed_at', '>=', date('Y-m-d H:i:s', strtotime('-14 days')))
+                ->orderBy('completed_at', 'desc')
+                ->get(['id', 'title', 'completed_at', 'repeat_of']);
+        }
+        $taskGroups = [];
+        foreach ($tasks as $tk) {
+            $key = mb_strtolower(trim($tk->title));
+            if (!isset($taskGroups[$key])) {
+                $taskGroups[$key] = ['title' => $tk->title, 'times' => 0, 'last' => $tk->completed_at,
+                    'url' => url('/tasks/' . ($tk->repeat_of ?: $tk->id) . '/edit')];
+            }
+            $taskGroups[$key]['times']++;
+        }
+
+        $weekShifts = array_values(array_filter($shifts, function ($s) use ($weekAgo) { return $s['start'] >= $weekAgo; }));
+        $scheduledWeek = $sling->filter(function ($s) use ($weekAgo) { return $s->dtstart >= $weekAgo; })->count();
+        $totalShifts = count($shifts);
+        $firstDay = $shifts ? substr($shifts[0]['start'], 0, 10) : ($items->count() ? substr($items->first()->created_at, 0, 10) : null);
+
+        $fmtShift = function ($s) {
+            return ['date' => date('D m/d/y', strtotime($s['start'])),
+                'hours' => round((strtotime($s['end']) - strtotime($s['start'])) / 3600, 1),
+                'where' => preg_replace('/^nivessa\s*/i', '', $s['where']),
+                'source' => $s['source'], 'open' => !empty($s['open']),
+                'items' => $s['items'], 'value' => round($s['value'], 2)];
+        };
+
+        return response()->json([
+            'name'       => $user->first_name,
+            'first_day'  => $firstDay ? date('m/d/y', strtotime($firstDay)) : null,
+            'clock_start' => $clockStart ? date('m/d/y', strtotime($clockStart)) : null,
+            'week' => [
+                'clocked'   => count(array_filter($weekShifts, function ($s) { return $s['source'] === 'clocked'; })),
+                'scheduled' => $scheduledWeek,
+                'shifts'    => count($weekShifts),
+                'items'     => $week['items'],
+                'value'     => round($week['value'], 2),
+            ],
+            'all' => [
+                'shifts'     => $totalShifts,
+                'clocked'    => count(array_filter($shifts, function ($s) { return $s['source'] === 'clocked'; })),
+                'items'      => $total['items'],
+                'value'      => round($total['value'], 2),
+                'sold_items' => (int) ($sold->items ?? 0),
+                'sold_units' => (int) ($sold->units ?? 0),
+                'sold_value' => round((float) ($sold->revenue ?? 0), 2),
+                'per_shift'  => $totalShifts ? round(($total['items'] - $offShift['items']) / $totalShifts, 1) : null,
+                'off_shift'  => $offShift['items'],
+            ],
+            'shifts' => array_map($fmtShift, array_reverse($shifts)),
+            'tasks'  => ['count' => $tasks->count(), 'list' => array_values($taskGroups)],
+        ]);
+    }
+
     public function index(Request $request)
     {
         $this->guard();

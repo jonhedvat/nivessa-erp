@@ -128,6 +128,24 @@
 .open-shell .store-toggle a.on { background: var(--d-accent); color: var(--d-accent-text); box-shadow: 0 1px 2px rgba(31,27,22,.12); }
 .open-shell .work { display: none; margin-top: 14px; background: var(--d-surface-2); border: 1px solid var(--d-line); border-radius: var(--d-radius-sm); padding: 12px 14px; font-size: 14px; }
 .open-shell .work.show { display: block; }
+.open-shell .ci-stats { display: none; margin-top: 14px; background: var(--d-surface-2); border: 1px solid var(--d-line); border-radius: var(--d-radius-sm); padding: 12px 14px; font-size: 14px; }
+.open-shell .ci-stats.show { display: block; }
+.open-shell .ci-stats h4 { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--d-ink-2); margin: 12px 0 6px; }
+.open-shell .ci-stats h4:first-child { margin-top: 0; }
+.open-shell .ci-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.open-shell .ci-tile { background: #fff; border: 1px solid var(--d-line); border-radius: 8px; padding: 8px 10px; }
+.open-shell .ci-tile b { display: block; font-size: 20px; line-height: 1.2; }
+.open-shell .ci-tile span { font-size: 12px; color: var(--d-ink-3); }
+.open-shell .ci-shifts { max-height: 260px; overflow: auto; border: 1px solid var(--d-line); border-radius: 8px; background: #fff; }
+.open-shell .ci-shifts table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.open-shell .ci-shifts th, .open-shell .ci-shifts td { padding: 5px 8px; border-bottom: 1px solid var(--d-line); text-align: left; white-space: nowrap; }
+.open-shell .ci-shifts th { position: sticky; top: 0; background: var(--d-surface-2); font-size: 12px; }
+.open-shell .ci-shifts td.n { text-align: right; }
+.open-shell .ci-bar { display: inline-block; height: 8px; background: var(--d-ink-3); border-radius: 4px; vertical-align: middle; margin-left: 6px; opacity: .5; }
+.open-shell .ci-stats ul { margin: 0; padding-left: 18px; }
+.open-shell .ci-stats .st, .open-shell .ci-stats .none { font-size: 12px; color: var(--d-ink-3); font-weight: 600; }
+.open-shell .ci-stats a { color: var(--d-ink); }
+.open-shell .ci-stats .note { font-size: 12px; color: var(--d-ink-3); margin-top: 4px; }
 .open-shell .work h4 { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--d-ink-2); margin: 8px 0 4px; }
 .open-shell .work h4:first-child { margin-top: 0; }
 .open-shell .work ul { margin: 0; padding-left: 18px; }
@@ -394,6 +412,7 @@
         </div>
 
         <div class="work" id="ci-work"></div>
+        <div class="ci-stats" id="ci-stats"></div>
 
         <div class="share-box" id="ci-share">
             <h4>Tell them, then tick what you shared</h4>
@@ -492,6 +511,67 @@
     }
     sel.addEventListener('change', render);
     render();
+
+    // Their numbers: shifts, items priced + value, sold, per-shift history, tasks done.
+    var statsBox = document.getElementById('ci-stats');
+    var statsUrl = @json(url('/manager-checkins/stats'));
+    var statsReq = 0;
+    function money(v) { return '$' + Math.round(v || 0).toLocaleString(); }
+    function num(v) { return (v || 0).toLocaleString(); }
+    function tile(big, small) { return '<div class="ci-tile"><b>' + big + '</b><span>' + small + '</span></div>'; }
+    function renderStats() {
+        var id = sel.value, req = ++statsReq;
+        if (!id) { statsBox.className = 'ci-stats'; statsBox.innerHTML = ''; return; }
+        statsBox.className = 'ci-stats show';
+        statsBox.innerHTML = '<div class="note">Loading their numbers…</div>';
+        fetch(statsUrl + '?employee_id=' + encodeURIComponent(id), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (req !== statsReq) { return; }
+                if (d.error) { statsBox.innerHTML = '<div class="note">' + esc(d.error) + '</div>'; return; }
+                var w = d.week, a = d.all;
+                var soldPct = a.items ? Math.round(a.sold_items / a.items * 100) : 0;
+                var h = '<h4>This past week (last 7 days)</h4><div class="ci-tiles">'
+                    + tile(num(w.clocked), 'shifts clocked in' + (w.scheduled ? ' (' + w.scheduled + ' on Sling)' : ''))
+                    + tile(num(w.items), 'items priced')
+                    + tile(money(w.value), 'value of items priced')
+                    + '</div>';
+                h += '<h4>Since they started' + (d.first_day ? ' (' + d.first_day + ')' : '') + '</h4><div class="ci-tiles">'
+                    + tile(num(a.shifts), 'shifts worked')
+                    + tile(num(a.items), 'items priced')
+                    + tile(money(a.value), 'value of items priced')
+                    + tile(num(a.sold_items) + ' <small style="font-size:13px;font-weight:600">(' + soldPct + '%)</small>', 'of those sold')
+                    + tile(money(a.sold_value), 'sold for (' + num(a.sold_units) + ' copies)')
+                    + tile(a.per_shift === null ? '-' : a.per_shift, 'items priced per shift')
+                    + '</div>';
+                if (d.clock_start) {
+                    h += '<div class="note">Shifts from ' + d.clock_start + ' on are time-clock punches; earlier ones are their Sling schedule.' + (a.off_shift ? ' ' + num(a.off_shift) + ' items were priced outside any shift.' : '') + '</div>';
+                } else if (a.shifts) {
+                    h += '<div class="note">Shifts are from their Sling schedule (no time-clock punches yet).</div>';
+                }
+                h += '<h4>Items priced per shift</h4>';
+                if (!d.shifts.length) {
+                    h += '<div class="none">No shifts on record</div>';
+                } else {
+                    var max = Math.max.apply(null, d.shifts.map(function (s) { return s.items; }).concat([1]));
+                    h += '<div class="ci-shifts"><table><thead><tr><th>Shift</th><th>Store</th><th>Hrs</th><th>Items</th><th>Value</th></tr></thead><tbody>'
+                        + d.shifts.map(function (s) {
+                            return '<tr><td>' + esc(s.date) + (s.source === 'scheduled' ? ' <span class="st">Sling</span>' : '') + (s.open ? ' <span class="st">on now</span>' : '') + '</td>'
+                                + '<td>' + esc(s.where || '') + '</td><td class="n">' + s.hours + '</td>'
+                                + '<td class="n">' + s.items + '<span class="ci-bar" style="width:' + Math.round(s.items / max * 60) + 'px"></span></td>'
+                                + '<td class="n">' + money(s.value) + '</td></tr>';
+                        }).join('') + '</tbody></table></div>';
+                }
+                h += '<h4>Tasks done in the last 2 weeks: ' + d.tasks.count + '</h4>';
+                h += d.tasks.list.length ? '<ul>' + d.tasks.list.map(function (t) {
+                    return '<li><a href="' + t.url + '" target="_blank" rel="noopener">' + esc(t.title) + '</a>' + (t.times > 1 ? ' <span class="st">x' + t.times + '</span>' : '') + '</li>';
+                }).join('') + '</ul>' : '<div class="none">None</div>';
+                statsBox.innerHTML = h;
+            })
+            .catch(function () { if (req === statsReq) { statsBox.innerHTML = '<div class="note">Could not load their numbers.</div>'; } });
+    }
+    sel.addEventListener('change', renderStats);
+    renderStats();
 
     // Updates to share with the picked person, as checkboxes (told[]).
     var openUpdates = @json($openUpdates);
