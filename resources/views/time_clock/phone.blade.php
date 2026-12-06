@@ -291,10 +291,7 @@
         if (!j || !j.ok) { msg.textContent = (j && j.msg) || 'That did not work, try again.'; setBusy(false); return; }
         if (MODE === 'computer' && j.confirm) { askFlip(j, typed); return; }
         if (MODE === 'computer') {
-          document.getElementById('ovH').textContent = j.headline || '';
-          document.getElementById('ovD').textContent = j.detail || '';
-          overlay.className = 'overlay show ' + (j.action === 'out' ? 'out' : 'in');
-          setTimeout(function () { overlay.className = 'overlay'; setBusy(false); }, 3000);
+          showDone(j);
         } else {
           window.location.href = '/clock';
         }
@@ -325,27 +322,38 @@
       overlay.className = 'overlay show ' + (j.action === 'out' ? 'out' : 'in');
       flipTimer = setTimeout(closeAsk, 15000);
     }
+    // Big confirmation; after a clock-in the server also signed them into
+    // the ERP (j.erp), so go there instead of back to the keypad.
+    function showDone(j) {
+      document.getElementById('ovH').textContent = j.headline || '';
+      document.getElementById('ovD').textContent = (j.detail || '') + (j.erp ? ' \u00b7 Opening the ERP\u2026' : '');
+      overlay.className = 'overlay show ' + (j.action === 'out' ? 'out' : 'in');
+      if (j.erp) { setTimeout(function () { window.location.href = j.erp; }, 1800); return; }
+      setTimeout(function () { overlay.className = 'overlay'; setBusy(false); }, 3000);
+    }
+    function sendChoice(w) {
+      var p = flipPin;
+      if (flipTimer) { clearTimeout(flipTimer); flipTimer = null; }
+      flipPin = ''; flipWant = '';
+      ovBtns.className = 'ovbtns hidden';
+      overlay.className = 'overlay';
+      if (!p) { setBusy(false); return; }
+      getGeo().then(function (geo) {
+        geo.pin = p; geo.want = w;
+        return post('/clock/computer', geo, false);
+      }).then(function (j) {
+        if (j && j.blocked) { showBlock(j); setBusy(false); return; }
+        if (!j || !j.ok) { msg.textContent = (j && j.msg) || 'That did not work, try again.'; setBusy(false); return; }
+        showDone(j);
+      }).catch(function () { msg.textContent = 'No connection, try again.'; setBusy(false); });
+    }
     if (ovStay) {
-      ovStay.addEventListener('click', closeAsk);
-      ovFlip.addEventListener('click', function () {
-        var p = flipPin, w = flipWant;
-        if (flipTimer) { clearTimeout(flipTimer); flipTimer = null; }
-        flipPin = ''; flipWant = '';
-        ovBtns.className = 'ovbtns hidden';
-        overlay.className = 'overlay';
-        if (!p) { setBusy(false); return; }
-        getGeo().then(function (geo) {
-          geo.pin = p; geo.want = w;
-          return post('/clock/computer', geo, false);
-        }).then(function (j) {
-          if (j && j.blocked) { showBlock(j); setBusy(false); return; }
-          if (!j || !j.ok) { msg.textContent = (j && j.msg) || 'That did not work, try again.'; setBusy(false); return; }
-          document.getElementById('ovH').textContent = j.headline || '';
-          document.getElementById('ovD').textContent = j.detail || '';
-          overlay.className = 'overlay show ' + (j.action === 'out' ? 'out' : 'in');
-          setTimeout(function () { overlay.className = 'overlay'; setBusy(false); }, 3000);
-        }).catch(function () { msg.textContent = 'No connection, try again.'; setBusy(false); });
+      ovStay.addEventListener('click', function () {
+        // Already clocked in + Stay: still sign them into the ERP.
+        if (flipWant === 'out' && flipPin) { sendChoice('in'); return; }
+        closeAsk();
       });
+      ovFlip.addEventListener('click', function () { sendChoice(flipWant); });
     }
     function press(k) {
       if (busy) { return; }

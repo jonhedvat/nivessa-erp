@@ -182,10 +182,70 @@ class PhoneClockController extends Controller
             // 10/19: Quenton clocked in on his phone, then his PIN on the
             // computer clocked him right back out).
             $want = in_array($request->input('want'), ['in', 'out'], true) ? $request->input('want') : null;
-            return $this->json($this->toggle($request, $who['user'], 'computer', null, $want, $want === null));
+            $out = $this->toggle($request, $who['user'], 'computer', null, $want, $want === null);
+            // Clocked in on the store computer: sign them into the ERP too,
+            // no second login (Sarah 12/6).
+            if (!empty($out['ok']) && empty($out['confirm']) && ($out['action'] ?? '') === 'in') {
+                $erp = $this->erpLogin($request, $who['user'], $businessId);
+                if ($erp) {
+                    $out['erp'] = $erp;
+                }
+            }
+            return $this->json($out);
         } catch (\Throwable $e) {
             \Log::warning('computer clock punch failed: ' . $e->getMessage());
             return $this->json(['ok' => false, 'msg' => 'That did not go through. Please try again.']);
+        }
+    }
+
+    /**
+     * After a PIN clock-in on the store computer, sign that person into the
+     * ERP in this browser and return where to send them (same place a
+     * normal login goes). Only from a store network (IP, not GPS, which a
+     * browser can fake), and only for accounts that may log in. Whoever
+     * was signed in on this browser before is signed out.
+     */
+    private function erpLogin(Request $request, $user, int $businessId): ?string
+    {
+        try {
+            $user = \App\User::find((int) $user->id);
+            if (!$user || $user->status != 'active' || !$user->allow_login || $user->user_type == 'user_customer'
+                || !$user->business || !$user->business->is_active) {
+                return null;
+            }
+            if (TC::resolveStore($businessId, TC::clientIp($request), [])['verify'] !== 'ip') {
+                return null;
+            }
+            if (\Auth::check() && (int) \Auth::id() !== (int) $user->id) {
+                \Auth::logout();
+                $request->session()->flush();
+            }
+            if (!\Auth::check()) {
+                \Auth::login($user);
+                $request->session()->regenerate();
+                $request->session()->forget(['pos_duty', 'pos_duty_location_id', 'pos_duty_location_label']);
+                try {
+                    app(\App\Utils\BusinessUtil::class)->activityLog($user, 'login', null, ['via' => 'time clock PIN'], false, $user->business_id);
+                    \App\LoginActivity::create([
+                        'business_id' => $user->business_id,
+                        'user_id' => $user->id,
+                        'username' => $user->username,
+                        'is_admin' => app(\App\Utils\BusinessUtil::class)->is_admin($user, $user->business_id),
+                        'ip_address' => TC::clientIp($request),
+                        'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                        'successful' => true,
+                    ]);
+                } catch (\Throwable $e) {
+                    \Log::warning('clock ERP login log failed: ' . $e->getMessage());
+                }
+            }
+            if (!$user->can('dashboard.data') && $user->can('sell.create')) {
+                return url('/pos/create');
+            }
+            return url('/home');
+        } catch (\Throwable $e) {
+            \Log::warning('clock ERP login failed: ' . $e->getMessage());
+            return null;
         }
     }
 
