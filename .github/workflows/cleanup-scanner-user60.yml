@@ -1,0 +1,93 @@
+# 2026-12-05: remove junk rows created by the vulnerability scan that ran
+# under user 60 ("pHqghUme", testing@example.com) on 2026-11-15/16.
+# Scope = rows created_by/user_id 60 from 2026-11-15 on, plus child rows
+# keyed by those product/task/project ids. KEEPS: contact 49 (Walk-In
+# Customer) and unit 10 (Pieces) from the Feb 5 setup, activity_log (audit),
+# login history. Disables login for user 60. Every deleted row is first
+# written to storage/app/cleanup/scanner-user60-<ts>.json for restore.
+# mode=dry_run (default) only counts; mode=apply needs confirm=DELETE.
+name: Cleanup scanner user 60
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry_run or apply"
+        required: true
+        default: "dry_run"
+      confirm:
+        description: "Type DELETE to apply"
+        required: false
+        default: ""
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Cleanup
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          CL_MODE: ${{ github.event.inputs.mode }}
+          CL_CONFIRM: ${{ github.event.inputs.confirm }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 900s
+          envs: CL_MODE,CL_CONFIRM
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export CL_MODE CL_CONFIRM
+            php artisan tinker --no-ansi <<'PHP'
+            $apply = getenv('CL_MODE') === 'apply' && getenv('CL_CONFIRM') === 'DELETE'; echo 'MODE ' . ($apply ? 'APPLY' : 'DRY RUN') . "\n";
+            $U = 60; $since = '2026-11-15 00:00:00'; $S = \Schema::getFacadeRoot(); $db = \DB::getDatabaseName();
+            $pids = \DB::table('products')->where('created_by', $U)->where('created_at', '>=', $since)->pluck('id')->all();
+            $tids = \DB::table('weekly_tasks')->where('created_by', $U)->where('created_at', '>=', $since)->pluck('id')->all();
+            $prj = \DB::table('projects')->where('created_by', $U)->where('created_at', '>=', $since)->pluck('id')->all();
+            echo 'products=' . count($pids) . ' tasks=' . count($tids) . ' projects=' . count($prj) . "\n";
+            echo 'SAFETY sell_lines=' . \DB::table('transaction_sell_lines')->whereIn('product_id', $pids)->count() . ' purchase_lines=' . \DB::table('purchase_lines')->whereIn('product_id', $pids)->count() . "\n";
+            $plan = [];
+            $colsOf = fn ($col) => collect(\DB::select('select table_name t from information_schema.columns where table_schema=? and column_name=?', [$db, $col]))->map(fn ($r) => $r->t ?? $r->TABLE_NAME)->unique()->values();
+            foreach ($colsOf('product_id') as $t) if ($t !== 'products' && $pids) $plan[] = [$t, 'product_id', $pids];
+            foreach ($colsOf('weekly_task_id') as $t) if ($tids) $plan[] = [$t, 'weekly_task_id', $tids];
+            foreach ($colsOf('project_id') as $t) if ($prj && $t !== 'weekly_tasks') $plan[] = [$t, 'project_id', $prj];
+            foreach (['customer_pickups' => 'created_by', 'customer_wants' => 'created_by', 'in_store_orders' => 'created_by', 'help_searches' => 'user_id', 'task_assignees' => 'user_id', 'project_assignees' => 'user_id', 'project_contributors' => 'user_id'] as $t => $c) if ($S->hasTable($t)) $plan[] = [$t, $c, null];
+            $plan[] = ['weekly_tasks', 'id', $tids]; $plan[] = ['projects', 'id', $prj]; $plan[] = ['products', 'id', $pids];
+            $q = function ($p) use ($U, $since, $S) { [$t, $c, $ids] = $p; $b = \DB::table($t); if ($ids === null) { $b->where($c, $U); if ($S->hasColumn($t, 'created_at')) $b->where('created_at', '>=', $since); } else { $b->whereIn($c, $ids ?: [0]); } return $b; };
+            $backup = []; foreach ($plan as $p) { $n = $q($p)->count(); if (!$n) continue; echo str_pad($p[0] . '.' . $p[1], 45) . " $n\n"; if ($apply) $backup[$p[0] . '.' . $p[1]] = $q($p)->get(); }
+            if (!$apply) { echo "dry run only\n"; return; }
+            $dir = storage_path('app/cleanup'); @mkdir($dir, 0775, true); $file = $dir . '/scanner-user60-' . date('Ymd-His') . '.json'; file_put_contents($file, json_encode($backup)); echo "BACKUP $file bytes=" . filesize($file) . "\n";
+            if (filesize($file) < 1000) { echo "backup too small, aborting\n"; return; }
+            \DB::statement('SET FOREIGN_KEY_CHECKS=0'); $del = []; foreach ($plan as $p) { $d = $q($p)->delete(); if ($d) $del[$p[0]] = ($del[$p[0]] ?? 0) + $d; } \DB::statement('SET FOREIGN_KEY_CHECKS=1'); echo 'DELETED ' . json_encode($del) . "\n";
+            \DB::table('users')->where('id', $U)->update(['allow_login' => 0, 'status' => 'inactive']); echo 'user60 ' . json_encode(\DB::table('users')->where('id', $U)->first(['allow_login', 'status'])) . "\n";
+            try { \Artisan::call('cache:clear'); echo "cache cleared\n"; } catch (\Throwable $e) {}
+            echo 'LEFT products=' . \DB::table('products')->where('created_by', $U)->count() . ' pickups=' . \DB::table('customer_pickups')->where('created_by', $U)->count() . ' wants=' . \DB::table('customer_wants')->where('created_by', $U)->count() . ' orders=' . \DB::table('in_store_orders')->where('created_by', $U)->count() . ' tasks=' . \DB::table('weekly_tasks')->where('created_by', $U)->count() . ' projects=' . \DB::table('projects')->where('created_by', $U)->count() . ' walkin_contact49=' . \DB::table('contacts')->where('id', 49)->count() . ' unit10=' . \DB::table('units')->where('id', 10)->count() . "\n";
+            PHP
+            echo "=== done ==="
