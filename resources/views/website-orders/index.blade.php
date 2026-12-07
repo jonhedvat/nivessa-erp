@@ -1736,11 +1736,11 @@
           alert('Could not load this order\'s items. Reload the page and use the order\'s ... menu > Cancel order.');
           return;
         }
-        if (!WO_CAN_MANAGE) { alert('Only Jon, Luis or Fatteen can cancel orders. Ask one of them.'); return; }
+        if (!WO_CAN_MANAGE) { alert('Only Jon or Fatteen can cancel orders. Ask one of them.'); return; }
         document.getElementById('wo-cancel-item-select').value = lines.length ? '1' : '0';
         form.dataset.active = String(lines.filter(function (l) { return !l.cancelled; }).length);
         if (!WO_CANCEL_ADMIN && !lines.some(function (l) { return !l.cancelled && !l.gift && !l.picked; })) {
-          alert('Every item on this order is already marked picked, so it can\'t be cancelled. Ask Jon, Luis or Fatteen.');
+          alert('Every item on this order is already marked picked, so it can\'t be cancelled. Ask Jon or Fatteen.');
           return;
         }
         form.dataset.giftLeft = String(lines.filter(function (l) { return !l.cancelled && l.gift; }).length);
@@ -1759,7 +1759,7 @@
           cb.disabled = l.cancelled || l.gift || pickLock || nhLock;
           var text = document.createElement('span');
           text.textContent = l.name + (l.qty > 1 ? ' x' + l.qty : '') + ' ($' + (l.price * l.qty).toFixed(2) + ')' +
-            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Jon, Luis or Fatteen)' : nhLock ? ' - press "Not here: take out of stock" on this item first' : '');
+            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Jon or Fatteen)' : nhLock ? ' - press "Not here: take out of stock" on this item first' : '');
           if (pickLock || nhLock) row.style.background = '#f3f4f6';
           if (l.spot) {
             var where = document.createElement('span');

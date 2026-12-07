@@ -2010,7 +2010,7 @@ class WebsiteOrdersController extends Controller
             return response()->json(['success' => false, 'message' => 'Bad order or item.'], 422);
         }
         // A second person must check (Sarah, 2026-12-03): anyone except the
-        // one who pressed Can't find. Jon, Luis and Fatteen always can.
+        // one who pressed Can't find. Jon and Fatteen always can.
         if (!self::canManageOrders()) {
             $line = $this->websiteApi('GET', "/erp/picks/{$orderId}/items/{$itemId}");
             if (($line['success'] ?? false) !== true) {
@@ -2023,7 +2023,7 @@ class WebsiteOrdersController extends Controller
                 return response()->json(['success' => false, 'message' => "This item is not marked Can't find. Nothing was changed."], 422);
             }
             if ($markedBy === '' || in_array($markedBy, $myNames, true)) {
-                return response()->json(['success' => false, 'message' => "You marked this Can't find, so someone else has to check. Ask the other shipper, Jon, Luis or Fatteen."], 403);
+                return response()->json(['success' => false, 'message' => "You marked this Can't find, so someone else has to check. Ask the other shipper, Jon or Fatteen."], 403);
             }
         }
         $pid = (int) $request->input('product_id');
@@ -2399,7 +2399,7 @@ class WebsiteOrdersController extends Controller
         }
 
         if (!self::canManageOrders()) {
-            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Only Jon, Luis or Fatteen can cancel orders. Ask one of them. Nothing was cancelled.');
+            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Only Jon or Fatteen can cancel orders. Ask one of them. Nothing was cancelled.');
         }
         $reason = (string) $request->input('reason');
         $note = trim((string) $request->input('note'));
@@ -2450,7 +2450,7 @@ class WebsiteOrdersController extends Controller
             $picked = self::pickedItemIds($hit[0]);
             $blocked = $itemIds ? array_intersect($itemIds, $picked) : $picked;
             if ($blocked) {
-                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'That item is already marked picked, so it can\'t be cancelled. Ask Jon, Luis or Fatteen. Nothing was cancelled.');
+                return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'That item is already marked picked, so it can\'t be cancelled. Ask Jon or Fatteen. Nothing was cancelled.');
             }
         }
 
@@ -2502,27 +2502,37 @@ class WebsiteOrdersController extends Controller
         return redirect()->route('website-orders.index', ['order' => $id])->with($needsAttention ? 'error' : 'status', $message);
     }
 
-    /** Admins can cancel picked items and skip the "who helped" pick. */
+    /**
+     * Full cancel/refund power: picked items too, no "who helped" pick.
+     * Admins, Jon and Fatteen (Sarah, 2026-12-07). Not Luis.
+     */
     public static function cancelIsAdmin(): bool
     {
         $u = auth()->user();
-        return $u && ($u->can('superadmin') || $u->hasRole('Admin#' . $u->business_id));
+        if (!$u) return false;
+        if ($u->can('superadmin') || $u->hasRole('Admin#' . $u->business_id)) return true;
+        return self::isOrderManagerUser($u);
     }
 
     /**
-     * Who can cancel website orders and press "Not here" (Sarah, 2026-12-03):
-     * Jon, Luis, Fatteen and admins. Not Nick (he presses Can't find, and
-     * cancels too freely), not cashiers.
+     * Jon and Fatteen by name. Fatteen's account is named "Nerdy Solutions",
+     * so check first name, full name, username and email.
      */
-    const ORDER_MANAGERS = ['jon', 'jonathan', 'luis', 'fatteen', 'fateen'];
+    const ORDER_MANAGERS = ['jon', 'jonathan', 'fatteen', 'fateen'];
+    public static function isOrderManagerUser($u): bool
+    {
+        if (in_array(strtolower(trim((string) $u->first_name)), self::ORDER_MANAGERS, true)) return true;
+        $hay = strtolower(implode(' ', [$u->first_name, $u->last_name, $u->surname, $u->username, $u->email]));
+        foreach (['fatteen', 'fateen', 'nerdy'] as $needle) {
+            if (strpos($hay, $needle) !== false) return true;
+        }
+        return false;
+    }
+
+    /** Who can cancel/refund website orders and press "Not here": admins, Jon, Fatteen. */
     public static function canManageOrders(): bool
     {
-        $u = auth()->user();
-        if (!$u) return false;
-        if (self::cancelIsAdmin() || in_array(strtolower(trim((string) $u->first_name)), self::ORDER_MANAGERS, true)) return true;
-        // Fatteen's ERP account is named "Nerdy Solutions", so first_name alone misses him.
-        $full = strtolower(trim($u->first_name . ' ' . $u->last_name . ' ' . $u->surname));
-        return strpos($full, 'nerdy') !== false;
+        return self::cancelIsAdmin();
     }
 
     /** Active staff to pick from in "Which team member did you ask for help?" (not yourself). */
