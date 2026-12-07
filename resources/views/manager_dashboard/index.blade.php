@@ -114,6 +114,10 @@
     <h1 class="md-title">Manager Dashboard: {{ $storeLabel }}</h1>
     <div class="md-sub">Your team and your store, {{ $from->eq($to) ? $from->format('D M j') : $from->format('M j') . ' to ' . $to->format('M j') }}. All-time numbers are marked.</div>
 
+    @if(session('status') && !empty(session('status')['msg']))
+        <div style="margin:8px 0;padding:10px 14px;border-radius:8px;font-size:14px;{{ (session('status')['success'] ?? 1) ? 'background:#E6F2E7;color:#2e7d5b;' : 'background:#FBEAE8;color:#c0392b;' }}">{{ session('status')['msg'] }}</div>
+    @endif
+
     <div class="md-bar">
         @if($canSwitch)
             @foreach($stores as $sk => $sl)
@@ -228,6 +232,113 @@
         @endif
     </div>
     @endif
+
+    {{-- Store sections: who looks after which part of the store (Sarah 2026-12-07) --}}
+    <div class="md-box" id="md-sections">
+        <div class="md-h">Sections and who is on them</div>
+        <div class="md-note">Split {{ $storeLabel }} into sections (Used rock, New wave vinyl, DVDs, Magazines...) and put people on them. Their section's numbers show at their check-in and on their home screen. Sold = last 4 weeks at {{ $storeLabel }} (arrow vs the 4 weeks before). Weeks left = stock on hand at the pace it sold over 90 days.</div>
+        @if(!empty($errors['sections']))
+            {!! $fail !!}
+        @else
+            @if(empty($sections))
+                <div class="md-empty">No sections yet. Add the first one below.</div>
+            @else
+            <div class="md-scroll">
+            <table class="md-t">
+                <thead><tr><th>Section</th><th>Who</th><th class="r">Sold (4 wks)</th><th class="r">Added (4 wks)</th><th class="r">On hand</th><th class="r">Weeks left</th><th>What it needs</th><th></th></tr></thead>
+                <tbody>
+                @foreach($sections as $sec)
+                    @php $ss = $sec['stats']; @endphp
+                    <tr>
+                        <td class="nm" style="white-space:normal;min-width:140px;">{{ $sec['name'] }}<div class="md-dim" style="font-weight:400;font-size:12px;">{{ \App\Utils\StoreSections::rulesLabel($sec['rules'], $sectionOptions) }}</div></td>
+                        <td style="min-width:110px;">
+                            @forelse($sec['employee_ids'] as $pid)
+                                <span class="md-chip">{{ $sectionPeople[$pid] ?? ('#' . $pid) }}</span>
+                            @empty
+                                <span class="md-bad">Nobody yet</span>
+                            @endforelse
+                        </td>
+                        @if($ss)
+                            <td class="r">{{ $num($ss['sold']) }}{!! $delta($ss['sold'], $ss['sold_prev']) !!}<div class="md-dim">{{ $money($ss['sold_amt']) }}</div></td>
+                            <td class="r">{{ $num($ss['added']) }}</td>
+                            <td class="r">{{ $num($ss['on_hand']) }}<div class="md-dim">{{ $money($ss['on_hand_value']) }}</div></td>
+                            <td class="r {{ $ss['weeks_left'] !== null && $ss['weeks_left'] < 8 ? 'md-bad' : '' }}">{{ $ss['weeks_left'] === null ? '-' : number_format($ss['weeks_left'], 1) }}</td>
+                            <td style="white-space:normal;min-width:260px;font-size:12.5px;">
+                                @foreach(array_slice($ss['needs'], 0, 3) as $nd)<div>&bull; {{ $nd }}</div>@endforeach
+                            </td>
+                        @else
+                            <td colspan="5" class="md-dim">Couldn't load numbers</td>
+                        @endif
+                        <td class="r"><button type="button" class="md-pill js-sec-edit" data-sec="{{ json_encode(['id' => $sec['id'], 'name' => $sec['name'], 'rules' => $sec['rules'], 'employee_ids' => $sec['employee_ids']]) }}">Edit</button></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            </div>
+            @endif
+            <form method="POST" action="{{ url('/manager-dashboard/sections') }}" id="sec-form" style="padding:12px 16px 16px;border-top:1px solid #edeae9;">
+                {{ csrf_field() }}
+                <input type="hidden" name="store" value="{{ $store }}">
+                <input type="hidden" name="id" id="sec-id" value="">
+                <div style="font-weight:600;margin-bottom:8px;" id="sec-form-title">Add a section</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;align-items:start;">
+                    <div><label class="md-dim" style="font-size:12px;font-weight:500;">Name</label>
+                        <input type="text" name="name" id="sec-name" class="md-sel" style="width:100%;" maxlength="80" placeholder="e.g. Used rock" required></div>
+                    <div><label class="md-dim" style="font-size:12px;font-weight:500;">Categories / genres in it</label>
+                        <select name="rules[]" id="sec-rules" multiple class="md-sel" style="width:100%;">
+                            @foreach($sectionOptions as $ov => $ol)<option value="{{ $ov }}">{{ $ol }}</option>@endforeach
+                        </select></div>
+                    <div><label class="md-dim" style="font-size:12px;font-weight:500;">Who is on it</label>
+                        <select name="employee_ids[]" id="sec-people" multiple class="md-sel" style="width:100%;">
+                            @foreach($sectionPeople as $pid => $pname)<option value="{{ $pid }}">{{ $pname }}</option>@endforeach
+                        </select></div>
+                </div>
+                <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
+                    <button type="submit" class="md-pill on">Save section</button>
+                    <button type="button" class="md-pill" id="sec-cancel" style="display:none;">Cancel</button>
+                    <button type="submit" class="md-pill" id="sec-delete" style="display:none;color:#c0392b !important;" formaction="{{ url('/manager-dashboard/sections/delete') }}" formnovalidate onclick="return window.confirm('Remove this section?');">Remove section</button>
+                </div>
+            </form>
+        @endif
+    </div>
+    <script>
+    (function () {
+        function init() {
+            var $ = window.jQuery, s2 = $ && $.fn && $.fn.select2;
+            if (s2) {
+                $('#sec-rules').select2({ placeholder: 'Pick formats or format > genre', width: '100%' });
+                $('#sec-people').select2({ placeholder: 'Pick people', width: '100%' });
+            }
+            function setVals(id, vals) {
+                var el = document.getElementById(id);
+                Array.prototype.forEach.call(el.options, function (o) { o.selected = vals.indexOf(o.value) !== -1; });
+                if (s2) { $(el).trigger('change'); }
+            }
+            document.querySelectorAll('.js-sec-edit').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var d = JSON.parse(b.getAttribute('data-sec'));
+                    document.getElementById('sec-id').value = d.id;
+                    document.getElementById('sec-name').value = d.name;
+                    setVals('sec-rules', d.rules.map(String));
+                    setVals('sec-people', d.employee_ids.map(String));
+                    document.getElementById('sec-form-title').textContent = 'Edit "' + d.name + '"';
+                    document.getElementById('sec-cancel').style.display = '';
+                    document.getElementById('sec-delete').style.display = '';
+                    document.getElementById('sec-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+            });
+            document.getElementById('sec-cancel').addEventListener('click', function () {
+                document.getElementById('sec-id').value = '';
+                document.getElementById('sec-name').value = '';
+                setVals('sec-rules', []); setVals('sec-people', []);
+                document.getElementById('sec-form-title').textContent = 'Add a section';
+                this.style.display = 'none';
+                document.getElementById('sec-delete').style.display = 'none';
+            });
+        }
+        if (document.readyState === 'complete') { init(); } else { window.addEventListener('load', init); }
+    })();
+    </script>
 
     {{-- What to price next --}}
     <div class="md-box">

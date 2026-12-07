@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Utils\StoreSections;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -342,6 +343,39 @@ class StoreManagerDashboardController extends Controller
             return $this->revenueFromPriced($business_id, $loc, $roster, $fromStr, $toStr);
         }, null);
 
+        // 9d. Store sections and who is assigned (Sarah 2026-12-07).
+        $sectionOptions = $safe('section_options', function () use ($business_id) {
+            return StoreSections::categoryOptions($business_id);
+        }, []);
+        $sections = $safe('sections', function () use ($business_id, $store) {
+            $out = [];
+            foreach (StoreSections::forStore($business_id, $store) as $sec) {
+                try {
+                    $sec['stats'] = StoreSections::stats($business_id, $sec);
+                } catch (\Throwable $e) {
+                    \Log::warning('Store section stats failed: ' . $e->getMessage());
+                    $sec['stats'] = null;
+                }
+                $out[] = $sec;
+            }
+            return $out;
+        }, []);
+
+        // Everyone who can be put on a section: this store's roster plus
+        // anyone already assigned (they may not have clocked in lately).
+        $sectionPeople = $roster;
+        $assigned = [];
+        foreach ($sections as $sec) {
+            $assigned = array_merge($assigned, array_map('intval', (array) ($sec['employee_ids'] ?? [])));
+        }
+        $missing = array_diff(array_unique($assigned), array_keys($sectionPeople));
+        if ($missing) {
+            foreach (DB::table('users')->where('business_id', $business_id)->whereIn('id', $missing)->get(['id', 'first_name', 'last_name']) as $u) {
+                $sectionPeople[(int) $u->id] = trim($u->first_name . ' ' . $u->last_name);
+            }
+        }
+        asort($sectionPeople);
+
         // 10. Items whose stock a shelf count changed, per person.
         $shelf = $safe('shelf', function () use ($business_id, $location, $roster, $fromStr, $toStr) {
             return $this->shelfCountChanges($business_id, $location, $roster, $fromStr, $toStr);
@@ -459,7 +493,56 @@ class StoreManagerDashboardController extends Controller
             'errors' => $errors,
             'lateMin' => self::LATE_MIN,
             'lowWeeks' => self::LOW_WEEKS,
+            'sections' => $sections,
+            'sectionPeople' => $sectionPeople,
+            'sectionOptions' => $sectionOptions,
         ]);
+    }
+
+    /** Store a manager may edit sections for: their own, or any for admins. */
+    private function sectionStore(Request $request)
+    {
+        if (!self::canView()) {
+            abort(403);
+        }
+        $locked = self::managerStore();
+        $store = $locked ?: (string) $request->input('store', 'pico');
+        return isset(self::STORES[$store]) ? $store : 'pico';
+    }
+
+    /** Add or edit a store section: name, categories / genres, who is on it. */
+    public function saveSection(Request $request)
+    {
+        $store = $this->sectionStore($request);
+        $business_id = (int) $request->session()->get('user.business_id');
+        $name = mb_substr(trim((string) $request->input('name')), 0, 80);
+        $options = StoreSections::categoryOptions($business_id);
+        $rules = array_values(array_filter(array_map('strval', (array) $request->input('rules', [])), function ($r) use ($options) {
+            return isset($options[$r]);
+        }));
+        $people = array_map('intval', (array) $request->input('employee_ids', []));
+        $back = url('/manager-dashboard') . '?store=' . $store . '#md-sections';
+        if ($name === '' || !$rules) {
+            return redirect()->to($back)->with('status', ['success' => 0, 'msg' => 'Give the section a name and pick at least one category or genre.']);
+        }
+        $valid = DB::table('users')->where('business_id', $business_id)->whereIn('id', $people ?: [0])->pluck('id')->map(function ($v) { return (int) $v; })->all();
+        $me = auth()->user();
+        StoreSections::upsert($business_id, $store, (string) $request->input('id', ''), $name, $rules, $valid, trim($me->first_name . ' ' . $me->last_name));
+        return redirect()->to($back)->with('status', ['success' => 1, 'msg' => 'Saved section "' . $name . '".']);
+    }
+
+    public function deleteSection(Request $request)
+    {
+        $store = $this->sectionStore($request);
+        $business_id = (int) $request->session()->get('user.business_id');
+        $id = (string) $request->input('id');
+        foreach (StoreSections::forStore($business_id, $store) as $sec) {
+            if ($sec['id'] === $id) {
+                StoreSections::delete($business_id, $id);
+            }
+        }
+        return redirect()->to(url('/manager-dashboard') . '?store=' . $store . '#md-sections')
+            ->with('status', ['success' => 1, 'msg' => 'Removed the section.']);
     }
 
     /**

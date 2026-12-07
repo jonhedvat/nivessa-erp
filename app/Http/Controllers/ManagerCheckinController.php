@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Utils\BusinessUtil;
+use App\Utils\StoreSections;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -626,7 +627,33 @@ class ManagerCheckinController extends Controller
             ],
             'shifts' => array_map($fmtShift, array_reverse($shifts)),
             'tasks'  => ['count' => $tasks->count(), 'list' => array_values($taskGroups)],
+            'sections' => self::sectionsFor($businessId, $uid),
         ]);
+    }
+
+    /** The store sections this person is on, with how each is doing and what it needs. */
+    public static function sectionsFor($businessId, $uid)
+    {
+        $out = [];
+        $options = null;
+        foreach (StoreSections::forEmployee($businessId, $uid) as $sec) {
+            if ($options === null) {
+                $options = StoreSections::categoryOptions($businessId);
+            }
+            try {
+                $stats = StoreSections::stats($businessId, $sec);
+            } catch (\Throwable $e) {
+                \Log::warning('Check-in section stats failed: ' . $e->getMessage());
+                $stats = null;
+            }
+            $out[] = [
+                'name'  => $sec['name'],
+                'store' => StoreSections::storeKey($sec['store'] ?? '') === 'pico' ? 'Pico' : 'Hollywood',
+                'what'  => StoreSections::rulesLabel((array) $sec['rules'], $options),
+                'stats' => $stats,
+            ];
+        }
+        return $out;
     }
 
     public function index(Request $request)
@@ -683,6 +710,28 @@ class ManagerCheckinController extends Controller
         })) : [];
         usort($oneOnOnes, function ($a, $b) { return strcmp($b['date'], $a['date']); });
 
+        // Items the whole store added to the ERP (Sarah 2026-12-07): last 7
+        // days vs the 7 days before the last check-in day, plus 8 weeks.
+        $storeAdded = null;
+        try {
+            $storeAdded = StoreSections::storeAdded($businessId, $store);
+            $lastDay = null;
+            foreach (self::load() as $r) {
+                if ((int) ($r['business_id'] ?? 0) === (int) $businessId && ($r['store'] ?? '') === $store
+                    && ($r['date'] ?? '') < date('Y-m-d') && ($r['date'] ?? '') > (string) $lastDay) {
+                    $lastDay = $r['date'];
+                }
+            }
+            if ($storeAdded && $lastDay) {
+                $storeAdded['last_checkin'] = [
+                    'date'  => $lastDay,
+                    'items' => StoreSections::addedWeekEnding($businessId, $store, $lastDay),
+                ];
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('Check-in store added failed: ' . $e->getMessage());
+        }
+
         return view('manager_checkin.index', [
             'employees'      => $employees,
             'work'           => $this->workFor($businessId, $employees->pluck('id')->all()),
@@ -702,6 +751,7 @@ class ManagerCheckinController extends Controller
             'oneOnOneTime'   => self::ONE_ON_ONE_TIME[$store] ?? '',
             'openUpdates'    => $openUpdates,
             'sharedByCheckin' => $sharedByCheckin,
+            'storeAdded'     => $storeAdded,
         ]);
     }
 
@@ -739,6 +789,12 @@ class ManagerCheckinController extends Controller
         ];
         foreach (array_keys(self::QUESTIONS) as $key) {
             $entry[$key] = mb_substr(trim((string) $request->input($key)), 0, 2000);
+        }
+        // Snapshot: items the whole store added in the 7 days up to this check-in.
+        try {
+            $entry['store_added_7d'] = StoreSections::addedWeekEnding($businessId, $store, $date);
+        } catch (\Throwable $e) {
+            $entry['store_added_7d'] = null;
         }
 
         $items = self::load();

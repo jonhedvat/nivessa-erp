@@ -1055,7 +1055,17 @@ class HomeController extends Controller
             ->limit(10)
             ->get();
 
+        // The store sections this person is on (Sarah 2026-12-07): how each
+        // is selling and what it needs. Set by managers on the Manager Dashboard.
+        $my_sections = [];
+        try {
+            $my_sections = \App\Http\Controllers\ManagerCheckinController::sectionsFor($business_id, auth()->id());
+        } catch (\Throwable $e) {
+            \Log::warning('Home my sections failed: ' . $e->getMessage());
+        }
+
         return view('home.index', compact(
+            'my_sections',
             'sells_chart_1', 'sells_chart_2', 'widgets', 'all_locations', 'common_settings', 'is_admin',
             'top_categories_by_location', 'top_formats', 'recent_purchases',
             'last_sold_items', 'top_expensive_items',

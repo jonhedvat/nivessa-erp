@@ -98,6 +98,10 @@
         @include('tasks.partials.due_today_bubble', ['dueTodayTasks' => $my_due_today_tasks])
     @endif
 
+    @if(!empty($my_sections))
+        @include('home.partials._my_sections', ['my_sections' => $my_sections])
+    @endif
+
     {{-- Morning opening prompt: shows for store staff until today's opening
          checklist is logged for their store. Clears once someone completes it. --}}
     @php $promptStore = \App\Http\Controllers\OpeningChecklistController::promptStore(); @endphp

@@ -2049,6 +2049,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
 
     // Manager Dashboard: Zakary sees Pico, Luis sees Hollywood (read-only).
     Route::get('/manager-dashboard', 'StoreManagerDashboardController@index')->name('manager-dashboard.index');
+    Route::post('/manager-dashboard/sections', 'StoreManagerDashboardController@saveSection')->name('manager-dashboard.sections.save');
+    Route::post('/manager-dashboard/sections/delete', 'StoreManagerDashboardController@deleteSection')->name('manager-dashboard.sections.delete');
 
     // EOS: V/TO, Accountability Chart, Rocks, Scorecard, Issues, To-dos and
     // the weekly L10 for the leadership team. JSON sidecar storage/app/eos.json.

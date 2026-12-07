@@ -1,0 +1,45 @@
+{{-- The store sections this person is on (set by managers on the Manager
+     Dashboard, Sarah 2026-12-07): how each sold the last 4 weeks and what it needs. --}}
+<style>
+.mysec { background: #fff; border: 1px solid #e6e1d8; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.mysec h3 { font-size: 16px; font-weight: 700; margin: 0 0 2px; }
+.mysec .sub { font-size: 12.5px; color: #2B2620; margin-bottom: 8px; }
+.mysec .one { border-top: 1px solid #f0ece6; padding: 10px 0 4px; }
+.mysec .one:first-of-type { border-top: 0; }
+.mysec .nm { font-weight: 700; font-size: 15px; }
+.mysec .nums { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; margin: 4px 0; }
+.mysec .nums b { font-size: 16px; }
+.mysec .up { color: #2E7D32; font-weight: 700; }
+.mysec .down { color: #B3261E; font-weight: 700; }
+.mysec ul { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; color: #1F1B16; }
+</style>
+<div class="mysec">
+    <h3>Your {{ count($my_sections) === 1 ? 'section' : 'sections' }}</h3>
+    <div class="sub">Last 4 weeks at the store. Keep it full, neat and faced out, and work on what it needs.</div>
+    @foreach($my_sections as $sec)
+        @php $x = $sec['stats']; @endphp
+        <div class="one">
+            <div class="nm">{{ $sec['name'] }} <span style="font-weight:500;font-size:12px;color:#2B2620;">{{ $sec['store'] }}</span></div>
+            @if($x)
+                @php $diff = $x['sold'] - $x['sold_prev']; @endphp
+                <div class="nums">
+                    <span><b>{{ number_format($x['sold']) }}</b> sold (${{ number_format($x['sold_amt']) }})
+                        @if($x['sold'] > 0 || $x['sold_prev'] > 0)
+                            <span class="{{ $diff >= 0 ? 'up' : 'down' }}">{!! $diff >= 0 ? '&#9650;' : '&#9660;' !!} {{ abs($diff) }}</span>
+                        @endif
+                    </span>
+                    <span><b>{{ number_format($x['added']) }}</b> added</span>
+                    <span><b>{{ number_format($x['on_hand']) }}</b> on hand</span>
+                    <span><b>{{ $x['weeks_left'] === null ? '-' : number_format($x['weeks_left'], 1) }}</b> weeks of stock</span>
+                </div>
+                <ul>
+                    @foreach(array_slice($x['needs'], 0, 4) as $nd)
+                        <li>{{ $nd }}</li>
+                    @endforeach
+                </ul>
+            @else
+                <div class="sub">Couldn't load its numbers right now.</div>
+            @endif
+        </div>
+    @endforeach
+</div>

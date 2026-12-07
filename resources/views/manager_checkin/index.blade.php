@@ -196,6 +196,22 @@
 .open-shell .share-box input[type=checkbox] { width: 18px; height: 18px; margin-top: 2px; flex: 0 0 18px; }
 .open-shell .shared-list { margin-top: 10px; font-size: 14px; }
 .open-shell .shared-list b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #2B2620; margin-bottom: 2px; }
+.open-shell .ci-added { display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap; }
+.open-shell .ci-added b { font-size: 30px; line-height: 1; }
+.open-shell .ci-added .up { color: #2E7D32; font-weight: 800; margin-left: 6px; }
+.open-shell .ci-added .down { color: #B3261E; font-weight: 800; margin-left: 6px; }
+.open-shell .ci-added .meta { font-size: 13px; color: #2B2620; margin-top: 4px; max-width: 320px; }
+.open-shell .ci-weeks { display: flex; gap: 6px; align-items: flex-end; }
+.open-shell .ci-weeks .wk { display: flex; flex-direction: column; align-items: center; width: 44px; font-size: 11px; color: #2B2620; }
+.open-shell .ci-weeks .wk i { display: block; width: 26px; background: #9BB8D3; border-radius: 3px 3px 0 0; margin: 2px 0; }
+.open-shell .ci-weeks .wk.cur i { background: #1b6ca8; }
+.open-shell .ci-weeks .v { font-weight: 700; }
+.open-shell .ci-sec-card { background: #fff; border: 1px solid var(--d-line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.open-shell .ci-sec-card .t { font-weight: 800; font-size: 15px; }
+.open-shell .ci-sec-card .w { font-size: 12px; color: #2B2620; }
+.open-shell .ci-sec-card ul { margin-top: 6px; }
+.open-shell .ci-sec-card .up { color: #2E7D32; font-weight: 700; }
+.open-shell .ci-sec-card .down { color: #B3261E; font-weight: 700; }
 @media (max-width: 600px) { .open-shell .upd-person { grid-template-columns: 1fr; gap: 4px; } }
 /* Readable text and light-blue selected pills (Sarah's ERP rules). */
 .open-shell .open-header p, .open-shell .hint, .open-shell .entry-meta, .open-shell .empty, .open-shell .work .st { color: #2B2620 !important; }
@@ -224,6 +240,32 @@
             <a href="{{ url('/manager-checkins') . '?store=' . $key }}" class="{{ $store === $key ? 'on' : '' }}">{{ $label }}</a>
         @endforeach
     </div>
+
+    @if($storeAdded)
+        @php
+            $sa = $storeAdded;
+            $lc = $sa['last_checkin'] ?? null;
+            $cmp = $lc ? $lc['items'] : $sa['prev7'];
+            $diff = $sa['last7'] - $cmp;
+            $maxWk = max(1, max(array_column($sa['weeks'], 'items')));
+        @endphp
+        <div class="card ci-sec">
+            <div class="ci-sec-head"><h2>Items {{ $stores[$store] }} added to the ERP</h2></div>
+            <div class="ci-added">
+                <div><b>{{ number_format($sa['last7']) }}</b>
+                    @if($cmp > 0 || $sa['last7'] > 0)
+                        <span class="{{ $diff >= 0 ? 'up' : 'down' }}">{!! $diff >= 0 ? '&#9650;' : '&#9660;' !!} {{ number_format(abs($diff)) }}{{ $cmp > 0 ? ' (' . number_format(abs($diff) / $cmp * 100) . '%)' : '' }}</span>
+                    @endif
+                    <div class="meta">in the last 7 days, whole store. {{ $lc ? 'Last check-in (' . date('m/d', strtotime($lc['date'])) . '): ' . number_format($lc['items']) . ' in its 7 days.' : 'The 7 days before: ' . number_format($sa['prev7']) . '.' }}</div>
+                </div>
+                <div class="ci-weeks" title="Items added per week (Mon to Sun)">
+                    @foreach($sa['weeks'] as $w)
+                        <div class="wk {{ $w['current'] ? 'cur' : '' }}"><span class="v">{{ number_format($w['items']) }}</span><i style="height:{{ max(2, round($w['items'] / $maxWk * 46)) }}px"></i><span class="d">{{ $w['week'] }}</span></div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
 
     @if($showNotes)
         @php
@@ -474,6 +516,9 @@
                 </div>
             </div>
             {{-- 'notes' was dropped from the form 2026-09-28; still shown on older entries. --}}
+            @if(isset($r['store_added_7d']) && $r['store_added_7d'] !== null)
+                <div class="entry-meta" style="margin-top:4px;">Store added {{ number_format($r['store_added_7d']) }} items to the ERP in the 7 days up to this check-in</div>
+            @endif
             @if(!empty($sharedByCheckin[$r['id']]))
                 <div class="shared-list"><b>Updates shared</b>
                     @foreach($sharedByCheckin[$r['id']] as $t)
@@ -550,11 +595,36 @@
                     + '<td class="n">' + money(s[kv]) + '</td></tr>';
             }).join('') + '</tbody></table></div>';
     }
+    function sectionsHtml(list) {
+        if (!list.length) {
+            return '<h4>Their sections</h4><div class="none">Not on a section yet. Assign one on the <a href="' + @json(url('/manager-dashboard')) + '#md-sections" target="_blank">Manager Dashboard</a>.</div>';
+        }
+        return '<h4>Their sections: tell them how it is doing and what it needs</h4>' + list.map(function (s) {
+            var x = s.stats;
+            var h = '<div class="ci-sec-card"><div class="t">' + esc(s.name) + ' <span class="st">' + esc(s.store) + '</span></div><div class="w">' + esc(s.what) + '</div>';
+            if (!x) { return h + '<div class="note">Could not load its numbers.</div></div>'; }
+            var diff = x.sold - x.sold_prev;
+            var arrow = x.sold_prev > 0 || x.sold > 0 ? ' <span class="' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '&#9650; ' : '&#9660; ') + Math.abs(diff) + ' vs the 4 weeks before</span>' : '';
+            h += '<div class="ci-tiles" style="margin-top:8px">'
+                + tile(num(x.sold) + '', 'sold in 4 weeks (' + money(x.sold_amt) + ')')
+                + tile(num(x.added), 'added in 4 weeks')
+                + tile(num(x.on_hand), 'on hand (' + money(x.on_hand_value) + ')')
+                + tile(x.weeks_left === null ? '-' : x.weeks_left, 'weeks of stock left')
+                + '</div>';
+            if (arrow) { h += '<div class="note" style="margin-top:6px">Sales' + arrow + '</div>'; }
+            h += '<ul>' + x.needs.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
+            if (x.genres && x.genres.length > 1) {
+                h += '<div class="note">By genre (sold 4 wks / on hand): ' + x.genres.slice(0, 8).map(function (g) { return esc(g.label) + ' ' + g.sold + '/' + g.on_hand; }).join(', ') + '</div>';
+            }
+            return h + '</div>';
+        }).join('');
+    }
     function drawStats() {
         var d = statsData;
         if (!d) { return; }
+        var h = sectionsHtml(d.sections || []);
         var tabs = [['week', 'This past week'], ['two', 'Last 2 weeks'], ['all', 'Since they started']];
-        var h = '<div class="ci-tabs">' + tabs.map(function (t) {
+        h += '<div class="ci-tabs">' + tabs.map(function (t) {
             return '<button type="button" data-tab="' + t[0] + '" class="' + (statsTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
         }).join('') + '</div>';
         if (statsTab === 'week') {
