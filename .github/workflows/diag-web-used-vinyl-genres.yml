@@ -1,0 +1,34 @@
+# One-off, read-only: which used-vinyl genres (ERP sub-category) website
+# and Discogs orders sell, per store, last 365d, vs in-store genre share. SELECTs only.
+
+name: Diag web order used-vinyl genres (read-only)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Run diag
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          command_timeout: 30m
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7CiRhcHAgPSByZXF1aXJlICdib290c3RyYXAvYXBwLnBocCc7CiRhcHAtPm1ha2UoSWxsdW1pbmF0ZVxDb250cmFjdHNcQ29uc29sZVxLZXJuZWw6OmNsYXNzKS0+Ym9vdHN0cmFwKCk7CnVzZSBJbGx1bWluYXRlXFN1cHBvcnRcRmFjYWRlc1xEQjsKaW5pX3NldCgnbWVtb3J5X2xpbWl0JywnMjA0OE0nKTsgc2V0X3RpbWVfbGltaXQoMCk7CgokdXNlZCA9IGFycmF5X21hcChmdW5jdGlvbigkcil7cmV0dXJuIChpbnQpJHItPmlkO30sIERCOjpzZWxlY3QoIlNFTEVDVCBpZCBGUk9NIGNhdGVnb3JpZXMgV0hFUkUgcGFyZW50X2lkPTAgQU5EIG5hbWUgSU4gKCdWaW55bCAtIFVzZWQnLCdVc2VkIFZpbnlsJykiKSk7CiRVID0gaW1wbG9kZSgnLCcsICR1c2VkKTsKZWNobyAidXNlZCB2aW55bCBjYXRzPSRVXG4iOwokbG9jcyA9IFtdOyBmb3JlYWNoIChEQjo6c2VsZWN0KCJTRUxFQ1QgaWQsbmFtZSBGUk9NIGJ1c2luZXNzX2xvY2F0aW9ucyIpIGFzICRsKSAkbG9jc1soaW50KSRsLT5pZF0gPSAkbC0+bmFtZTsKCiRyb3dzID0gREI6OnNlbGVjdCgiU0VMRUNUIHQubG9jYXRpb25faWQgbG9jLCBDT0FMRVNDRShOVUxMSUYoc2MubmFtZSwnJyksJyhubyBnZW5yZSknKSBnZW5yZSwKICAgQ0FTRSBXSEVOIHQuYWRkaXRpb25hbF9ub3RlcyBMSUtFICclV2Vic2l0ZSBvcmRlciUnIFRIRU4gJ3dlYicKICAgICAgICBXSEVOIHQuYWRkaXRpb25hbF9ub3RlcyBMSUtFICclRGlzY29ncyBvcmRlciUnIFRIRU4gJ2Rpc2NvZ3MnCiAgICAgICAgRUxTRSAnc3RvcmUnIEVORCBjaCwKICAgU1VNKGwucXVhbnRpdHktQ09BTEVTQ0UobC5xdWFudGl0eV9yZXR1cm5lZCwwKSkgcXR5LAogICBTVU0oKGwucXVhbnRpdHktQ09BTEVTQ0UobC5xdWFudGl0eV9yZXR1cm5lZCwwKSkqKGwudW5pdF9wcmljZV9pbmNfdGF4LUNPQUxFU0NFKGwuaXRlbV90YXgsMCkpKSByZXYKIEZST00gdHJhbnNhY3Rpb25fc2VsbF9saW5lcyBsIEpPSU4gdHJhbnNhY3Rpb25zIHQgT04gdC5pZD1sLnRyYW5zYWN0aW9uX2lkCiBKT0lOIHByb2R1Y3RzIHAgT04gcC5pZD1sLnByb2R1Y3RfaWQgTEVGVCBKT0lOIGNhdGVnb3JpZXMgc2MgT04gc2MuaWQ9cC5zdWJfY2F0ZWdvcnlfaWQKIFdIRVJFIHQudHlwZT0nc2VsbCcgQU5EIHQuc3RhdHVzPSdmaW5hbCcgQU5EIHQudHJhbnNhY3Rpb25fZGF0ZT49Tk9XKCktSU5URVJWQUwgMzY1IERBWQogICBBTkQgcC5jYXRlZ29yeV9pZCBJTiAoJFUpIEFORCAobC5xdWFudGl0eS1DT0FMRVNDRShsLnF1YW50aXR5X3JldHVybmVkLDApKT4wCiBHUk9VUCBCWSBsb2MsIGdlbnJlLCBjaCIpOwoKJGQgPSBbXTsgJHRvdCA9IFtdOwpmb3JlYWNoICgkcm93cyBhcyAkcikgewogICRMID0gJGxvY3NbKGludCkkci0+bG9jXSA/PyAoJ2xvYyAnLiRyLT5sb2MpOwogICRkWyRyLT5jaF1bJExdWyRyLT5nZW5yZV0gPSBbJ3EnPT4oZmxvYXQpJHItPnF0eSwgJ3Jldic9PihmbG9hdCkkci0+cmV2XTsKICAkdG90WyRyLT5jaF1bJExdID0gKCR0b3RbJHItPmNoXVskTF0gPz8gMCkgKyAkci0+cXR5Owp9CmZvcmVhY2ggKFsnd2ViJywnZGlzY29ncyddIGFzICRjaCkgewogIGZvcmVhY2ggKCgkZFskY2hdID8/IFtdKSBhcyAkTCA9PiAkZykgewogICAgdWFzb3J0KCRnLCBmdW5jdGlvbigkYSwkYil7cmV0dXJuICRiWydxJ10gPD0+ICRhWydxJ107fSk7CiAgICAkVCA9ICR0b3RbJGNoXVskTF07ICRTVCA9ICR0b3RbJ3N0b3JlJ11bJExdID8/IDA7CiAgICBlY2hvICJcbiMjIyAkY2ggb3JkZXJzLCB1c2VkIHZpbnlsLCAkTDogJFQgdW5pdHNcbiI7CiAgICBlY2hvICJnZW5yZSB8IHVuaXRzIHwgc2hhcmUgfCBcJCB8IGF2ZyB8IGluLXN0b3JlIHNoYXJlIHNhbWUgbG9jYXRpb25cbiI7CiAgICBmb3JlYWNoIChhcnJheV9zbGljZSgkZywwLDI1LHRydWUpIGFzICRrPT4kdikgewogICAgICAkc3EgPSAkZFsnc3RvcmUnXVskTF1bJGtdWydxJ10gPz8gMDsKICAgICAgcHJpbnRmKCIlcyB8ICVkIHwgJS4xZiUlIHwgXCQlZCB8IFwkJS4yZiB8ICVzXG4iLCAkaywgJHZbJ3EnXSwgMTAwKiR2WydxJ10vJFQsICR2WydyZXYnXSwgJHZbJ3JldiddL21heCgkdlsncSddLDEpLCAkU1QgPyBzcHJpbnRmKCclLjFmJSUnLDEwMCokc3EvJFNUKSA6ICctJyk7CiAgICB9CiAgfQp9Ci8vIEFsbCB3ZWIgdXNlZCB2aW55bCwgYm90aCBzdG9yZXMgY29tYmluZWQKJGFsbCA9IFtdOwpmb3JlYWNoICgoJGRbJ3dlYiddID8/IFtdKSBhcyAkTD0+JGcpIGZvcmVhY2ggKCRnIGFzICRrPT4kdikgJGFsbFska10gPSAoJGFsbFska10gPz8gMCkgKyAkdlsncSddOwphcnNvcnQoJGFsbCk7ICRUID0gYXJyYXlfc3VtKCRhbGwpOwplY2hvICJcbiMjIyB3ZWIgdXNlZCB2aW55bCwgQUxMIGxvY2F0aW9uczogJFQgdW5pdHNcbiI7CmZvcmVhY2ggKGFycmF5X3NsaWNlKCRhbGwsMCwyNSx0cnVlKSBhcyAkaz0+JHEpIHByaW50ZigiJXMgfCAlZCB8ICUuMWYlJVxuIiwgJGssICRxLCAxMDAqJHEvbWF4KCRULDEpKTsK' | base64 -d > /tmp/diag_web_genre.php
+            php -l /tmp/diag_web_genre.php
+            php /tmp/diag_web_genre.php
+            rm -f /tmp/diag_web_genre.php
