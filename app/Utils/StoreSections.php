@@ -354,7 +354,7 @@ class StoreSections
             $n[] = number_format($out['stale']) . ' items here have not sold in 6+ months. Clean up: mark down, move to the bargain bin, or send to the other store.';
         }
         foreach (array_slice($heavy, 0, 2) as $h) {
-            $n[] = $h['label'] . ' has a lot sitting (' . $h['on_hand'] . ' on hand, ' . $h['sold'] . ' sold in 90 days).';
+            $n[] = $h['label'] . ' has a lot sitting (' . number_format($h['on_hand']) . ' on hand, ' . number_format($h['sold']) . ' sold in 90 days).';
         }
         if (!$n) {
             $n[] = $out['sold'] > 0 ? 'Looks healthy. Keep it full, neat and faced out.' : 'No sales here in the last 4 weeks.';
