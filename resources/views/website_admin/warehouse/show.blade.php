@@ -132,13 +132,49 @@
       <script>
         function odDs() {
           var v = document.getElementById('od-ds').value;
-          document.getElementById('od-ds-btn').disabled = (v === @json($curDiscogs));
+          // A new tracking number on an already-shipped order counts as a
+          // change too, so a wrong number can be fixed (Sarah, 2026-12-07).
+          var tn = document.getElementById('od-tn').value.trim();
+          document.getElementById('od-ds-btn').disabled = (v === @json($curDiscogs) && tn === @json(trim((string) $tracking)));
           document.getElementById('od-ds-hint').textContent = v === 'Shipped'
             ? 'This changes the order status on Discogs. A tracking number is sent to the buyer in a Discogs message.'
             : 'This changes the order status on Discogs itself.';
         }
+        document.getElementById('od-tn').addEventListener('input', odDs);
         odDs();
       </script>
+    @elseif($src === 'Website' && !empty($order['external_order_id']) && !$pickup)
+      {{-- Website orders had no way to change status or fix tracking from this
+           page (Sarah, 2026-12-07). Same endpoint as the ERP Orders page's
+           Update status box. Cancels stay on the Orders page (reason + refund). --}}
+      @php $curWeb = (string) ($order['order_status'] ?? $order['status'] ?? ''); @endphp
+      <div class="wh-card wh-card-pad">
+        <h2>Update status / tracking</h2>
+        <form method="POST" action="{{ route('website-orders.updateStatus', $order['external_order_id']) }}" onsubmit="this.querySelector('button[type=submit]').disabled=true;">
+          {{ csrf_field() }}
+          <div class="ev-row" style="align-items:flex-end;">
+            <div class="ev-field">
+              <label for="od-ws">Status</label>
+              <select id="od-ws" name="status" required>
+                @foreach(\App\Http\Controllers\WebsiteOrdersController::STATUSES as $k => $lbl)
+                  @if($k !== 'cancelled')
+                    <option value="{{ $k }}" @if(strtolower($curWeb) === $k) selected @endif>{{ $lbl }}</option>
+                  @endif
+                @endforeach
+              </select>
+            </div>
+            <div class="ev-field">
+              <label for="od-wtn">Tracking number</label>
+              <input id="od-wtn" type="text" name="tracking_number" value="{{ $tracking }}" placeholder="Required if Shipped">
+            </div>
+            <label style="font-size:14px; display:flex; align-items:center; gap:6px; margin-bottom:8px;">
+              <input type="checkbox" name="notify_customer" value="1" checked> Email the customer
+            </label>
+            <button type="submit" class="wh-btn wh-btn-primary">Update</button>
+          </div>
+          <p class="wh-muted" style="margin:6px 0 0;">Fixing a wrong tracking number: keep Shipped, paste the right one, Update. With the box ticked the customer gets a new shipping email with it.</p>
+        </form>
+      </div>
     @endif
 
     <div class="wh-card wh-card-pad">
