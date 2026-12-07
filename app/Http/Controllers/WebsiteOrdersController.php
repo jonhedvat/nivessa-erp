@@ -2515,18 +2515,15 @@ class WebsiteOrdersController extends Controller
     }
 
     /**
-     * Jon and Fatteen by name. Fatteen's account is named "Nerdy Solutions",
-     * so check first name, full name, username and email.
+     * Jon and Fatteen by name. Fatteen's account is first name
+     * "Nerdy-Solutions", username "fatteen" (user id 10). Exact first name or
+     * username only: matching emails also caught Insha (Sarah, 2026-12-07).
      */
-    const ORDER_MANAGERS = ['jon', 'jonathan', 'fatteen', 'fateen'];
+    const ORDER_MANAGERS = ['jon', 'jonathan', 'fatteen', 'fateen', 'nerdy-solutions', 'nerdy solutions'];
     public static function isOrderManagerUser($u): bool
     {
-        if (in_array(strtolower(trim((string) $u->first_name)), self::ORDER_MANAGERS, true)) return true;
-        $hay = strtolower(implode(' ', [$u->first_name, $u->last_name, $u->surname, $u->username, $u->email]));
-        foreach (['fatteen', 'fateen', 'nerdy'] as $needle) {
-            if (strpos($hay, $needle) !== false) return true;
-        }
-        return false;
+        return in_array(strtolower(trim((string) $u->first_name)), self::ORDER_MANAGERS, true)
+            || in_array(strtolower(trim((string) $u->username)), self::ORDER_MANAGERS, true);
     }
 
     /** Who can cancel/refund website orders and press "Not here": admins, Jon, Fatteen. */
