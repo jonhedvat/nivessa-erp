@@ -2519,7 +2519,10 @@ class WebsiteOrdersController extends Controller
     {
         $u = auth()->user();
         if (!$u) return false;
-        return self::cancelIsAdmin() || in_array(strtolower(trim((string) $u->first_name)), self::ORDER_MANAGERS, true);
+        if (self::cancelIsAdmin() || in_array(strtolower(trim((string) $u->first_name)), self::ORDER_MANAGERS, true)) return true;
+        // Fatteen's ERP account is named "Nerdy Solutions", so first_name alone misses him.
+        $full = strtolower(trim($u->first_name . ' ' . $u->last_name . ' ' . $u->surname));
+        return strpos($full, 'nerdy') !== false;
     }
 
     /** Active staff to pick from in "Which team member did you ask for help?" (not yourself). */
