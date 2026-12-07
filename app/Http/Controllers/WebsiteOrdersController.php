@@ -2032,6 +2032,17 @@ class WebsiteOrdersController extends Controller
         if (!$product) return response()->json(['success' => false, 'message' => 'This record is not in the ERP.'], 422);
         if (self::notHereFor($orderId, $itemId)) return response()->json(['success' => true, 'message' => 'Already taken out of stock.']);
 
+        [$before, $who] = self::takeOutOfStock($orderId, $itemId, $product, $u);
+        return response()->json(['success' => true, 'message' => $before > 0 ? 'Taken out of stock.' : 'Stock was already 0.', 'by' => $who]);
+    }
+
+    /**
+     * "Not here": zero the product's ERP stock (snapshot + activity log +
+     * website push) and remember it on the order line. Used by the Not here
+     * button and by Cancel & refund on Can't find items (Sarah, 2026-12-07).
+     */
+    private static function takeOutOfStock(string $orderId, string $itemId, $product, $u): array
+    {
         $rows = \DB::table('variation_location_details as vld')
             ->join('variations as v', 'v.id', '=', 'vld.variation_id')
             ->where('v.product_id', $product->id)->where('vld.qty_available', '>', 0)
@@ -2061,7 +2072,7 @@ class WebsiteOrdersController extends Controller
             'rows' => $rows->map(fn($r) => ['id' => (int) $r->id, 'qty' => (float) $r->qty_available])->all(),
             'by' => $who, 'at' => date('c'), 'restored_at' => null];
         self::notHereSave($all);
-        return response()->json(['success' => true, 'message' => $before > 0 ? 'Taken out of stock.' : 'Stock was already 0.', 'by' => $who]);
+        return [$before, $who];
     }
 
     /** Found it after "Not here": add the saved quantities back. The record is kept, marked put back. */
@@ -2440,10 +2451,30 @@ class WebsiteOrdersController extends Controller
         }
         // Can't find items must get "Not here" first, so the ERP stock is
         // right before the order is cancelled. Everyone, admins too (Sarah, 2026-12-03).
+        // Cancel & refund now does the "Not here" itself for those items, so
+        // they can be ticked (Sarah, 2026-12-07: couldn't tick Can't find items).
         $needNH = self::needsNotHereIds($hit[0]);
-        $nhBlocked = $itemIds ? array_intersect($itemIds, $needNH) : $needNH;
-        if ($nhBlocked) {
-            return redirect()->route('website-orders.index', ['order' => $id])->with('error', 'Nobody could find an item on this order. Press "Not here: take out of stock" on it first, then cancel. Nothing was cancelled.');
+        $nhTodo = $itemIds ? array_values(array_intersect($itemIds, $needNH)) : $needNH;
+        if ($nhTodo) {
+            // Same keys as the Not here button: the pick list's order + line ids,
+            // matched to the ticked order items by name (as needsNotHereIds does).
+            $me = auth()->user();
+            $pickOrder = (string) ($hit[0]['pick_progress']['order_id'] ?? '');
+            $pidByName = [];
+            foreach (($hit[0]['items'] ?? []) as $it) {
+                if (!in_array((string) ($it['_id'] ?? ''), $nhTodo, true)) continue;
+                $nm = strtolower(trim((string) ($it['product_id']['name'] ?? ($it['product_name'] ?? ''))));
+                $pid = (int) ($it['product_id']['posProductId'] ?? 0);
+                if ($nm !== '' && $pid) $pidByName[$nm] = $pid;
+            }
+            foreach (($hit[0]['pick_progress']['lines'] ?? []) as $pl) {
+                $nm = strtolower(trim((string) ($pl['name'] ?? '')));
+                $lineId = (string) ($pl['item_id'] ?? '');
+                if ($pickOrder === '' || $lineId === '' || ($pl['status'] ?? '') !== "Can't Find" || !isset($pidByName[$nm])) continue;
+                if (self::notHereFor($pickOrder, $lineId)) continue;
+                $product = \App\Product::where('business_id', $me->business_id)->where('id', $pidByName[$nm])->first();
+                if ($product) self::takeOutOfStock($pickOrder, $lineId, $product, $me);
+            }
         }
         // Picked items can't be cancelled by staff, only by an admin (Sarah, 2026-12-03).
         if (!$isAdmin) {

@@ -1755,11 +1755,13 @@
           cb.value = l.id;
           cb.checked = false;
           var pickLock = l.picked && !l.cancelled && !l.gift && !WO_CANCEL_ADMIN;
-          var nhLock = l.notHere && !l.cancelled;
+          // Can't find items can be ticked: the cancel takes them out of stock (2026-12-07)
+          var nhLock = false;
+          var nhNote = l.notHere && !l.cancelled;
           cb.disabled = l.cancelled || l.gift || pickLock || nhLock;
           var text = document.createElement('span');
           text.textContent = l.name + (l.qty > 1 ? ' x' + l.qty : '') + ' ($' + (l.price * l.qty).toFixed(2) + ')' +
-            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Jon or Fatteen)' : nhLock ? ' - press "Not here: take out of stock" on this item first' : '');
+            (l.cancelled ? ' - already cancelled' : l.gift ? ' - gift card, can\'t cancel here' : pickLock ? ' - PICKED, can\'t cancel (ask Jon or Fatteen)' : nhNote ? ' - can\'t find: cancelling also takes it out of stock' : nhLock ? ' - press "Not here: take out of stock" on this item first' : '');
           if (pickLock || nhLock) row.style.background = '#f3f4f6';
           if (l.spot) {
             var where = document.createElement('span');
