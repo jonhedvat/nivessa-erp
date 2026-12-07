@@ -2514,7 +2514,7 @@ class WebsiteOrdersController extends Controller
      * Jon, Luis, Fatteen and admins. Not Nick (he presses Can't find, and
      * cancels too freely), not cashiers.
      */
-    const ORDER_MANAGERS = ['jon', 'luis', 'fatteen'];
+    const ORDER_MANAGERS = ['jon', 'jonathan', 'luis', 'fatteen'];
     public static function canManageOrders(): bool
     {
         $u = auth()->user();
