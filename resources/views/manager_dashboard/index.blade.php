@@ -192,6 +192,43 @@
         </div>
     </div>
 
+    {{-- The manager's own tasks + projects --}}
+    @if($mine)
+    <div class="md-box">
+        <div class="md-h">{{ $mine['name'] }}'s tasks and projects</div>
+        <div class="md-note">Assigned to {{ $mine['name'] }} in Tasks &amp; Projects. Open ones first, then anything finished in the last 14 days. Click one to open it.</div>
+        @if(empty($mine['projects']) && empty($mine['tasks']) && empty($mine['done']))
+            <div class="md-empty">Nothing assigned to {{ $mine['name'] }} right now.</div>
+        @else
+        <div class="md-scroll">
+        <table class="md-t">
+            <thead><tr><th>What</th><th>Type</th><th>Priority</th><th>Status</th><th>Due</th></tr></thead>
+            <tbody>
+            @foreach(array_merge($mine['projects'], $mine['tasks']) as $w)
+                <tr>
+                    <td class="nm" style="white-space:normal;"><a href="{{ $w['url'] }}" target="_blank" rel="noopener">{{ $w['title'] }}</a></td>
+                    <td>{{ $w['project'] ? 'Project' : 'Task' }}</td>
+                    <td class="{{ $w['priority'] === 'high' ? 'md-bad' : '' }}">{{ ucfirst($w['priority']) }}</td>
+                    <td>{{ $w['status'] === 'in_progress' ? 'In progress' : 'Not started' }}</td>
+                    <td class="{{ $w['overdue'] ? 'md-bad' : '' }}">{{ $w['due'] ? $w['due']->format('D M j') . ($w['overdue'] ? ' (past due)' : '') : '' }}</td>
+                </tr>
+            @endforeach
+            @foreach($mine['done'] as $w)
+                <tr class="md-dim">
+                    <td style="white-space:normal;"><a href="{{ $w['url'] }}" target="_blank" rel="noopener" class="md-dim">{{ $w['title'] }}</a></td>
+                    <td>{{ $w['project'] ? 'Project' : 'Task' }}</td>
+                    <td>{{ ucfirst($w['priority']) }}</td>
+                    <td class="md-good">Done{{ $w['completed_at'] ? ' ' . $w['completed_at']->format('M j') : '' }}</td>
+                    <td></td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+        @endif
+    </div>
+    @endif
+
     {{-- What to price next --}}
     <div class="md-box">
         <div class="md-h">Price these first</div>

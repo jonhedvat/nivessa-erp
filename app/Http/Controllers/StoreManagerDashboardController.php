@@ -218,6 +218,12 @@ class StoreManagerDashboardController extends Controller
             return $this->tasks($business_id, $store, $roster, $from, $to);
         }, ['by_user' => [], 'done' => 0, 'in_progress' => 0, 'not_started' => 0, 'in_progress_list' => []]);
 
+        // 4b. The store manager's own tasks + projects (Sarah 2026-12-06):
+        // what Jon assigned Zak / Luis, at the top of their dashboard.
+        $mine = $safe('mine', function () use ($business_id, $store, $locked) {
+            return $this->managerWork($business_id, $store, $locked !== null);
+        }, null);
+
         // 5. Opened the ERP late.
         $late = $safe('late', function () use ($store, $roster, $from, $toStr) {
             return $this->lateOpens($store, $roster, $from, $toStr);
@@ -430,6 +436,7 @@ class StoreManagerDashboardController extends Controller
             'genres' => $genres,
             'shiftRows' => $shiftData['rows'],
             'tasks' => $tasks,
+            'mine' => $mine,
             'late' => $late,
             'checkins' => $checkins,
             'web' => $web,
@@ -453,6 +460,131 @@ class StoreManagerDashboardController extends Controller
             'lateMin' => self::LATE_MIN,
             'lowWeeks' => self::LOW_WEEKS,
         ]);
+    }
+
+    /**
+     * The store manager's own open tasks and projects (assigned to them, or
+     * joined as a contributor for projects), plus anything finished in the
+     * last 14 days. Repeating daily/weekly chores are left out. When an admin
+     * views a store, it shows that store's manager.
+     */
+    private function managerWork($business_id, $store, $isManager)
+    {
+        $user = null;
+        if ($isManager) {
+            $user = auth()->user();
+        } else {
+            foreach (ManagerChecklistController::MANAGER_KEYS as $key => $info) {
+                if (strtolower($info['store'] ?? '') === $store) {
+                    $user = \App\User::where('business_id', $business_id)
+                        ->whereRaw('LOWER(TRIM(first_name)) = ?', [$key])
+                        ->where('status', 'active')
+                        ->orderByDesc('id')
+                        ->first();
+                    break;
+                }
+            }
+        }
+        if (!$user) {
+            return null;
+        }
+        $uid = (int) $user->id;
+        $since = Carbon::now()->subDays(14);
+        $out = ['name' => trim($user->first_name), 'tasks' => [], 'projects' => [], 'done' => []];
+        $prio = ['high' => 0, 'medium' => 1, 'low' => 2];
+
+        if (Schema::hasTable('weekly_tasks') && Schema::hasTable('task_assignees')) {
+            $q = DB::table('weekly_tasks as t')
+                ->join('task_assignees as a', 'a.task_id', '=', 't.id')
+                ->where('t.business_id', $business_id)
+                ->where('a.user_id', $uid)
+                ->where(function ($q) use ($since) {
+                    $q->where('t.status', '!=', 'complete')->orWhere('t.completed_at', '>=', $since);
+                });
+            foreach (['repeat_daily', 'repeat_weekly'] as $col) {
+                if (Schema::hasColumn('weekly_tasks', $col)) {
+                    $q->where('t.' . $col, 0);
+                }
+            }
+            if (Schema::hasColumn('weekly_tasks', 'repeat_of')) {
+                $q->whereNull('t.repeat_of');
+            }
+            $hasNoDue = Schema::hasColumn('weekly_tasks', 'no_due_date');
+            $rows = $q->select('t.id', 't.title', 't.status', 't.end_date', 't.completed_at',
+                    Schema::hasColumn('weekly_tasks', 'priority') ? 't.priority' : DB::raw("'medium' as priority"),
+                    $hasNoDue ? 't.no_due_date' : DB::raw('0 as no_due_date'))
+                ->distinct()
+                ->get();
+            foreach ($rows as $r) {
+                $due = (!$r->no_due_date && $r->end_date) ? Carbon::parse($r->end_date) : null;
+                $item = [
+                    'title' => $r->title,
+                    'status' => $r->status,
+                    'priority' => $r->priority ?: 'medium',
+                    'due' => $due,
+                    'overdue' => $due && $r->status !== 'complete' && $due->lt(Carbon::today()),
+                    'completed_at' => $r->completed_at ? Carbon::parse($r->completed_at) : null,
+                    'url' => url('/tasks/' . $r->id . '/edit'),
+                    'project' => false,
+                ];
+                if ($r->status === 'complete') {
+                    $out['done'][] = $item;
+                } else {
+                    $out['tasks'][] = $item;
+                }
+            }
+        }
+
+        if (Schema::hasTable('projects')) {
+            $seen = [];
+            foreach (['project_assignees', 'project_contributors'] as $pivot) {
+                if (!Schema::hasTable($pivot)) {
+                    continue;
+                }
+                $rows = DB::table('projects as p')
+                    ->join($pivot . ' as a', 'a.project_id', '=', 'p.id')
+                    ->where('p.business_id', $business_id)
+                    ->where('a.user_id', $uid)
+                    ->where(function ($q) use ($since) {
+                        $q->where('p.status', '!=', 'complete')->orWhere('p.completed_at', '>=', $since);
+                    })
+                    ->select('p.id', 'p.title', 'p.status', 'p.completed_at',
+                        Schema::hasColumn('projects', 'priority') ? 'p.priority' : DB::raw("'medium' as priority"))
+                    ->get();
+                foreach ($rows as $r) {
+                    if (isset($seen[$r->id])) {
+                        continue;
+                    }
+                    $seen[$r->id] = true;
+                    $item = [
+                        'title' => $r->title,
+                        'status' => $r->status,
+                        'priority' => $r->priority ?: 'medium',
+                        'due' => null,
+                        'overdue' => false,
+                        'completed_at' => $r->completed_at ? Carbon::parse($r->completed_at) : null,
+                        'url' => url('/tasks/projects/' . $r->id . '/edit'),
+                        'project' => true,
+                    ];
+                    if ($r->status === 'complete') {
+                        $out['done'][] = $item;
+                    } else {
+                        $out['projects'][] = $item;
+                    }
+                }
+            }
+        }
+
+        $byPrio = function ($a, $b) use ($prio) {
+            return [$prio[$a['priority']] ?? 1, $a['due'] ? $a['due']->timestamp : PHP_INT_MAX, $a['title']]
+                <=> [$prio[$b['priority']] ?? 1, $b['due'] ? $b['due']->timestamp : PHP_INT_MAX, $b['title']];
+        };
+        usort($out['tasks'], $byPrio);
+        usort($out['projects'], $byPrio);
+        usort($out['done'], function ($a, $b) {
+            return ($b['completed_at'] ? $b['completed_at']->timestamp : 0) <=> ($a['completed_at'] ? $a['completed_at']->timestamp : 0);
+        });
+        return $out;
     }
 
     /**
