@@ -1,0 +1,56 @@
+# READ-ONLY (2026-12-07): which ERP accounts match a name, their roles/perms,
+# and whether they pass the website-order cancel/refund checks.
+name: Diag order manager user
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Name fragment (first/last/username/email)"
+        required: true
+        default: "fat"
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run diag
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_NAME: ${{ github.event.inputs.name }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: DIAG_NAME
+          script_stop: false
+          command_timeout: 10m
+          script: |
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/diag_om.php <<'PHP'
+            <?php
+            require 'vendor/autoload.php';
+            $app = require 'bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $n = strtolower(getenv('DIAG_NAME'));
+            $users = App\User::whereRaw("LOWER(CONCAT_WS(' ',first_name,last_name,surname,username,email)) LIKE ?", ['%'.$n.'%'])
+                ->orWhereRaw("LOWER(CONCAT_WS(' ',first_name,last_name,surname,username,email)) LIKE '%nerdy%'")->get();
+            foreach ($users as $u) {
+                auth()->setUser($u);
+                echo json_encode([
+                    'id'=>$u->id,'first'=>$u->first_name,'last'=>$u->last_name,'surname'=>$u->surname,'username'=>$u->username,
+                    'status'=>$u->status,'allow_login'=>$u->allow_login,
+                    'roles'=>$u->getRoleNames(),
+                    'product.create'=>$u->can('product.create'),'sell.create'=>$u->can('sell.create'),
+                    'cancelIsAdmin'=>App\Http\Controllers\WebsiteOrdersController::cancelIsAdmin(),
+                    'canManageOrders'=>App\Http\Controllers\WebsiteOrdersController::canManageOrders(),
+                ])."\n";
+            }
+            PHP
+            sed -i 's/^            //' /tmp/diag_om.php
+            php /tmp/diag_om.php
+            echo "--- deployed commit"; git log --oneline -1
+            echo "--- recent log lines mentioning website-orders/cancel"
+            L=$(ls -t storage/logs/*.log | head -1); grep -n -i -E "website.?orders|cancel" "$L" | tail -15 | cut -c1-400
+            rm -f /tmp/diag_om.php
