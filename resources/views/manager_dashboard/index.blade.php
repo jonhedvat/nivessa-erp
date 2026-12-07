@@ -105,6 +105,8 @@
 .md-grid th.c { text-align: center; white-space: normal; min-width: 54px; }
 .md-key { display: flex; flex-wrap: wrap; gap: 14px; padding: 0 16px 10px; font-size: 12.5px; color: #6d6e6f; }
 .md-key i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+.sec-pick { max-height: 260px; overflow-y: auto; border: 1px solid #dcd9d7; border-radius: 6px; padding: 4px 8px; background: #fff; }
+.sec-pick label { display: block; font-weight: 400; font-size: 13px; margin: 2px 0; cursor: pointer; }
 .md-sel { padding: 4px 8px; border: 1px solid #dcd9d7; border-radius: 6px; font-size: 13px; }
 </style>
 
@@ -285,13 +287,15 @@
                     <div><label class="md-dim" style="font-size:12px;font-weight:500;">Name</label>
                         <input type="text" name="name" id="sec-name" class="md-sel" style="width:100%;" maxlength="80" placeholder="e.g. Used rock" required></div>
                     <div><label class="md-dim" style="font-size:12px;font-weight:500;">Categories / genres in it</label>
-                        <select name="rules[]" id="sec-rules" multiple class="md-sel" style="width:100%;">
-                            @foreach($sectionOptions as $ov => $ol)<option value="{{ $ov }}">{{ $ol }}</option>@endforeach
-                        </select></div>
+                        <input type="search" id="sec-filter" class="md-sel" style="width:100%;margin-bottom:4px;" placeholder="Search: rock, latin, dvd, magazine...">
+                        <div class="sec-pick" id="sec-rules">
+                            @foreach($sectionOptions as $ov => $ol)<label data-t="{{ strtolower($ol) }}"><input type="checkbox" name="rules[]" value="{{ $ov }}"> {{ $ol }}</label>@endforeach
+                        </div>
+                        <div class="md-dim" style="font-size:12px;" id="sec-picked"></div></div>
                     <div><label class="md-dim" style="font-size:12px;font-weight:500;">Who is on it</label>
-                        <select name="employee_ids[]" id="sec-people" multiple class="md-sel" style="width:100%;">
-                            @foreach($sectionPeople as $pid => $pname)<option value="{{ $pid }}">{{ $pname }}</option>@endforeach
-                        </select></div>
+                        <div class="sec-pick" id="sec-people" style="max-height:200px;">
+                            @foreach($sectionPeople as $pid => $pname)<label><input type="checkbox" name="employee_ids[]" value="{{ $pid }}"> {{ $pname }}</label>@endforeach
+                        </div></div>
                 </div>
                 <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
                     <button type="submit" class="md-pill on">Save section</button>
@@ -304,16 +308,22 @@
     <script>
     (function () {
         function init() {
-            var $ = window.jQuery, s2 = $ && $.fn && $.fn.select2;
-            if (s2) {
-                $('#sec-rules').select2({ placeholder: 'Pick formats or format > genre', width: '100%' });
-                $('#sec-people').select2({ placeholder: 'Pick people', width: '100%' });
-            }
             function setVals(id, vals) {
-                var el = document.getElementById(id);
-                Array.prototype.forEach.call(el.options, function (o) { o.selected = vals.indexOf(o.value) !== -1; });
-                if (s2) { $(el).trigger('change'); }
+                document.querySelectorAll('#' + id + ' input[type=checkbox]').forEach(function (c) { c.checked = vals.indexOf(c.value) !== -1; });
+                showPicked();
             }
+            function showPicked() {
+                var names = [];
+                document.querySelectorAll('#sec-rules input:checked').forEach(function (c) { names.push(c.parentNode.textContent.trim()); });
+                document.getElementById('sec-picked').textContent = names.length ? 'Picked: ' + names.join(', ') : '';
+            }
+            document.getElementById('sec-rules').addEventListener('change', showPicked);
+            document.getElementById('sec-filter').addEventListener('input', function () {
+                var q = this.value.toLowerCase().trim();
+                document.querySelectorAll('#sec-rules label').forEach(function (l) {
+                    l.style.display = !q || l.getAttribute('data-t').indexOf(q) !== -1 || l.querySelector('input').checked ? '' : 'none';
+                });
+            });
             document.querySelectorAll('.js-sec-edit').forEach(function (b) {
                 b.addEventListener('click', function () {
                     var d = JSON.parse(b.getAttribute('data-sec'));
