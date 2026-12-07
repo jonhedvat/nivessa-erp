@@ -1,0 +1,28 @@
+# One-off, read-only: why Pico vs Hollywood in-stock items differ in Discogs release-id coverage. SELECTs only.
+name: Diag Discogs id coverage by store (read-only)
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Run diag
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          command_timeout: 20m
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7ICRhcHA9cmVxdWlyZSAnYm9vdHN0cmFwL2FwcC5waHAnOyAkYXBwLT5tYWtlKElsbHVtaW5hdGVcQ29udHJhY3RzXENvbnNvbGVcS2VybmVsOjpjbGFzcyktPmJvb3RzdHJhcCgpOwp1c2UgSWxsdW1pbmF0ZVxTdXBwb3J0XEZhY2FkZXNcREI7CiRiYXNlPSJGUk9NIHZhcmlhdGlvbl9sb2NhdGlvbl9kZXRhaWxzIHZsZCBKT0lOIHByb2R1Y3RzIHAgT04gcC5pZD12bGQucHJvZHVjdF9pZCBMRUZUIEpPSU4gY2F0ZWdvcmllcyBjIE9OIGMuaWQ9cC5jYXRlZ29yeV9pZCBMRUZUIEpPSU4gdXNlcnMgdSBPTiB1LmlkPXAuY3JlYXRlZF9ieSBXSEVSRSB2bGQubG9jYXRpb25faWQgSU4gKDEsMikgQU5EIHZsZC5xdHlfYXZhaWxhYmxlPjAgQU5EIHAuaXNfaW5hY3RpdmU9MCI7CiRxPWZ1bmN0aW9uKCR0LCRzcWwpeyBlY2hvICI9PSAkdFxuIjsgZm9yZWFjaChEQjo6c2VsZWN0KCRzcWwpIGFzICRyKSBlY2hvIGltcGxvZGUoIlx0IixhcnJheV9tYXAoZm4oJHYpPT4oc3RyaW5nKSR2LChhcnJheSkkcikpLiJcbiI7IH07CiRxKCJieSBjYXRlZ29yeSAobG9jIDE9cGljbyAyPWh3KTogaXRlbXMsIHdpdGhfcmlkLCBwY3QiLCJTRUxFQ1QgQ09BTEVTQ0UoYy5uYW1lLCctJykgY2F0LCB2bGQubG9jYXRpb25faWQgbG9jLCBDT1VOVChESVNUSU5DVCBwLmlkKSBpdGVtcywgQ09VTlQoRElTVElOQ1QgQ0FTRSBXSEVOIHAuZGlzY29nc19yZWxlYXNlX2lkPjAgVEhFTiBwLmlkIEVORCkgcmlkLCBST1VORCgxMDAqQ09VTlQoRElTVElOQ1QgQ0FTRSBXSEVOIHAuZGlzY29nc19yZWxlYXNlX2lkPjAgVEhFTiBwLmlkIEVORCkvQ09VTlQoRElTVElOQ1QgcC5pZCkpIHBjdCAkYmFzZSBHUk9VUCBCWSBjYXQsbG9jIEhBVklORyBpdGVtcz49MjAwIE9SREVSIEJZIGNhdCxsb2MiKTsKJHEoIm11c2ljIG9ubHkgKHZpbnlsL2NkL2Nhc3NldHRlKSBieSBsb2MiLCJTRUxFQ1QgdmxkLmxvY2F0aW9uX2lkIGxvYywgQ09VTlQoRElTVElOQ1QgcC5pZCkgaXRlbXMsIENPVU5UKERJU1RJTkNUIENBU0UgV0hFTiBwLmRpc2NvZ3NfcmVsZWFzZV9pZD4wIFRIRU4gcC5pZCBFTkQpIHJpZCAkYmFzZSBBTkQgKGMubmFtZSBMSUtFICclVmlueWwlJyBPUiBjLm5hbWUgTElLRSAnQ0QlJyBPUiBjLm5hbWUgTElLRSAnJUNhc3NldHRlJScpIEdST1VQIEJZIGxvYyIpOwokcSgibXVzaWMgYnkgeWVhciBhZGRlZCIsIlNFTEVDVCBZRUFSKHAuY3JlYXRlZF9hdCkgeSwgdmxkLmxvY2F0aW9uX2lkIGxvYywgQ09VTlQoRElTVElOQ1QgcC5pZCkgaXRlbXMsIENPVU5UKERJU1RJTkNUIENBU0UgV0hFTiBwLmRpc2NvZ3NfcmVsZWFzZV9pZD4wIFRIRU4gcC5pZCBFTkQpIHJpZCAkYmFzZSBBTkQgKGMubmFtZSBMSUtFICclVmlueWwlJyBPUiBjLm5hbWUgTElLRSAnQ0QlJyBPUiBjLm5hbWUgTElLRSAnJUNhc3NldHRlJScpIEdST1VQIEJZIHksbG9jIE9SREVSIEJZIHksbG9jIik7CiRxKCJtdXNpYyBhZGRlZCAyMDI2IGJ5IGNyZWF0b3IgKHRvcCAyNSkiLCJTRUxFQ1QgQ09OQ0FUKENPQUxFU0NFKHUuZmlyc3RfbmFtZSwnJyksJyAnLENPQUxFU0NFKHUubGFzdF9uYW1lLCcnKSkgd2hvLCB2bGQubG9jYXRpb25faWQgbG9jLCBDT1VOVChESVNUSU5DVCBwLmlkKSBpdGVtcywgQ09VTlQoRElTVElOQ1QgQ0FTRSBXSEVOIHAuZGlzY29nc19yZWxlYXNlX2lkPjAgVEhFTiBwLmlkIEVORCkgcmlkICRiYXNlIEFORCBwLmNyZWF0ZWRfYXQ+PScyMDI2LTAxLTAxJyBBTkQgKGMubmFtZSBMSUtFICclVmlueWwlJyBPUiBjLm5hbWUgTElLRSAnQ0QlJyBPUiBjLm5hbWUgTElLRSAnJUNhc3NldHRlJScpIEdST1VQIEJZIHdobyxsb2MgT1JERVIgQlkgaXRlbXMgREVTQyBMSU1JVCAyNSIpOwokcSgiZGlzY29ncyBpZCBjb2x1bW4gYWRkZWQgKG1pbiBjcmVhdGVkX2F0IHdpdGggcmlkKSIsIlNFTEVDVCBNSU4oY3JlYXRlZF9hdCksIE1BWChjcmVhdGVkX2F0KSBGUk9NIHByb2R1Y3RzIFdIRVJFIGRpc2NvZ3NfcmVsZWFzZV9pZD4wIik7Cg==' | base64 -d > /tmp/diag_rid_cov.php
+            php /tmp/diag_rid_cov.php
+            rm -f /tmp/diag_rid_cov.php
