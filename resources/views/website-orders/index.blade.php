@@ -1673,7 +1673,11 @@
       function woStatusTrackingVis() {
         var form = document.getElementById('wo-status-form');
         var sel = document.getElementById('wo-status-select').value;
-        var hide = form.dataset.pickup === '1' || ['ready_for_pickup', 'picked_up'].indexOf(sel) !== -1;
+        // Shipped always shows the box, even on a pickup order that ended up
+        // shipped (Sarah, 2026-12-07: no space to type tracking). Pickup
+        // orders just don't require it.
+        var hide = sel !== 'shipped' && (form.dataset.pickup === '1' || ['ready_for_pickup', 'picked_up'].indexOf(sel) !== -1);
+        document.getElementById('wo-status-tracking').placeholder = form.dataset.pickup === '1' ? 'Optional' : 'Required if Shipped';
         document.getElementById('wo-status-tracking-wrap').style.display = hide ? 'none' : '';
       }
       document.getElementById('wo-status-select').addEventListener('change', woStatusTrackingVis);
