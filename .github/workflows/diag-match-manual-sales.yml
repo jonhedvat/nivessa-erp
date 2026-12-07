@@ -1,0 +1,64 @@
+# READ-ONLY (2026-12-07): manual POS lines (typed-in name, no product) that
+# match a real product — near-identical artist/title, same category, price
+# within $1 — plus whether that product still shows stock at the store that
+# sold it (probably gone from the shelf but still listed / for sale online).
+# Runs `php artisan sales:match-manual`. Writes nothing.
+name: Diag match manual sales to products
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Look back this many days"
+        required: true
+        default: "90"
+      tol:
+        description: "Price tolerance in dollars"
+        required: true
+        default: "1"
+      min:
+        description: "Minimum match score (0-100)"
+        required: true
+        default: "80"
+      any_category:
+        description: "Don't require the same category"
+        type: boolean
+        default: false
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Run sales:match-manual (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 30m
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app || { echo "cd failed"; exit 0; }
+            EXTRA=""
+            if [ "${{ github.event.inputs.any_category }}" = "true" ]; then EXTRA="--any-category"; fi
+            php -d memory_limit=1G artisan sales:match-manual --days="${{ github.event.inputs.days }}" --tol="${{ github.event.inputs.tol }}" --min="${{ github.event.inputs.min }}" $EXTRA 2>&1
+            code=$?
+            echo "=== artisan exit code: $code ==="
+            if [ "$code" != "0" ]; then
+              LOG="$(ls -t storage/logs/laravel-*.log 2>/dev/null | head -1)"
+              tail -n 40 "$LOG" 2>&1
+            fi
+            echo "=== done ==="
+            exit 0
