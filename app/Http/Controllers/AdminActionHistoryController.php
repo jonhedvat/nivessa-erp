@@ -566,13 +566,18 @@ class AdminActionHistoryController extends Controller
                 if ($n) { $restored++; $touched[] = (int) $row['product_id']; foreach ($row['line_ids'] ?? [] as $lid) $freed[(int) $lid] = true; }
                 else { $skipped++; }
             }
+            $unlinked = 0;
+            foreach ($data['links'] ?? [] as $lk) {
+                $unlinked += DB::table('transaction_sell_lines')->where('id', (int) $lk['line_id'])->where('product_id', (int) $lk['product_id'])
+                    ->update(['product_id' => $lk['old_product_id'] ?? null, 'variation_id' => $lk['old_variation_id'] ?? null]);
+            }
             $file = 'manual-sale-match-applied.json';
             $done = Storage::disk('local')->exists($file) ? (json_decode(Storage::disk('local')->get($file), true) ?: []) : [];
             $done = array_values(array_filter($done, function ($id) use ($freed) { return !isset($freed[(int) $id]); }));
             Storage::disk('local')->put($file, json_encode($done));
             if ($touched && \Schema::hasTable('product_stock_cache')) DB::table('product_stock_cache')->whereIn('product_id', $touched)->delete();
             try { if ($touched) (new \App\Services\NivessaStockNotifier())->push(array_values(array_unique($touched))); } catch (\Throwable $e) {}
-            return redirect('/admin/admin-action-history')->with('status', ['success' => 1, 'msg' => "Put back stock on {$restored} product(s)" . ($skipped ? "; skipped {$skipped} that changed since." : '.')]);
+            return redirect('/admin/admin-action-history')->with('status', ['success' => 1, 'msg' => "Put back stock on {$restored} product(s)" . ($unlinked ? ", un-linked {$unlinked} sealed sale(s)" : '') . ($skipped ? "; skipped {$skipped} that changed since." : '.')]);
         }
 
         // shelf-count: put back the stock from before each count that day,

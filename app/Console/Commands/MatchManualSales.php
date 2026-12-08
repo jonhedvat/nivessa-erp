@@ -35,6 +35,7 @@ class MatchManualSales extends Command
                             {--any-category : Do not require the same category}
                             {--max-on-hand=10 : Apply: skip products with more than this many on hand at the store (bulk items like candy)}
                             {--exclude= : Apply: comma-separated product ids to leave alone}
+                            {--link-sealed : Apply: also link clear SEALED matches to the product (sale counts as that product for ordering)}
                             {--commit : Apply: lower stock for clear matches (default: dry run of the apply step)}';
 
     protected $description = 'READ-ONLY: manual sale lines that match a real product by artist/title + price.';
@@ -160,25 +161,27 @@ class MatchManualSales extends Command
         $this->line('Matched to a product:          ' . count($hits) . ' (' . count(array_filter($hits, function ($h) { return $h['score'] >= 90 && $h['gap'] >= 5; })) . ' clear)');
         $this->line("  product still shows stock at the store that sold it: {$phantom} lines, ~{$phantomUnits} units, ~\$" . number_format($phantomValue, 2) . ' at list price');
         $this->info('Report above is read-only.');
-        $this->applyStep($hits, $stock, $locs, $cats, (float) $this->option('max-on-hand'), (bool) $this->option('commit'), $biz);
+        $this->applyStep($hits, $stock, $locs, $cats, (float) $this->option('max-on-hand'), (bool) $this->option('commit'), $biz, (bool) $this->option('link-sealed'));
         return 0;
     }
 
     private const APPLIED_FILE = 'manual-sale-match-applied.json';
 
-    private function applyStep(array $hits, array $stock, $locs, $cats, float $maxOnHand, bool $commit, int $biz): void
+    private function applyStep(array $hits, array $stock, $locs, $cats, float $maxOnHand, bool $commit, int $biz, bool $linkSealed = false): void
     {
         $disk = \Illuminate\Support\Facades\Storage::disk('local');
         $done = $disk->exists(self::APPLIED_FILE) ? array_flip(array_map('intval', json_decode($disk->get(self::APPLIED_FILE), true) ?: [])) : [];
 
         // Group clear, not-yet-applied lines by product + store.
-        $groups = []; $alreadyDone = 0; $bulk = [];
+        $groups = []; $alreadyDone = 0; $bulk = []; $links = [];
         $exclude = array_flip(array_filter(array_map('intval', explode(',', (string) $this->option('exclude')))));
         foreach ($hits as $h) {
             if (!($h['score'] >= 90 && $h['gap'] >= 5)) continue;
             $ln = $h['line']; $p = $h['p'];
             if (isset($done[(int) $ln->id])) { $alreadyDone++; continue; }
             if (isset($exclude[(int) $p->product_id])) continue;
+            $sealed = (bool) preg_match('/sealed|new (vinyl|cd|cassette)/i', (string) ($cats[$p->category_id] ?? ''));
+            if ($sealed && $linkSealed) $links[(int) $ln->id] = ['line' => $ln, 'p' => $p];
             $here = $stock[$p->product_id][$ln->location_id] ?? 0.0;
             if ($here <= 0) continue;
             if ($here > $maxOnHand) { $bulk[$p->product_id . '@' . $ln->location_id] = trim(($p->artist ? $p->artist . ' / ' : '') . $p->name) . ' @ ' . ($locs[$ln->location_id] ?? $ln->location_id) . " ({$here} on hand)"; continue; }
@@ -219,13 +222,29 @@ class MatchManualSales extends Command
                 str_replace('|', '/', implode(' ; ', $g['sales']))));
         }
         $this->line('Products: ' . count($plan) . ', units lowered: ' . $this->fmtQ($units) . ", lines already applied earlier: {$alreadyDone}");
+        if ($linkSealed) {
+            $this->line('SEALED sales to link to their product (count as a real sale of it for ordering): ' . count($links));
+            foreach ($links as $lid => $l) {
+                $this->line(sprintf('LINK|%d|%s|%s|%d|%s|%s', $lid, substr($l['line']->transaction_date, 0, 10), $locs[$l['line']->location_id] ?? '', $l['p']->product_id,
+                    str_replace('|', '/', trim(($l['p']->artist ? $l['p']->artist . ' / ' : '') . $l['p']->name)), str_replace('|', '/', $l['line']->product_name)));
+            }
+        }
         if ($bulk) { $this->line('Skipped bulk items (too many on hand to be a phantom copy):'); foreach ($bulk as $b) $this->line('  ' . $b); }
 
-        if (!$commit || !$plan) return;
+        if (!$commit || (!$plan && !$links)) return;
 
-        $snapshot = []; $touched = []; $newDone = [];
+        $snapshot = []; $touched = []; $newDone = []; $linked = [];
         DB::beginTransaction();
         try {
+            foreach ($links as $lid => $l) {
+                $vid = DB::table('variations')->where('product_id', $l['p']->product_id)->whereNull('deleted_at')->orderBy('id')->value('id');
+                if (!$vid) continue;
+                $orig = DB::table('transaction_sell_lines')->where('id', $lid)->first(['product_id', 'variation_id']);
+                $n = DB::table('transaction_sell_lines')->where('id', $lid)
+                    ->where(function ($w) { $w->whereNull('product_id')->orWhere('product_id', 0); })
+                    ->update(['product_id' => (int) $l['p']->product_id, 'variation_id' => (int) $vid]);
+                if ($n) $linked[] = ['line_id' => $lid, 'product_id' => (int) $l['p']->product_id, 'variation_id' => (int) $vid, 'old_product_id' => $orig->product_id, 'old_variation_id' => $orig->variation_id];
+            }
             foreach ($plan as $g) {
                 foreach ($g['rows'] as $i => $r) {
                     $n = DB::table('variation_location_details')->where('id', $r['vld_id'])->whereRaw('ABS(qty_available - ?) < 0.001', [$r['old']])
@@ -247,7 +266,7 @@ class MatchManualSales extends Command
         $key = 'manual-sale-match-' . now()->format('Y-m-d_His');
         $disk->put("admin-snapshots/{$key}.json", json_encode([
             'timestamp' => now()->toDateTimeString(), 'action' => 'manual-sale-match', 'business_id' => $biz,
-            'direction' => count($touched) . ' product(s) sold as manual items → stock lowered', 'rows' => $snapshot,
+            'direction' => count($touched) . ' product(s) sold as manual items → stock lowered' . ($linked ? ', ' . count($linked) . ' sealed sale(s) linked' : ''), 'rows' => $snapshot, 'links' => $linked,
         ], JSON_PRETTY_PRINT));
         if ($touched && Schema::hasTable('product_stock_cache')) DB::table('product_stock_cache')->whereIn('product_id', array_keys($touched))->delete();
         try {
@@ -257,7 +276,7 @@ class MatchManualSales extends Command
         } catch (\Throwable $e) {
             $this->error('Website push failed (nightly sync will catch up): ' . $e->getMessage());
         }
-        $this->info('COMMIT complete — lowered stock on ' . count($touched) . " product(s). Snapshot {$key}; undo at /admin/admin-action-history.");
+        $this->info('COMMIT complete — lowered stock on ' . count($touched) . ' product(s), linked ' . count($linked) . " sealed sale line(s). Snapshot {$key}; undo at /admin/admin-action-history.");
     }
 
     private function fmtQ($n): string
