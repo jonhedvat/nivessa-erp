@@ -90,6 +90,31 @@ class ProductController extends Controller
     }
 
     /** Short label for notes: "VG record, G+ sleeve"; "" when the grade doesn't change the price. */
+    /** Short grade for display: "VG+", or the raw text if it isn't a Discogs grade. */
+    public static function gradeShort($grade)
+    {
+        $raw = trim((string) $grade);
+        if ($raw === '') return '';
+        $code = self::gradeCode($raw);
+        if ($code === 'NOCOVER') return 'No cover';
+        if ($code === 'GENERIC') return 'Generic';
+        if ($code === 'SEALED') return 'Sealed';
+        return $code !== '' ? $code : $raw;
+    }
+
+    /** "Media VG+ · Sleeve VG" label for product lists/modals; '' when ungraded. */
+    public static function gradeBadgeHtml($media, $sleeve = null)
+    {
+        $m = self::gradeShort($media);
+        $s = self::gradeShort($sleeve);
+        if ($m === '' && $s === '') return '';
+        $parts = [];
+        if ($m !== '') $parts[] = 'Media <b>' . e($m) . '</b>';
+        if ($s !== '') $parts[] = 'Sleeve <b>' . e($s) . '</b>';
+        return '<span class="label" style="background:#eef2ff;color:#3730a3;font-weight:normal;font-size:11px;white-space:nowrap;">'
+            . implode(' &middot; ', $parts) . '</span>';
+    }
+
     public static function gradeLabel($media, $sleeve = null)
     {
         $parts = [];
@@ -578,6 +603,8 @@ class ProductController extends Controller
                 'products.alert_quantity',
                 'products.bin_position',
                 'products.listing_location',
+                'products.condition',
+                'products.sleeve_condition',
                 DB::raw("CONCAT(COALESCE(u.first_name, ''), ' ', COALESCE(u.last_name, '')) as created_by_name"),
                 // Per-product aggregates, one correlated subselect each. These
                 // replace the old variations/vld join + GROUP BY; MySQL runs
@@ -1022,6 +1049,13 @@ class ProductController extends Controller
                     
                     if ($is_woocommerce && !$row->woocommerce_disable_sync) {
                         $product = $product .'<br><i class="fab fa-wordpress"></i>';
+                    }
+
+                    // Grade under the title so staff can tell copies apart
+                    // without opening each one (Jon 2026-12-08).
+                    $gradeBadge = self::gradeBadgeHtml($row->condition ?? null, $row->sleeve_condition ?? null);
+                    if ($gradeBadge !== '') {
+                        $product .= '<br>' . $gradeBadge;
                     }
 
                     return $product;

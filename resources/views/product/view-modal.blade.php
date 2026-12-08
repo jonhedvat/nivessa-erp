@@ -65,6 +65,8 @@
 						{{$product->category->name ?? '--' }}<br>
 						<b>@lang('product.sub_category'): </b>
 						{{$product->sub_category->name ?? '--' }}<br>	
+						<b>Grade: </b>
+						{!! \App\Http\Controllers\ProductController::gradeBadgeHtml($product->condition ?? null, $product->sleeve_condition ?? null) ?: '--' !!}<br>
 						
 						<b>@lang('product.manage_stock'): </b>
 						@if($product->enable_stock)
