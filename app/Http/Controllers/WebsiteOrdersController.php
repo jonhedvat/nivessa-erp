@@ -1506,13 +1506,14 @@ class WebsiteOrdersController extends Controller
         // "Payment received (contains Pico / Hollywood items)" (Sarah, 2026-12-01):
         // fetch every paid-not-shipped order, place each item the way the Pick
         // Route does, keep orders with an item at that store, page here.
-        $storeSplit = $source === 'website' && in_array($status, ['payment_received_pico', 'payment_received_hollywood'], true)
+        // Discogs too: "Payment Received" orders with an item at that store (Sarah, 2026-12-08)
+        $storeSplit = in_array($status, ['payment_received_pico', 'payment_received_hollywood'], true)
             ? ($status === 'payment_received_pico' ? 'pico' : 'hollywood') : null;
         if ($storeSplit) {
             $all = [];
             $resp = null;
             for ($p = 1; $p <= 10; $p++) {
-                $resp = $this->websiteApi('GET', '/erp/orders/all?' . http_build_query(['source' => 'website', 'page' => $p, 'per' => 500, 'q' => $q, 'status' => 'payment_received']), null, 30);
+                $resp = $this->websiteApi('GET', '/erp/orders/all?' . http_build_query(['source' => $source, 'page' => $p, 'per' => 500, 'q' => $q, 'status' => $source === 'discogs' ? 'Payment Received' : 'payment_received']), null, 30);
                 if (($resp['success'] ?? false) !== true) break;
                 $all = array_merge($all, $resp['data'] ?? []);
                 if (count($all) >= (int) ($resp['total'] ?? 0)) break;
@@ -1530,6 +1531,10 @@ class WebsiteOrdersController extends Controller
                         $st = self::pullStore($parts['place']) ?: strtolower((string) ($i['ship_from'] ?? ''));
                         // The warehouse is in the Hollywood building
                         if ($st === 'warehouse') $st = 'hollywood';
+                        // A "pico 12" bin is a Hollywood warehouse bin, not the Pico store (Sarah, 2026-12-08)
+                        foreach ([(string) ($i['discogs_code'] ?? ''), (string) ($parts['bin'] ?? ''), (string) (($pid ? ($erp[$pid]['bin'] ?? '') : ''))] as $bc) {
+                            if (preg_match('/^\s*pico\s*-?\s*#?\s*\d/i', $bc)) { $st = 'hollywood'; break; }
+                        }
                         if ($st === $storeSplit) return true;
                     }
                     return false;

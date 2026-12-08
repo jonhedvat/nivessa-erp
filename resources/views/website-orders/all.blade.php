@@ -47,7 +47,7 @@
     <label>Status
       <select name="status" onchange="this.form.submit()">
         <option value="">All</option>
-        @if($source === 'website')
+        @if(in_array($source, ["website", "discogs"], true))
           <option value="payment_received_pico" {{ $status === 'payment_received_pico' ? 'selected' : '' }}>Payment received (contains Pico items)</option>
           <option value="payment_received_hollywood" {{ $status === 'payment_received_hollywood' ? 'selected' : '' }}>Payment received (contains Hollywood items)</option>
         @endif
