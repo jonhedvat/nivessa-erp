@@ -1533,7 +1533,11 @@ class WebsiteOrdersController extends Controller
                         if ($st === 'warehouse') $st = 'hollywood';
                         // A "pico 12" bin is a Hollywood warehouse bin, not the Pico store (Sarah, 2026-12-08)
                         foreach ([(string) ($i['discogs_code'] ?? ''), (string) ($parts['bin'] ?? ''), (string) ($pid ? ($erp[$pid]['bin'] ?? '') : '')] as $bc) {
-                            if (preg_match('/^\s*pico\s*-?\s*#?\s*\d/i', $bc)) { $st = 'hollywood'; break; }
+                            if (preg_match('/^\s*pico\s*-?\s*#?\s*\d/i', $bc)) {
+                                $st = 'hollywood';
+                                if (stripos($parts['place'], 'pico') !== false) $parts = ['place' => 'Hollywood Warehouse', 'area' => '', 'genre' => '', 'bin' => $bc];
+                                break;
+                            }
                         }
                         // Stocked at both ("Hollywood Store or Pico Store"): counts for both stores
                         if ($st !== 'hollywood' && stripos($parts['place'], 'pico') !== false && preg_match('/hollywood|warehouse/i', $parts['place'])) $st = 'both';
