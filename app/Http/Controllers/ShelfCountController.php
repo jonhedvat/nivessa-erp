@@ -725,6 +725,60 @@ class ShelfCountController extends Controller
         return response()->json(['items' => $rows->values()]);
     }
 
+    /**
+     * Search by title, artist or SKU from the Shelf Count home (Jon 12/8):
+     * which shelf each match is filed on at this store, linked to that bin.
+     */
+    public function find(Request $request)
+    {
+        if (!auth()->user()->can('product.view')) abort(403);
+        [$business_id, , $loc] = $this->location($request);
+        $q = trim((string) $request->input('q'));
+        if (mb_strlen($q) < 2) return response()->json(['items' => []]);
+        $base = function () use ($business_id, $loc) {
+            return \DB::table('products as p')
+                ->join('variation_location_details as v', function ($j) use ($loc) { $j->on('v.product_id', '=', 'p.id')->where('v.location_id', '=', $loc); })
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+                ->leftJoin('categories as s', 's.id', '=', 'p.sub_category_id')
+                ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)
+                ->select('p.id', 'p.name', 'p.artist', 'p.category_id', 'p.sub_category_id', 'p.bin_position', 'c.name as cat', 's.name as sub', \DB::raw('SUM(v.qty_available) as qty'))
+                ->groupBy('p.id', 'p.name', 'p.artist', 'p.category_id', 'p.sub_category_id', 'p.bin_position', 'c.name', 's.name');
+        };
+        $rows = collect();
+        $code = strtoupper(preg_replace('/[\s-]+/', '', ltrim($q, '#')));
+        if (preg_match('/\d/', $q) && mb_strlen($q) <= 30 && preg_match('/^[A-Za-z0-9 .\/_#-]+$/', $q)) {
+            $rows = $base()->whereExists(function ($e) use ($code) {
+                $e->select(\DB::raw(1))->from('variations as va')->whereColumn('va.product_id', 'p.id')->whereNull('va.deleted_at')
+                  ->whereRaw("UPPER(REPLACE(REPLACE(va.sub_sku,' ',''),'-','')) = ?", [$code]);
+            })->orWhereRaw("UPPER(REPLACE(REPLACE(p.sku,' ',''),'-','')) = ? AND p.business_id = ? AND p.is_inactive = 0 AND v.qty_available > 0", [$code, $business_id])->limit(10)->get();
+        }
+        if (!$rows->count()) {
+            $words = array_filter(preg_split('/\s+/', mb_strtolower($q)), function ($w) { return mb_strlen($w) >= 2; });
+            if (!$words) return response()->json(['items' => []]);
+            $x = $base();
+            foreach ($words as $w) $x->where(function ($y) use ($w) { $y->whereRaw('LOWER(p.name) LIKE ?', ['%' . $w . '%'])->orWhereRaw('LOWER(p.artist) LIKE ?', ['%' . $w . '%']); });
+            $rows = $x->orderByRaw("LOWER(COALESCE(NULLIF(p.artist, ''), p.name))")->limit(40)->get();
+        }
+        $kinds = $this->kinds($business_id);
+        $counted = $this->lastCounted($business_id, $loc);
+        $sp = self::skuPrice($rows->pluck('id')->map(function ($x) { return (int) $x; })->all());
+        $items = $rows->map(function ($r) use ($kinds, $counted, $sp) {
+            $cn = mb_strtolower((string) $r->cat);
+            if (preg_match('/vinyl/', $cn) || preg_match('/\bcds?\b/', $cn)) {
+                $kind = (strpos($cn, 'vinyl') !== false ? 'vinyl' : 'cd') . '-' . (strpos($cn, 'sealed') !== false ? 'new' : 'used');
+            } else {
+                $kind = 'cat-' . (int) $r->category_id;
+            }
+            $c = self::prevCount($counted[(int) $r->id] ?? null);
+            return ['id' => (int) $r->id, 'name' => $r->name, 'artist' => $r->artist, 'qty' => (float) $r->qty,
+                'nsku' => $sp[(int) $r->id]['nsku'] ?? '', 'price' => $sp[(int) $r->id]['price'] ?? null, 'spot' => (string) ($r->bin_position ?? ''),
+                'shelf' => ($kinds[$kind] ?? ($r->cat ?: 'No category')) . ' / ' . ($r->sub ?: 'No sub-category'),
+                'kind' => isset($kinds[$kind]) ? $kind : null, 'sub' => (int) $r->sub_category_id,
+                'counted' => $c ? $c['at'] : null, 'counted_by' => $c ? self::firstName($c['by']) : null];
+        })->values();
+        return response()->json(['items' => $items]);
+    }
+
     public function missing(Request $request)
     {
         if (!auth()->user()->can('product.view')) abort(403);

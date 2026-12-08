@@ -13,6 +13,12 @@
 .sh-bar span { display: block; height: 100%; background: #2E6B2E; }
 .sh-small { color: #2B2620; font-size: 12px; }
 .sh-row { display: flex; gap: 8px; margin: 0 0 10px; align-items: center; }
+.sh-find { display: flex; gap: 8px; margin: 0 0 6px; }
+.sh-find input { flex: 1; height: 46px; font-size: 17px; border: 2px solid #1F1B16; border-radius: 10px; padding: 0 12px; background: #fff; }
+.sh-res { margin: 0 0 12px; }
+.sh-hit { display: block; background: #fff; border: 1px solid #E6DCCF; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; text-decoration: none; color: #1F1B16; }
+.sh-hit:hover { border-color: #2E6B2E; text-decoration: none; color: #1F1B16; }
+.sh-hit .w { font-weight: 700; color: #2E6B2E; font-size: 14px; }
 .sh-row select { height: 40px; font-size: 15px; border: 1px solid #E1D7C4; border-radius: 10px; padding: 0 10px; }
 </style>
 <div class="sh-wrap">
@@ -23,6 +29,8 @@
         <select name="location_id" onchange="this.form.submit()">@foreach ($locations as $id => $nm)<option value="{{ $id }}" {{ $id == $loc ? 'selected' : '' }}>{{ ucfirst($nm) }}</option>@endforeach</select>
         <a class="sh-small" href="/reports/shelf-count?location_id={{ $loc }}&kind=all">See every shelf and its last count</a>
     </form>
+    <div class="sh-find"><input id="shQ" type="search" placeholder="Find a record: artist, title or Nivessa SKU" autocomplete="off" enterkeyhint="search"></div>
+    <div class="sh-res" id="shRes"></div>
     <div style="background:#fff;border:1px solid #E6DCCF;border-radius:12px;padding:12px 14px;margin:0 0 12px">
         <b style="font-size:17px;display:block;margin-bottom:6px">Who counted here in the last {{ $dueDays }} days</b>
         @forelse ($who as $nm => $w)
@@ -60,4 +68,35 @@
         @endforeach
     </div>
 </div>
+@endsection
+
+@section('javascript')
+<script>
+// Search by artist, title or SKU (Jon 12/8): shows the shelf it's filed on here; tap to count that bin.
+(function () {
+    var LOC = {{ (int) $loc }}, el = document.getElementById('shQ'), box = document.getElementById('shRes'), t = null, seq = 0;
+    function esc(x) { var d = document.createElement('div'); d.textContent = x == null ? '' : String(x); return d.innerHTML; }
+    function d8(x) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(x || ''); return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : ''; }
+    function go() {
+        var q = el.value.trim(), my = ++seq;
+        if (q.length < 2) { box.innerHTML = ''; return; }
+        box.innerHTML = '<div class="sh-small">Searching...</div>';
+        fetch('/reports/shelf-count/find?location_id=' + LOC + '&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); }).then(function (j) {
+                if (my !== seq) return;
+                if (!j.items.length) { box.innerHTML = '<div class="sh-small" style="font-size:14px">Nothing in stock at this store matches "' + esc(q) + '".</div>'; return; }
+                box.innerHTML = j.items.map(function (i) {
+                    var nm = (i.artist && (i.name || '').toLowerCase().indexOf(String(i.artist).toLowerCase()) === -1 ? i.artist + ' - ' : '') + i.name;
+                    var info = [i.nsku ? '#' + esc(i.nsku) : '', i.price != null ? '$' + Number(i.price).toFixed(2) : '', 'ERP ' + i.qty, i.spot ? 'spot ' + esc(i.spot) : '',
+                        i.counted ? 'counted ' + d8(i.counted) + (i.counted_by ? ' by ' + esc(i.counted_by) : '') : 'not counted yet'].filter(Boolean).join(' · ');
+                    var inner = '<b style="font-size:15px">' + esc(nm) + '</b><div class="w">' + esc(i.shelf) + (i.kind ? ' →' : '') + '</div><div class="sh-small">' + info + '</div>';
+                    return i.kind ? '<a class="sh-hit" href="/reports/shelf-count/bin?location_id=' + LOC + '&kind=' + encodeURIComponent(i.kind) + '&sub=' + i.sub + '&find=' + encodeURIComponent(i.artist || i.name || '') + '">' + inner + '</a>'
+                        : '<div class="sh-hit">' + inner + '</div>';
+                }).join('') + (j.items.length >= 40 ? '<div class="sh-small">Showing the first 40. Type more to narrow it down.</div>' : '');
+            }, function () { if (my === seq) box.innerHTML = '<div class="sh-small" style="color:#8E1B1B">Search failed. Check the connection.</div>'; });
+    }
+    el.addEventListener('input', function () { clearTimeout(t); t = setTimeout(go, 300); });
+    el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(t); go(); } });
+})();
+</script>
 @endsection

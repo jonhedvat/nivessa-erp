@@ -294,6 +294,8 @@
         if (e.key === 'Enter') { e.preventDefault(); var b = document.querySelector('#scList .sc-n, #scExtra .sc-n'); if (b) { b.focus(); b.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
     });
     findClr.addEventListener('click', function () { findEl.value = ''; setFind(''); findEl.focus(); });
+    // Opened from the Shelf Count home search (Jon 12/8): start filtered to that artist/title.
+    try { var pf = new URLSearchParams(location.search).get('find'); if (pf) { findEl.value = pf; setTimeout(function () { setFind(pf); }, 0); } } catch (e) {}
     // Draft kept on this device after every scan, so closing the tab, a
     // dead battery or a refresh never loses a half-counted bin (Sarah 10/14).
     var DRAFT = 'shelfcount:' + LOC + ':{{ $kind }}:{{ (int) request('sub') }}', saved = true;
