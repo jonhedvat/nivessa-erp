@@ -389,12 +389,93 @@ class ShelfCountController extends Controller
             }
         }
         $sp = self::skuPrice($items->pluck('id')->map(function ($x) { return (int) $x; })->all());
+        $neverSold = $this->neverSoldArtists($business_id, $loc, $items->pluck('artist')->all());
         return view('report.shelf_count_bin', ['locations' => $locations, 'loc' => $loc, 'kind' => $kind, 'kindLabel' => $labels[$kind],
             'name' => $name, 'sub' => $sub, 'genres' => (object) $genres,
-            'items' => $items->map(function ($i) use ($counted, $sp) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'bin' => (string) ($i->bin_position ?? ''), 'erp' => (float) $i->qty, 'cat' => (int) $i->category_id, 'cnt' => self::prevCount($counted[(int) $i->id] ?? null),
+            'items' => $items->map(function ($i) use ($counted, $sp, $neverSold) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'bin' => (string) ($i->bin_position ?? ''), 'erp' => (float) $i->qty, 'cat' => (int) $i->category_id, 'cnt' => self::prevCount($counted[(int) $i->id] ?? null),
+                // Artist has never sold at this store (Jon 12/8).
+                'nosold' => isset($neverSold[mb_strtolower(trim((string) $i->artist))]),
                 // Days in store (Jon 11/16): same listed date the Markdowns page ages from.
                 'days' => $i->listed_at ? (int) \Carbon::parse($i->listed_at)->diffInDays(now()) : null]; })->values(),
             'binKey' => $kind . '|' . $sub, 'binLabel' => $labels[$kind] . ' / ' . $name, 'dueDays' => self::DUE_DAYS]);
+    }
+
+    /**
+     * Artists (lowercased) with no final sale ever at this store (Jon 12/8:
+     * red "Artist never sold" on the count). Blank and Various are skipped.
+     */
+    protected function neverSoldArtists(int $business_id, int $loc, array $artists): array
+    {
+        $want = []; $orig = [];
+        foreach ($artists as $a) {
+            $k = mb_strtolower(trim((string) $a));
+            if ($k === '' || preg_match('/^various( artists)?$/', $k)) continue;
+            $want[$k] = true;
+            $orig[trim((string) $a)] = true;
+        }
+        if (!$want) return [];
+        try {
+            $sold = [];
+            foreach (array_chunk(array_keys($orig), 300) as $ch) {
+                $pids = \DB::table('products')->where('business_id', $business_id)->whereIn('artist', $ch)->pluck('artist', 'id')->all();
+                foreach (array_chunk(array_keys($pids), 2000) as $pc) {
+                    $hit = \DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')
+                        ->where('t.business_id', $business_id)->where('t.location_id', $loc)->where('t.type', 'sell')->where('t.status', 'final')
+                        ->whereIn('l.product_id', $pc)->distinct()->pluck('l.product_id')->all();
+                    foreach ($hit as $pid) $sold[mb_strtolower(trim((string) ($pids[(int) $pid] ?? '')))] = true;
+                }
+            }
+            return array_diff_key($want, $sold);
+        } catch (\Throwable $e) {
+            \Log::warning('Shelf count never-sold lookup failed: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /** The photo nivessa.com shows for each title (Jon 12/8), loaded after the bin page. */
+    public function photos(Request $request)
+    {
+        if (!auth()->user()->can('product.view')) abort(403);
+        $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', (string) $request->input('ids'))))));
+        if (!$ids) return response()->json(['ok' => true, 'data' => (object) []]);
+        $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/product-images', ['ids' => array_slice($ids, 0, 3000)], 30);
+        if ($resp === null || ($resp['success'] ?? false) !== true) return response()->json(['ok' => false, 'msg' => 'Could not reach the website.']);
+        $base = 'https://nivessa.com/api/v1/discogs-image?size=thumb&release_id=';
+        $out = [];
+        foreach (($resp['data'] ?? []) as $pid => $r) {
+            $img = $r['image'] ?? null;
+            if (!$img && !empty($r['releaseId'])) $img = $base . rawurlencode((string) $r['releaseId']);
+            $out[(int) $pid] = ['img' => $img, 'rejected' => !empty($r['rejected'])];
+        }
+        return response()->json(['ok' => true, 'data' => (object) $out]);
+    }
+
+    /**
+     * "Wrong photo" on shelf count (Jon 12/8): removes the cover from
+     * nivessa.com right away and from the ERP product, so syncs don't bring
+     * it back. Old values kept in an admin snapshot.
+     */
+    public function wrongPhoto(Request $request)
+    {
+        if (!auth()->user()->can('product.update')) abort(403);
+        $business_id = (int) $request->session()->get('user.business_id');
+        $id = (int) $request->input('product_id');
+        $p = \DB::table('products')->where('business_id', $business_id)->where('id', $id)->first(['id', 'name', 'artist', 'image']);
+        if (!$p) return response()->json(['ok' => false, 'msg' => 'Product not found.'], 404);
+        $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/product-image-wrong', ['pos_product_id' => $id], 20);
+        if ($resp === null || ($resp['success'] ?? false) !== true) {
+            return response()->json(['ok' => false, 'msg' => $resp['message'] ?? 'Could not reach the website. Try again.'], 502);
+        }
+        try {
+            if ($p->image) \DB::table('products')->where('id', $p->id)->update(['image' => null, 'updated_at' => now()]);
+            \Storage::disk('local')->put('admin-snapshots/shelfcount-wrong-photo-' . now()->format('Y-m-d_His_u') . '.json', json_encode([
+                'user_id' => auth()->id(), 'product_id' => (int) $p->id, 'name' => ($p->artist ? $p->artist . ' - ' : '') . $p->name,
+                'old_erp_image' => $p->image, 'old_website_image' => $resp['old'] ?? null,
+            ], JSON_PRETTY_PRINT));
+        } catch (\Throwable $e) {
+            \Log::warning('Shelf count wrong photo ERP clear failed: ' . $e->getMessage());
+        }
+        return response()->json(['ok' => true]);
     }
 
     /**

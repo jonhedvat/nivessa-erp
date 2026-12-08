@@ -68,6 +68,11 @@
 .sc-nsave { margin-top: 6px; height: 40px; border-radius: 8px; border: 0; background: #1F1B16; color: #fff; font-size: 15px; font-weight: 700; padding: 0 14px; cursor: pointer; }
 .sc-prev { color: #8A4B00; font-weight: 700; }
 .sc-all { height: 44px; border-radius: 10px; border: 1px solid #2E6B2E; background: #fff; color: #2E6B2E; font-size: 14px; font-weight: 700; padding: 0 10px; cursor: pointer; margin-right: 6px; }
+.sc-ph { flex: none; width: 64px; text-align: center; }
+.sc-ph img, .sc-ph .sc-noph { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; background: #F1EADF; display: block; }
+.sc-ph .sc-noph { font-size: 11px; color: #6B6257; display: flex; align-items: center; justify-content: center; line-height: 1.2; }
+.sc-wph { margin-top: 4px; width: 64px; border: 1px solid #8E1B1B; border-radius: 6px; background: #fff; color: #8E1B1B; font-size: 11px; font-weight: 700; padding: 3px 0; cursor: pointer; }
+.sc-nosold { color: #B91C1C; font-weight: 800; }
 .sc-fixnote { background: #fff; border: 2px solid #1F1B16; border-left: 8px solid #1F1B16; border-radius: 10px; padding: 12px 16px; margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: #1F1B16; }
 </style>
 <div class="sc-wrap">
@@ -139,7 +144,8 @@
     }
     function row(i) {
         var n = count[i.id] || 0, none = touched[i.id] && !n;
-        return '<div class="sc-item' + (n ? ' seen' : '') + (none ? ' none' : '') + '" data-id="' + i.id + '"><div class="t">' + esc(label(i)) + '<div class="sc-small">' + (ids(i) ? ids(i) + ', ' : '') + (i.bin ? esc(i.bin) + ', ' : '') + 'ERP ' + (i.erp != null ? i.erp : '-') + (none ? ', marked none here' : (touched[i.id] ? '' : (i.cnt && i.cnt.recent && !elsewhere(i) ? '' : ', not counted yet'))) + '</div>'
+        return '<div class="sc-item' + (n ? ' seen' : '') + (none ? ' none' : '') + '" data-id="' + i.id + '">' + photo(i) + '<div class="t">' + esc(label(i))
+            + (i.nosold ? '<div class="sc-small sc-nosold">Artist never sold</div>' : '') + '<div class="sc-small">' + (ids(i) ? ids(i) + ', ' : '') + (i.bin ? esc(i.bin) + ', ' : '') + 'ERP ' + (i.erp != null ? i.erp : '-') + (none ? ', marked none here' : (touched[i.id] ? '' : (i.cnt && i.cnt.recent && !elsewhere(i) ? '' : ', not counted yet'))) + '</div>'
             + (i.days != null ? '<div class="sc-small">' + i.days + ' day' + (i.days === 1 ? '' : 's') + ' in store' + (i.days > 365 ? ' <span class="sc-old">⚠ Over 1 year: consider markdown or marketplaces</span>' : '') + '</div>' : '')
             + prevLine(i)
             + (moved[i.id] ? '<div class="sc-small sc-moved">Genre changed to ' + esc(moved[i.id]) + '</div>' : '')
@@ -150,6 +156,42 @@
             + (i.erp > 0 && i.erp <= 2 && !(touched[i.id] && n === Math.round(i.erp)) ? '<button class="sc-all" type="button">All here</button>' : '')
             + (!none ? '<button class="sc-all sc-zero" type="button">None</button>' : '')
             + '<input class="sc-n" type="number" inputmode="numeric" enterkeyhint="next" min="0" step="1" aria-label="Copies here" placeholder="#" value="' + (touched[i.id] ? n : '') + '"></div>';
+    }
+    // The photo nivessa.com shows (Jon 12/8). Wrong? Tap Wrong photo: it comes off the website right away.
+    var PH = {}, phAsked = {}, phTimer = null;
+    function photo(i) {
+        var p = PH[i.id];
+        if (p === undefined) return '<div class="sc-ph"><div class="sc-noph">...</div></div>';
+        if (!p || !p.img) return '<div class="sc-ph"><div class="sc-noph">' + (p && p.rejected ? 'Photo removed' : (p === null ? 'Not on website' : 'No photo')) + '</div></div>';
+        return '<div class="sc-ph"><a href="' + esc(p.img) + '" target="_blank" rel="noopener"><img src="' + esc(p.img) + '" alt="" loading="lazy"></a>'
+            + (CAN_EDIT ? '<button class="sc-wph" type="button">Wrong photo</button>' : '') + '</div>';
+    }
+    function needPhotos() {
+        var want = items.concat(extra).map(function (i) { return i.id; }).filter(function (id) { return id && !phAsked[id]; });
+        if (!want.length || phTimer) return;
+        phTimer = setTimeout(function () {
+            phTimer = null;
+            var batch = items.concat(extra).map(function (i) { return i.id; }).filter(function (id) { return id && !phAsked[id]; }).slice(0, 1500);
+            batch.forEach(function (id) { phAsked[id] = true; });
+            if (!batch.length) return;
+            fetch('/reports/shelf-count/photos?ids=' + batch.join(','), { headers: { 'Accept': 'application/json' } })
+                .then(function (r) { return r.json(); }).then(function (j) {
+                    batch.forEach(function (id) { PH[id] = j.ok ? ((j.data || {})[id] || null) : { img: null }; });
+                    render();
+                }, function () { batch.forEach(function (id) { PH[id] = { img: null }; }); render(); });
+        }, 50);
+    }
+    function wrongPhoto(btn) {
+        var id = +btn.closest('.sc-item').getAttribute('data-id'), f = document.getElementById('scFlash');
+        if (!confirm('Remove this photo from the website?')) return;
+        btn.disabled = true; btn.textContent = 'Removing...';
+        fetch('/reports/shelf-count/wrong-photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+            body: JSON.stringify({ product_id: id }) })
+            .then(function (r) { return r.json(); }).then(function (j) {
+                if (!j.ok) { btn.disabled = false; btn.textContent = 'Wrong photo'; f.className = 'sc-flash bad'; f.textContent = j.msg || 'Could not remove the photo.'; return; }
+                PH[id] = { img: null, rejected: true }; render();
+                f.className = 'sc-flash ok'; f.textContent = 'Photo removed from the website.';
+            }, function () { btn.disabled = false; btn.textContent = 'Wrong photo'; f.className = 'sc-flash bad'; f.textContent = 'Could not remove the photo. Check the connection.'; });
     }
     // Last saved count of this title at this store, and where (Jon 11/8).
     function elsewhere(i) { var c = i.cnt; return !!(c && c.recent && c.bin_key && c.bin_key !== BIN_KEY); }
@@ -226,6 +268,7 @@
         document.getElementById('scExtraH').style.display = shownX.length ? '' : 'none';
         document.getElementById('scExtra').innerHTML = shownX.map(row).join('');
         var seen = items.filter(function (i) { return count[i.id] > 0; }).length, done = items.filter(function (i) { return touched[i.id]; }).length;
+        needPhotos();
         document.getElementById('scProg').textContent = done + ' of ' + items.length + ' titles counted (' + seen + ' found). Counts save when you tap Done. Genre changes save right away.'
             + (findQ ? ' Showing ' + shown.length + ' matching "' + findQ + '".' : '');
     }
@@ -389,6 +432,7 @@
             qin.addEventListener('blur', function () { setQty(qin); });
             return;
         }
+        var wp = e.target.closest('.sc-wph'); if (wp) { wrongPhoto(wp); return; }
         var ns = e.target.closest('.sc-nsave'); if (ns) { saveName(ns.closest('.sc-nform')); return; }
         var eb = e.target.closest('.sc-edit'); if (eb) { var nid = +eb.closest('.sc-item').getAttribute('data-id'); naming = naming === nid ? null : nid; render(); var ni = document.querySelector('.sc-item[data-id="' + nid + '"] .sc-nart'); if (ni) ni.focus(); return; }
         var gb = e.target.closest('.sc-genre'); if (gb) { var gid = +gb.closest('.sc-item').getAttribute('data-id'); editing = editing === gid ? null : gid; render(); return; }

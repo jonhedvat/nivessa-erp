@@ -1302,6 +1302,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/shelf-count/barcode-info', 'ShelfCountController@barcodeInfo');
     Route::post('/reports/shelf-count/quick-add', 'ShelfCountController@quickAdd');
     Route::get('/reports/shelf-count/missing', 'ShelfCountController@missing');
+    Route::get('/reports/shelf-count/photos', 'ShelfCountController@photos');
+    Route::post('/reports/shelf-count/wrong-photo', 'ShelfCountController@wrongPhoto');
     Route::get('/reports/rsd-order', 'RsdOrderController@index');
     Route::get('/reports/rsd-order/ordered', 'RsdOrderController@ordered');
     Route::get('/reports/store-credit-audit', 'StoreCreditAuditController@index');
