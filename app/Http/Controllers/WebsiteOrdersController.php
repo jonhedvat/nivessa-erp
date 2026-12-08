@@ -1522,21 +1522,26 @@ class WebsiteOrdersController extends Controller
             if ($ok) {
                 $this->loadBinMap();
                 $erp = self::erpLocations(array_map(fn($o) => ['items' => array_map(fn($i) => ['product_id' => ['posProductId' => $i['pos_id'] ?? null]], $o['items'] ?? [])], $all));
-                $all = array_values(array_filter($all, function ($o) use ($erp, $storeSplit) {
-                    $live = array_filter($o['items'] ?? [], fn($i) => empty($i['cancelled']) && empty($i['gift']));
-                    if (!$live) return false;
-                    foreach ($live as $i) {
+                // Each item's store and spot, shown on the page so staff see why an order is in the list (Sarah, 2026-12-08)
+                foreach ($all as &$o) {
+                    foreach (($o['items'] ?? []) as $k => $i) {
+                        if (!empty($i['cancelled']) || !empty($i['gift'])) continue;
                         $pid = (int) ($i['pos_id'] ?? 0);
                         $parts = self::pullParts(['discogs_code' => $i['discogs_code'] ?? null, 'location' => ['zone' => (string) ($i['zone'] ?? '')], 'product_id' => ['posProductId' => $pid]], $pid ? ($erp[$pid] ?? null) : null);
                         $st = self::pullStore($parts['place']) ?: strtolower((string) ($i['ship_from'] ?? ''));
                         // The warehouse is in the Hollywood building
                         if ($st === 'warehouse') $st = 'hollywood';
                         // A "pico 12" bin is a Hollywood warehouse bin, not the Pico store (Sarah, 2026-12-08)
-                        foreach ([(string) ($i['discogs_code'] ?? ''), (string) ($parts['bin'] ?? ''), (string) (($pid ? ($erp[$pid]['bin'] ?? '') : ''))] as $bc) {
+                        foreach ([(string) ($i['discogs_code'] ?? ''), (string) ($parts['bin'] ?? ''), (string) ($pid ? ($erp[$pid]['bin'] ?? '') : '')] as $bc) {
                             if (preg_match('/^\s*pico\s*-?\s*#?\s*\d/i', $bc)) { $st = 'hollywood'; break; }
                         }
-                        if ($st === $storeSplit) return true;
+                        $o['items'][$k]['_store'] = $st;
+                        $o['items'][$k]['_spot'] = implode(' / ', array_filter([$parts['place'], $parts['area'], $parts['genre'], $parts['bin'] !== '' ? 'Bin ' . $parts['bin'] : ''], fn($x) => $x !== ''));
                     }
+                }
+                unset($o);
+                $all = array_values(array_filter($all, function ($o) use ($storeSplit) {
+                    foreach (($o['items'] ?? []) as $i) if (($i['_store'] ?? '') === $storeSplit) return true;
                     return false;
                 }));
                 $resp = ['success' => true, 'total' => count($all), 'data' => array_slice($all, ($page - 1) * $per, $per), 'statuses' => $resp['statuses'] ?? []];
