@@ -32,11 +32,13 @@
   .ao-pill.cancelled { background:#fecaca; color:#991b1b; }
   .ao-pill.pickup { background:#ddd6fe; color:#4c1d95; }
   .ao-pill.pickedup { background:#86efac; }
+  .ao-track input { width:170px; font-size:13px; padding:6px 8px; border:1px solid #d1d5db; border-radius:7px; box-sizing:border-box; margin-bottom:5px; display:block; }
+  .ao-track button { font-size:13px; padding:6px 12px; border:none; border-radius:7px; background:#1e3a8a; color:#fff; font-weight:700; }
 </style>
 <div class="ao-wrap">
   <a href="{{ route('website-orders.index') }}" style="color:#000;font-weight:600;">&larr; Back to Orders</a>
   <h1 style="margin-top:8px;">All Orders</h1>
-  <p class="lead">Every order ever placed, newest first: paid or not, shipped, cancelled, refunded, archived, duplicates too. Nothing is hidden here and nothing on this page changes an order.</p>
+  <p class="lead">Every order ever placed, newest first: paid or not, shipped, cancelled, refunded, archived, duplicates too. Nothing is hidden here. Type a tracking number on a shipping order to mark it shipped; the buyer gets the number.</p>
   <div class="ao-src">
     <a href="{{ route('website-orders.all', ['source' => 'website']) }}" class="{{ $source === 'website' ? 'on' : '' }}">Website</a>
     <a href="{{ route('website-orders.all', ['source' => 'discogs']) }}" class="{{ $source === 'discogs' ? 'on' : '' }}">Discogs</a>
@@ -123,7 +125,20 @@
                 @endif
               </td>
               <td style="white-space:nowrap;">{{ !empty($r['shipped_at']) ? \Carbon\Carbon::parse($r['shipped_at'])->setTimezone('America/Los_Angeles')->format('m/d/y') : '' }}</td>
-              <td style="font-size:12px;word-break:break-all;">{{ $r['tracking'] ?? '' }}</td>
+              <td style="font-size:12px;word-break:break-all;">
+                @if(!empty($r['tracking'])){{ $r['tracking'] }}
+                @elseif($aoFm === 'shipping' && !$aoCancelled && !$aoDead)
+                  {{-- Add tracking right here (Sarah, 2026-12-08): marks it shipped and the buyer gets the number --}}
+                  <form method="POST" class="ao-track" action="{{ $source === 'discogs' ? route('website-orders.shipDiscogs', ['id' => $r['id']]) : route('website-orders.updateStatus', $r['id']) }}"
+                        onsubmit="var b=this.querySelector('button'); b.disabled=true; b.textContent='Saving...';">
+                    @csrf
+                    @if($source === 'discogs')<input type="hidden" name="back" value="all">
+                    @else<input type="hidden" name="status" value="shipped"><input type="hidden" name="notify_customer" value="1">@endif
+                    <input type="text" name="tracking_number" required minlength="10" pattern="\s*[A-Za-z0-9\s]{10,48}\s*" title="Scan or paste the full tracking number from the label" placeholder="Tracking number">
+                    <button type="submit">{{ $aoShipped ? 'Add tracking' : 'Mark shipped' }}</button>
+                  </form>
+                @endif
+              </td>
             </tr>
           @empty
             <tr><td colspan="10" style="padding:20px;">No orders found.</td></tr>

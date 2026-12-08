@@ -747,7 +747,8 @@ class WebsiteOrdersController extends Controller
         if (!auth()->user()->can('product.create') && !auth()->user()->can('sell.create')) {
             abort(403, 'Unauthorized action.');
         }
-        $back = redirect()->route('website-orders.index', ['tab' => 'to_ship']);
+        // All Orders page has its own tracking box: send them back there (Sarah, 2026-12-08)
+        $back = $request->input('back') === 'all' ? redirect()->back() : redirect()->route('website-orders.index', ['tab' => 'to_ship']);
         if (!preg_match('/^[0-9]+-[0-9]+$/', $id)) {
             return $back->with('error', 'That is not a Discogs order id.');
         }
