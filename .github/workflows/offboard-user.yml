@@ -1,0 +1,95 @@
+# Offboard an employee: find users matching a name, and (mode=lock) set
+# status=inactive + allow_login=0, clear remember_token, revoke API tokens,
+# and delete their server sessions. Reversible from Users → Edit (Is active).
+
+name: Offboard user
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "First/last name or username to match"
+        required: true
+      mode:
+        description: "lookup (read-only) or lock"
+        required: true
+        default: lookup
+      user_ids:
+        description: "lock mode: comma-separated user ids to lock (must match the lookup)"
+        required: false
+        default: ""
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  offboard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1 || true
+
+      - name: Offboard
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          OB_NAME: ${{ github.event.inputs.name }}
+          OB_MODE: ${{ github.event.inputs.mode }}
+          OB_IDS: ${{ github.event.inputs.user_ids }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: OB_NAME,OB_MODE,OB_IDS
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export OB_NAME OB_MODE OB_IDS
+            php artisan tinker --no-ansi <<'PHP'
+            $name = trim(getenv('OB_NAME')); $mode = trim(getenv('OB_MODE'));
+            $ids = array_filter(array_map('intval', explode(',', (string) getenv('OB_IDS'))));
+            $q = App\User::withTrashed()->where(function ($w) use ($name) {
+                $w->where('first_name','like',"%$name%")->orWhere('last_name','like',"%$name%")
+                  ->orWhere('username','like',"%$name%")->orWhere('email','like',"%$name%");
+            });
+            $users = $q->get();
+            foreach ($users as $u) {
+                $last = DB::table('transactions')->where('created_by',$u->id)->max('created_at');
+                $tok = Schema::hasTable('oauth_access_tokens') ? DB::table('oauth_access_tokens')->where('user_id',$u->id)->where('revoked',0)->count() : 'n/a';
+                echo "id={$u->id} name={$u->first_name} {$u->last_name} username={$u->username} type={$u->user_type} status={$u->status} allow_login={$u->allow_login} deleted=".($u->deleted_at?:'no')." last_txn={$last} live_api_tokens={$tok}\n";
+            }
+            if ($mode !== 'lock') { echo "lookup only, nothing changed\n"; return; }
+            $match = $users->pluck('id')->all();
+            foreach ($ids as $id) {
+                if (!in_array($id, $match)) { echo "SKIP id=$id: not in lookup for '$name'\n"; continue; }
+                $u = App\User::withTrashed()->find($id);
+                $u->status = 'inactive'; $u->allow_login = 0; $u->remember_token = null; $u->save();
+                if (Schema::hasTable('oauth_access_tokens')) DB::table('oauth_access_tokens')->where('user_id',$id)->update(['revoked'=>1]);
+                if (Schema::hasTable('sessions')) DB::table('sessions')->where('user_id',$id)->delete();
+                $u->refresh();
+                echo "LOCKED id=$id status={$u->status} allow_login={$u->allow_login}\n";
+            }
+            PHP
+            if [ "$OB_MODE" = "lock" ] && [ -n "$OB_IDS" ]; then
+              # file-driver sessions: drop any session file holding a locked user's login id
+              for id in $(echo "$OB_IDS" | tr ',' ' '); do
+                n=$(grep -lE "login_web_[a-f0-9]+\";i:${id};" storage/framework/sessions/* 2>/dev/null | wc -l)
+                grep -lE "login_web_[a-f0-9]+\";i:${id};" storage/framework/sessions/* 2>/dev/null | xargs -r rm -f
+                echo "removed $n session files for user $id"
+              done
+            fi
+            echo "=== done ==="
