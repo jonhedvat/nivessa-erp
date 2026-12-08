@@ -13,9 +13,17 @@ use Illuminate\Support\Facades\Schema;
  * still shows on-hand at the store that sold it: those are probably already
  * gone from the shelf but still listed (and for sale online).
  *
- * Writes nothing.
+ * Report is read-only. The APPLY step (dry run unless --commit) lowers stock
+ * at the selling store for CLEAR matches only (score >= 90, 5+ points ahead
+ * of the runner-up) whose product still shows stock there, by the units sold,
+ * capped at what's on hand. Skips bulk items (> --max-on-hand at the store).
+ * Each sale line is applied once (storage/app/manual-sale-match-applied.json).
+ * --commit writes an undo snapshot (/admin/admin-action-history) and pushes
+ * the products to nivessa.com so they come off the site. Sale lines stay
+ * unlinked (product_id untouched).
  *
  *   php artisan sales:match-manual --days=90
+ *   php artisan sales:match-manual --days=90 --commit
  */
 class MatchManualSales extends Command
 {
@@ -24,7 +32,9 @@ class MatchManualSales extends Command
                             {--business=1 : business_id}
                             {--tol=1 : Price tolerance in dollars}
                             {--min=80 : Minimum match score (0-100) to list}
-                            {--any-category : Do not require the same category}';
+                            {--any-category : Do not require the same category}
+                            {--max-on-hand=10 : Apply: skip products with more than this many on hand at the store (bulk items like candy)}
+                            {--commit : Apply: lower stock for clear matches (default: dry run of the apply step)}';
 
     protected $description = 'READ-ONLY: manual sale lines that match a real product by artist/title + price.';
 
@@ -148,8 +158,108 @@ class MatchManualSales extends Command
         $this->line("  scanned:                      {$scanned}");
         $this->line('Matched to a product:          ' . count($hits) . ' (' . count(array_filter($hits, function ($h) { return $h['score'] >= 90 && $h['gap'] >= 5; })) . ' clear)');
         $this->line("  product still shows stock at the store that sold it: {$phantom} lines, ~{$phantomUnits} units, ~\$" . number_format($phantomValue, 2) . ' at list price');
-        $this->info('READ-ONLY — nothing was changed.');
+        $this->info('Report above is read-only.');
+        $this->applyStep($hits, $stock, $locs, $cats, (float) $this->option('max-on-hand'), (bool) $this->option('commit'), $biz);
         return 0;
+    }
+
+    private const APPLIED_FILE = 'manual-sale-match-applied.json';
+
+    private function applyStep(array $hits, array $stock, $locs, $cats, float $maxOnHand, bool $commit, int $biz): void
+    {
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $done = $disk->exists(self::APPLIED_FILE) ? array_flip(array_map('intval', json_decode($disk->get(self::APPLIED_FILE), true) ?: [])) : [];
+
+        // Group clear, not-yet-applied lines by product + store.
+        $groups = []; $alreadyDone = 0; $bulk = [];
+        foreach ($hits as $h) {
+            if (!($h['score'] >= 90 && $h['gap'] >= 5)) continue;
+            $ln = $h['line']; $p = $h['p'];
+            if (isset($done[(int) $ln->id])) { $alreadyDone++; continue; }
+            $here = $stock[$p->product_id][$ln->location_id] ?? 0.0;
+            if ($here <= 0) continue;
+            if ($here > $maxOnHand) { $bulk[$p->product_id . '@' . $ln->location_id] = trim(($p->artist ? $p->artist . ' / ' : '') . $p->name) . ' @ ' . ($locs[$ln->location_id] ?? $ln->location_id) . " ({$here} on hand)"; continue; }
+            $k = $p->product_id . '@' . $ln->location_id;
+            $g = $groups[$k] ?? ['p' => $p, 'loc' => (int) $ln->location_id, 'sold' => 0.0, 'line_ids' => [], 'sales' => []];
+            $g['sold'] += (float) $ln->qty;
+            $g['line_ids'][] = (int) $ln->id;
+            $g['sales'][] = substr($ln->transaction_date, 0, 10) . ' inv ' . $ln->invoice_no . ' "' . trim(($ln->product_artist ? $ln->product_artist . ' / ' : '') . $ln->product_name) . '" $' . number_format((float) $ln->price, 2);
+            $groups[$k] = $g;
+        }
+
+        // Pick the stock rows to lower (variation holding the most there first).
+        $plan = [];
+        foreach ($groups as $g) {
+            $left = $g['sold'];
+            $vlds = DB::table('variation_location_details')->where('product_id', $g['p']->product_id)->where('location_id', $g['loc'])
+                ->where('qty_available', '>', 0)->orderByDesc('qty_available')->get(['id', 'qty_available']);
+            $rows = [];
+            foreach ($vlds as $v) {
+                if ($left <= 0) break;
+                $take = min($left, (float) $v->qty_available);
+                $rows[] = ['vld_id' => (int) $v->id, 'old' => (float) $v->qty_available, 'new' => (float) $v->qty_available - $take];
+                $left -= $take;
+            }
+            if ($rows) $plan[] = $g + ['rows' => $rows];
+        }
+
+        $this->line(str_repeat('=', 72));
+        $this->line('APPLY STEP — ' . ($commit ? 'COMMIT (lowering stock)' : 'DRY RUN (nothing changed; re-run with commit to apply)'));
+        $this->line('Clear matches only (score >= 90, 5+ ahead of runner-up), product still on hand at the selling store, <= ' . $maxOnHand . ' on hand there.');
+        $units = 0.0;
+        foreach ($plan as $g) {
+            $old = array_sum(array_column($g['rows'], 'old')); $new = array_sum(array_column($g['rows'], 'new'));
+            $units += $old - $new;
+            $p = $g['p'];
+            $this->line(sprintf('APPLY|%d|%s|%s|%s|%s|%s|%s', $p->product_id, str_replace('|', '/', trim(($p->artist ? $p->artist . ' / ' : '') . $p->name)),
+                $cats[$p->category_id] ?? '', $locs[$g['loc']] ?? $g['loc'], $this->fmtQ($old) . ' -> ' . $this->fmtQ($new), number_format((float) $p->price, 2),
+                str_replace('|', '/', implode(' ; ', $g['sales']))));
+        }
+        $this->line('Products: ' . count($plan) . ', units lowered: ' . $this->fmtQ($units) . ", lines already applied earlier: {$alreadyDone}");
+        if ($bulk) { $this->line('Skipped bulk items (too many on hand to be a phantom copy):'); foreach ($bulk as $b) $this->line('  ' . $b); }
+
+        if (!$commit || !$plan) return;
+
+        $snapshot = []; $touched = []; $newDone = [];
+        DB::beginTransaction();
+        try {
+            foreach ($plan as $g) {
+                foreach ($g['rows'] as $i => $r) {
+                    $n = DB::table('variation_location_details')->where('id', $r['vld_id'])->whereRaw('ABS(qty_available - ?) < 0.001', [$r['old']])
+                        ->update(['qty_available' => $r['new'], 'updated_at' => now()]);
+                    if (!$n) continue; // changed since we read it — leave it alone
+                    $snapshot[] = $r + ['product_id' => (int) $g['p']->product_id, 'location_id' => $g['loc'], 'line_ids' => $i === 0 ? $g['line_ids'] : []];
+                    $touched[(int) $g['p']->product_id] = true;
+                }
+                foreach ($g['line_ids'] as $lid) $newDone[] = $lid;
+            }
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            $this->error('Failed, nothing changed: ' . $e->getMessage());
+            return;
+        }
+
+        $disk->put(self::APPLIED_FILE, json_encode(array_values(array_unique(array_merge(array_keys($done), $newDone)))));
+        $key = 'manual-sale-match-' . now()->format('Y-m-d_His');
+        $disk->put("admin-snapshots/{$key}.json", json_encode([
+            'timestamp' => now()->toDateTimeString(), 'action' => 'manual-sale-match', 'business_id' => $biz,
+            'direction' => count($touched) . ' product(s) sold as manual items → stock lowered', 'rows' => $snapshot,
+        ], JSON_PRETTY_PRINT));
+        if ($touched && Schema::hasTable('product_stock_cache')) DB::table('product_stock_cache')->whereIn('product_id', array_keys($touched))->delete();
+        try {
+            $n = new \App\Services\NivessaStockNotifier();
+            foreach (array_chunk(array_keys($touched), 100) as $chunk) $n->push($chunk);
+            $this->line('Pushed ' . count($touched) . ' product(s) to nivessa.com.');
+        } catch (\Throwable $e) {
+            $this->error('Website push failed (nightly sync will catch up): ' . $e->getMessage());
+        }
+        $this->info('COMMIT complete — lowered stock on ' . count($touched) . " product(s). Snapshot {$key}; undo at /admin/admin-action-history.");
+    }
+
+    private function fmtQ($n): string
+    {
+        return rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.');
     }
 
     private function pool(int $biz, string $needle, int $catId, bool $prodDeleted)

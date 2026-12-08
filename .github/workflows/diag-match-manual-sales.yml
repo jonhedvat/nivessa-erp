@@ -2,8 +2,10 @@
 # match a real product — near-identical artist/title, same category, price
 # within $1 — plus whether that product still shows stock at the store that
 # sold it (probably gone from the shelf but still listed / for sale online).
-# Runs `php artisan sales:match-manual`. Writes nothing.
-name: Diag match manual sales to products
+# Runs `php artisan sales:match-manual`. Report is read-only; the apply step
+# is a DRY RUN unless "commit" is ticked, which lowers stock for clear matches
+# (undo at /admin/admin-action-history) and pushes them off nivessa.com.
+name: Match manual sales to products
 
 on:
   workflow_dispatch:
@@ -24,9 +26,14 @@ on:
         description: "Don't require the same category"
         type: boolean
         default: false
+      commit:
+        description: 'Lower stock for the clear matches? (unchecked = dry run)'
+        type: boolean
+        default: false
 
 concurrency:
-  group: production-diag
+  # Shares the deploy group so a commit run can't race a deploy.
+  group: production-deploy
   cancel-in-progress: false
 
 jobs:
@@ -39,7 +46,7 @@ jobs:
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
         run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
 
-      - name: Run sales:match-manual (read-only)
+      - name: Run sales:match-manual
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.DEPLOY_HOST }}
@@ -53,6 +60,7 @@ jobs:
             cd /www/playlist.nivessa.com/app || { echo "cd failed"; exit 0; }
             EXTRA=""
             if [ "${{ github.event.inputs.any_category }}" = "true" ]; then EXTRA="--any-category"; fi
+            if [ "${{ github.event.inputs.commit }}" = "true" ]; then EXTRA="$EXTRA --commit"; echo "=== COMMIT run ==="; else echo "=== DRY RUN ==="; fi
             php -d memory_limit=1G artisan sales:match-manual --days="${{ github.event.inputs.days }}" --tol="${{ github.event.inputs.tol }}" --min="${{ github.event.inputs.min }}" $EXTRA 2>&1
             code=$?
             echo "=== artisan exit code: $code ==="

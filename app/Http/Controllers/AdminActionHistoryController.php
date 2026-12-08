@@ -293,7 +293,7 @@ class AdminActionHistoryController extends Controller
         // row's original owner before a wrong-login reassignment. Undo restores
         // user_id, but only if it still points at the to-user (so a later manual
         // change isn't clobbered).
-        $supportedActions = ['purchase-price-mismatch', 'cost-price-rules', 'future-product-dates', 'fix-imported-dates', 'fix-in-store-sold-dates', 'fix-web-sync-times', 'bfc-receive', 'qb-expense-import', 'whatnot-statement-import', 'force-close-register', 'delete-register', 'reassign-register-user', 'adjust-register-opening', 'store-credit-split', 'void-duplicate-sale', 'move-sale-location', 'backfill-cash-buys', 'update-product-cost', 'apply-legacy-store-credit', 'reassign-user-created-by', 'remove-label-duplicates', 'ring-backfill', 'merge-categories', 'merge-products', 'merge-products-bulk', 'product-name-cleanup', 'product-quote-cleanup', 'backfill-artist-from-name', 'backfill-genre-from-discogs', 'events-update', 'events-delete', 'events-import', 'reassign-import-location', 'nivessa-sheet-import', 'remove-register-overlap', 'recategorize-audio-gear', 'zero-retired-stock', 'zero-bootleg-stock', 'zero-supplier-stock', 'zero-import-duplicate-stock', 'zero-single-product-stock', 'remove-location-stock-cleanup', 'orphaned-location-stock-backfill', 'fix-wrong-barcode-sku', 'legacy-listing-retire', 'discogs-link-barcode', 'set-real-barcode', 'set-merge-price', 'set-merge-stock', 'shelf-count'];
+        $supportedActions = ['purchase-price-mismatch', 'cost-price-rules', 'future-product-dates', 'fix-imported-dates', 'fix-in-store-sold-dates', 'fix-web-sync-times', 'bfc-receive', 'qb-expense-import', 'whatnot-statement-import', 'force-close-register', 'delete-register', 'reassign-register-user', 'adjust-register-opening', 'store-credit-split', 'void-duplicate-sale', 'move-sale-location', 'backfill-cash-buys', 'update-product-cost', 'apply-legacy-store-credit', 'reassign-user-created-by', 'remove-label-duplicates', 'ring-backfill', 'merge-categories', 'merge-products', 'merge-products-bulk', 'product-name-cleanup', 'product-quote-cleanup', 'backfill-artist-from-name', 'backfill-genre-from-discogs', 'events-update', 'events-delete', 'events-import', 'reassign-import-location', 'nivessa-sheet-import', 'remove-register-overlap', 'recategorize-audio-gear', 'zero-retired-stock', 'zero-bootleg-stock', 'zero-supplier-stock', 'zero-import-duplicate-stock', 'zero-single-product-stock', 'remove-location-stock-cleanup', 'orphaned-location-stock-backfill', 'fix-wrong-barcode-sku', 'legacy-listing-retire', 'discogs-link-barcode', 'set-real-barcode', 'set-merge-price', 'set-merge-stock', 'shelf-count', 'manual-sale-match'];
         if (!in_array($action, $supportedActions, true)) {
             return redirect('/admin/admin-action-history')
                 ->with('status', ['success' => 0, 'msg' => "Don't know how to undo action: " . $action]);
@@ -553,6 +553,28 @@ class AdminActionHistoryController extends Controller
         // that copied one release's barcode onto several different titles).
         // Undo restores old_sku, but only if the row still carries the SKU we
         // set (so it isn't clobbered by a later manual edit).
+        // manual-sale-match (sales:match-manual --commit): put back stock that
+        // was lowered for manual POS sales matched to a product, unless it
+        // changed again since; un-mark those sale lines so a later run can
+        // pick them up again.
+        if ($action === 'manual-sale-match') {
+            $restored = 0; $skipped = 0; $touched = []; $freed = [];
+            foreach ($data['rows'] as $row) {
+                $n = DB::table('variation_location_details')->where('id', (int) $row['vld_id'])
+                    ->whereRaw('ABS(qty_available - ?) < 0.001', [(float) $row['new']])
+                    ->update(['qty_available' => (float) $row['old']]);
+                if ($n) { $restored++; $touched[] = (int) $row['product_id']; foreach ($row['line_ids'] ?? [] as $lid) $freed[(int) $lid] = true; }
+                else { $skipped++; }
+            }
+            $file = 'manual-sale-match-applied.json';
+            $done = Storage::disk('local')->exists($file) ? (json_decode(Storage::disk('local')->get($file), true) ?: []) : [];
+            $done = array_values(array_filter($done, function ($id) use ($freed) { return !isset($freed[(int) $id]); }));
+            Storage::disk('local')->put($file, json_encode($done));
+            if ($touched && \Schema::hasTable('product_stock_cache')) DB::table('product_stock_cache')->whereIn('product_id', $touched)->delete();
+            try { if ($touched) (new \App\Services\NivessaStockNotifier())->push(array_values(array_unique($touched))); } catch (\Throwable $e) {}
+            return redirect('/admin/admin-action-history')->with('status', ['success' => 1, 'msg' => "Put back stock on {$restored} product(s)" . ($skipped ? "; skipped {$skipped} that changed since." : '.')]);
+        }
+
         // shelf-count: put back the stock from before each count that day,
         // newest first, unless it changed again since.
         if ($action === 'shelf-count') {
