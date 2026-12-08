@@ -688,6 +688,16 @@ class ShelfCountController extends Controller
                     $x->whereRaw("TRIM(LEADING '0' FROM REPLACE(REPLACE(p.sku,' ',''),'-','')) = ?", [$key])
                       ->orWhereRaw("TRIM(LEADING '0' FROM REPLACE(REPLACE(va.sub_sku,' ',''),'-','')) = ?", [$key]);
                 })->select('p.id', 'p.name', 'p.artist', 'p.sku')->distinct()->limit(5)->get();
+        } elseif (preg_match('/\d/', $q) && mb_strlen($q) <= 30 && preg_match('/^[A-Za-z0-9 .\/_#-]+$/', $q)
+            && ($code = strtoupper(preg_replace('/[\s-]+/', '', ltrim($q, '#')))) !== ''
+            && ($rows = \DB::table('products as p')->join('variations as va', 'va.product_id', '=', 'p.id')
+                ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->whereNull('va.deleted_at')
+                ->where(function ($x) use ($code) {
+                    // Nivessa SKU stickers with letters (EKS-75022, BSK 3558, Jon 12/8) used to fall to the title search.
+                    $x->whereRaw("UPPER(REPLACE(REPLACE(va.sub_sku,' ',''),'-','')) = ?", [$code])
+                      ->orWhereRaw("UPPER(REPLACE(REPLACE(p.sku,' ',''),'-','')) = ?", [$code]);
+                })->select('p.id', 'p.name', 'p.artist', 'p.sku')->distinct()->limit(5)->get())->count()) {
+            // matched by SKU
         } else {
             $words = array_filter(preg_split('/\s+/', mb_strtolower($q)), function ($w) { return mb_strlen($w) >= 2; });
             if (!$words) return response()->json(['items' => []]);

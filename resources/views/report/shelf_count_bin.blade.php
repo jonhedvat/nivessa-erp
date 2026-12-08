@@ -85,7 +85,7 @@
             <li>Go down the list as you flip through the bin.</li>
             <li>Tap <b>All here</b>, or type how many you see.</li>
             <li><b>If a title shows in a bin in the ERP but it is not physically there, please tap None to mark it 0.</b></li>
-            <li>Record not on the list? Scan it.</li>
+            <li>Record not on the list? Scan its barcode or type the Nivessa SKU from its sticker (like EKS-75022) in the box and press Enter. It gets added and counted here.</li>
             <li>If a record was already counted in another bin this week, or you have more than the ERP says, it asks you first so nothing gets counted twice.</li>
             @can('product.update')<li>Title or artist spelled wrong? Tap <b>Edit</b> on that record, fix it and tap Save. It saves right away and updates the website.</li>@endcan
             @if(count((array) $genres))<li>Wrong genre? Tap <b>Genre</b> on that record and pick the right one. It saves right away.</li>@endif
@@ -94,7 +94,7 @@
     </div>
     <div class="sc-sticky">
     <div class="sc-scan">
-        <input id="scQ" type="text" placeholder="Record not on the list? Scan it here" autocomplete="off">
+        <input id="scQ" type="text" placeholder="Not on the list? Scan or type its Nivessa SKU" autocomplete="off">
         <button class="sc-btn light" id="scCamBtn" type="button">Camera</button>
     </div>
     <div class="sc-find">
@@ -518,11 +518,11 @@
         q = q.trim(); if (!q) return;
         clearChoices();
         beepOk();
-        var digits = q.replace(/[\s-]/g, '');
-        // Barcode already in this bin: count it without a server call.
-        if (/^\d{4,14}$/.test(digits)) {
+        var digits = q.replace(/^#/, '').replace(/[\s-]/g, '').toUpperCase();
+        // Barcode or Nivessa SKU already in this bin (letters too, e.g. EKS-75022): count it without a server call.
+        if (/\d/.test(digits) && /^[A-Z0-9.\/_#]{3,30}$/.test(digits)) {
             var key = digits.replace(/^0+/, '');
-            var hit = items.concat(extra).filter(function (i) { return [i.sku, i.nsku].some(function (s) { return String(s || '').replace(/[\s-]/g, '').replace(/^0+/, '') === key; }); });
+            var hit = items.concat(extra).filter(function (i) { return [i.sku, i.nsku].some(function (s) { return String(s || '').replace(/[\s-]/g, '').toUpperCase().replace(/^0+/, '') === key; }); });
             if (hit.length === 1) { bump(hit[0], 1); return; }
         }
         fetch('/reports/shelf-count/lookup?location_id=' + LOC + '&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
