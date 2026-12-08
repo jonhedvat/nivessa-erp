@@ -26,6 +26,10 @@ on:
         description: "Don't require the same category"
         type: boolean
         default: false
+      exclude:
+        description: 'Product ids to leave alone (comma-separated)'
+        required: false
+        default: ""
       commit:
         description: 'Lower stock for the clear matches? (unchecked = dry run)'
         type: boolean
@@ -60,6 +64,8 @@ jobs:
             cd /www/playlist.nivessa.com/app || { echo "cd failed"; exit 0; }
             EXTRA=""
             if [ "${{ github.event.inputs.any_category }}" = "true" ]; then EXTRA="--any-category"; fi
+            EXCL="${{ github.event.inputs.exclude }}"
+            if [ -n "$EXCL" ]; then EXTRA="$EXTRA --exclude=$EXCL"; fi
             if [ "${{ github.event.inputs.commit }}" = "true" ]; then EXTRA="$EXTRA --commit"; echo "=== COMMIT run ==="; else echo "=== DRY RUN ==="; fi
             php -d memory_limit=1G artisan sales:match-manual --days="${{ github.event.inputs.days }}" --tol="${{ github.event.inputs.tol }}" --min="${{ github.event.inputs.min }}" $EXTRA 2>&1
             code=$?

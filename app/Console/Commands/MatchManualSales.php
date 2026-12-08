@@ -34,6 +34,7 @@ class MatchManualSales extends Command
                             {--min=80 : Minimum match score (0-100) to list}
                             {--any-category : Do not require the same category}
                             {--max-on-hand=10 : Apply: skip products with more than this many on hand at the store (bulk items like candy)}
+                            {--exclude= : Apply: comma-separated product ids to leave alone}
                             {--commit : Apply: lower stock for clear matches (default: dry run of the apply step)}';
 
     protected $description = 'READ-ONLY: manual sale lines that match a real product by artist/title + price.';
@@ -172,10 +173,12 @@ class MatchManualSales extends Command
 
         // Group clear, not-yet-applied lines by product + store.
         $groups = []; $alreadyDone = 0; $bulk = [];
+        $exclude = array_flip(array_filter(array_map('intval', explode(',', (string) $this->option('exclude')))));
         foreach ($hits as $h) {
             if (!($h['score'] >= 90 && $h['gap'] >= 5)) continue;
             $ln = $h['line']; $p = $h['p'];
             if (isset($done[(int) $ln->id])) { $alreadyDone++; continue; }
+            if (isset($exclude[(int) $p->product_id])) continue;
             $here = $stock[$p->product_id][$ln->location_id] ?? 0.0;
             if ($here <= 0) continue;
             if ($here > $maxOnHand) { $bulk[$p->product_id . '@' . $ln->location_id] = trim(($p->artist ? $p->artist . ' / ' : '') . $p->name) . ' @ ' . ($locs[$ln->location_id] ?? $ln->location_id) . " ({$here} on hand)"; continue; }
