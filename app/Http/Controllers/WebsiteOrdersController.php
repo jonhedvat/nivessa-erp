@@ -1535,13 +1535,15 @@ class WebsiteOrdersController extends Controller
                         foreach ([(string) ($i['discogs_code'] ?? ''), (string) ($parts['bin'] ?? ''), (string) ($pid ? ($erp[$pid]['bin'] ?? '') : '')] as $bc) {
                             if (preg_match('/^\s*pico\s*-?\s*#?\s*\d/i', $bc)) { $st = 'hollywood'; break; }
                         }
+                        // Stocked at both ("Hollywood Store or Pico Store"): counts for both stores
+                        if ($st !== 'hollywood' && stripos($parts['place'], 'pico') !== false && preg_match('/hollywood|warehouse/i', $parts['place'])) $st = 'both';
                         $o['items'][$k]['_store'] = $st;
                         $o['items'][$k]['_spot'] = implode(' / ', array_filter([$parts['place'], $parts['area'], $parts['genre'], $parts['bin'] !== '' ? 'Bin ' . $parts['bin'] : ''], fn($x) => $x !== ''));
                     }
                 }
                 unset($o);
                 $all = array_values(array_filter($all, function ($o) use ($storeSplit) {
-                    foreach (($o['items'] ?? []) as $i) if (($i['_store'] ?? '') === $storeSplit) return true;
+                    foreach (($o['items'] ?? []) as $i) if (in_array($i['_store'] ?? '', [$storeSplit, 'both'], true)) return true;
                     return false;
                 }));
                 $resp = ['success' => true, 'total' => count($all), 'data' => array_slice($all, ($page - 1) * $per, $per), 'statuses' => $resp['statuses'] ?? []];

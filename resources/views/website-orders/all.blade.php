@@ -95,7 +95,7 @@
               <td class="ao-items">
                 @foreach(($r['items'] ?? []) as $it)
                   @php $aoLine = ($it['qty'] > 1 ? $it['qty'] . ' x ' : '') . $it['name'] . (!empty($it['artist']) ? ' - ' . $it['artist'] : '') . (!empty($it['price']) ? ' ($' . number_format((float) $it['price'], 2) . ')' : ''); @endphp
-                  <div>@if(!empty($it['cancelled']))<s>{{ $aoLine }}</s> cancelled @else{{ $aoLine }}@endif @if(isset($it['_store']))<div style="font-size:12px;">{{ $it['_store'] === 'pico' ? 'Pico' : ($it['_store'] === 'hollywood' ? 'Hollywood' : 'Spot unknown') }}{{ !empty($it['_spot']) ? ': ' . $it['_spot'] : '' }}</div>@endif</div>
+                  <div>@if(!empty($it['cancelled']))<s>{{ $aoLine }}</s> cancelled @else{{ $aoLine }}@endif @if(isset($it['_store']))<div style="font-size:12px;">{{ $it['_store'] === 'pico' ? 'Pico' : ($it['_store'] === 'hollywood' ? 'Hollywood' : ($it['_store'] === 'both' ? 'Pico or Hollywood' : 'Spot unknown')) }}{{ !empty($it['_spot']) ? ': ' . $it['_spot'] : '' }}</div>@endif</div>
                 @endforeach
               </td>
               <td style="font-weight:700;">${{ number_format((float) ($r['total'] ?? 0), 2) }}</td>
