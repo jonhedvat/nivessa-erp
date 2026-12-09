@@ -125,7 +125,7 @@
     var csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     var LOC = {{ (int) $loc }}, KIND = @json($kind), CAN_ADD = {{ auth()->user()->can('product.create') ? 'true' : 'false' }}, CAN_EDIT = {{ auth()->user()->can('product.update') ? 'true' : 'false' }};
     var items = @json($items);
-    var GENRES = @json($genres), SUB = {{ (int) $sub }};
+    var GENRES = @json($genres), SUB = {{ (int) $sub }}, VINYL = @json($vinylCats ?? []);
     var BIN_KEY = @json($binKey), BIN_LABEL = @json($binLabel);
     var byId = {}, count = {}, touched = {}, extra = [], moved = {}, editing = null, naming = null, renamed = {};
     // another: said "another copy" for a title counted in a different bin; overOk: highest count okayed above the ERP.
@@ -181,17 +181,31 @@
                 }, function () { batch.forEach(function (id) { PH[id] = { img: null }; }); render(); });
         }, 50);
     }
+    // Used/sealed vinyl (Jon 12/9): ask for the right Discogs release, then import its cover.
+    function releaseId(v) { var m = String(v || '').match(/release\/(\d+)/i) || String(v || '').trim().replace(/^\[?r/i, '').match(/^(\d+)\]?$/); return m ? +m[1] : 0; }
+    function itemById(id) { return items.concat(extra).filter(function (i) { return i.id === id; })[0]; }
     function wrongPhoto(btn) {
-        var id = +btn.closest('.sc-item').getAttribute('data-id'), f = document.getElementById('scFlash');
-        if (!confirm('Remove this photo from the website?')) return;
-        btn.disabled = true; btn.textContent = 'Removing...';
-        fetch('/reports/shelf-count/wrong-photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-            body: JSON.stringify({ product_id: id }) })
-            .then(function (r) { return r.json(); }).then(function (j) {
-                if (!j.ok) { btn.disabled = false; btn.textContent = 'Wrong photo'; f.className = 'sc-flash bad'; f.textContent = j.msg || 'Could not remove the photo.'; return; }
-                PH[id] = { img: null, rejected: true }; render();
-                f.className = 'sc-flash ok'; f.textContent = 'Photo removed from the website.';
-            }, function () { btn.disabled = false; btn.textContent = 'Wrong photo'; f.className = 'sc-flash bad'; f.textContent = 'Could not remove the photo. Check the connection.'; });
+        var id = +btn.closest('.sc-item').getAttribute('data-id'), f = document.getElementById('scFlash'), it = itemById(id), rid = 0;
+        if (it && VINYL.indexOf(+it.cat) !== -1) {
+            var v = prompt('Wrong photo. Paste the Discogs release ID or link for this exact record and we\'ll import the right cover.\n\nLeave blank to just remove the photo.', '');
+            if (v === null) return;
+            if (String(v).trim() !== '') { rid = releaseId(v); if (!rid) { f.className = 'sc-flash bad'; f.textContent = 'That is not a Discogs release ID or link (example: discogs.com/release/1234567).'; return; } }
+        } else if (!confirm('Remove this photo from the website?')) return;
+        btn.disabled = true; btn.textContent = rid ? 'Importing...' : 'Removing...';
+        var fail = function (msg) { btn.disabled = false; btn.textContent = 'Wrong photo'; f.className = 'sc-flash bad'; f.textContent = msg; };
+        var post = function (url, body) { return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); };
+        post('/reports/shelf-count/wrong-photo', { product_id: id }).then(function (j) {
+            if (!j.ok) return fail(j.msg || 'Could not remove the photo.');
+            PH[id] = { img: null, rejected: true };
+            if (!rid) { render(); f.className = 'sc-flash ok'; f.textContent = 'Photo removed from the website.'; return; }
+            render(); f.className = 'sc-flash'; f.textContent = 'Old photo removed. Importing the cover from Discogs release ' + rid + '...';
+            return post('/product/' + id + '/discogs-release-id', { release_id: rid }).then(function (k) {
+                var got = k && k.success && (k.imported || []).indexOf('cover art') !== -1;
+                if (!got) { f.className = 'sc-flash bad'; f.textContent = 'Old photo removed, but no cover came from Discogs release ' + rid + (k && k.msg ? ' (' + k.msg + ')' : '') + '.'; return; }
+                f.className = 'sc-flash ok'; f.textContent = 'New cover imported from Discogs' + (k.release_label ? ': ' + k.release_label : '') + '. It is on the website now.';
+                delete PH[id]; delete phAsked[id]; needPhotos(); render();
+            }, function () { f.className = 'sc-flash bad'; f.textContent = 'Old photo removed, but the Discogs import did not go through. Check the connection.'; });
+        }, function () { fail('Could not remove the photo. Check the connection.'); });
     }
     // Last saved count of this title at this store, and where (Jon 11/8).
     function elsewhere(i) { var c = i.cnt; return !!(c && c.recent && c.bin_key && c.bin_key !== BIN_KEY); }

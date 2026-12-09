@@ -389,9 +389,12 @@ class ShelfCountController extends Controller
             }
         }
         $sp = self::skuPrice($items->pluck('id')->map(function ($x) { return (int) $x; })->all());
+        // Used + sealed vinyl: Wrong photo asks for the Discogs release id and imports its cover (Jon 12/9).
+        $vinylCats = \DB::table('categories')->where('business_id', $business_id)->whereNull('deleted_at')->where('parent_id', 0)
+            ->whereIn('name', ['Vinyl - Used', 'Vinyl - Sealed', 'Used Vinyl', 'Sealed Vinyl'])->pluck('id')->map(function ($x) { return (int) $x; })->values()->all();
         $neverSold = $this->neverSoldArtists($business_id, $loc, $items->pluck('artist')->all());
         return view('report.shelf_count_bin', ['locations' => $locations, 'loc' => $loc, 'kind' => $kind, 'kindLabel' => $labels[$kind],
-            'name' => $name, 'sub' => $sub, 'genres' => (object) $genres,
+            'name' => $name, 'sub' => $sub, 'genres' => (object) $genres, 'vinylCats' => $vinylCats,
             'items' => $items->map(function ($i) use ($counted, $sp, $neverSold) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'bin' => (string) ($i->bin_position ?? ''), 'erp' => (float) $i->qty, 'cat' => (int) $i->category_id, 'cnt' => self::prevCount($counted[(int) $i->id] ?? null),
                 // Artist has never sold at this store (Jon 12/8).
                 'nosold' => isset($neverSold[mb_strtolower(trim((string) $i->artist))]),
