@@ -120,8 +120,9 @@ class BackfillSpendRewards extends Command
             $this->line(str_repeat('-', 64));
         }
 
-        $this->line('Top ' . min(25, count($rows)) . ' by credit:');
-        foreach (array_slice($rows, 0, 25) as $r) {
+        // List everyone (was top 25 only) so the full grant list can be reviewed.
+        $this->line('All ' . count($rows) . ' by credit:');
+        foreach ($rows as $r) {
             $this->line($line($r));
         }
 
