@@ -55,14 +55,18 @@ class SpendRewardService
 
     /**
      * Cumulative qualifying pre-tax spend for a contact since $start.
-     * = SUM(total_before_tax) − store credit used, over final sell transactions.
+     * = SUM(total_before_tax) − store credit used, over final, PAID sell transactions.
      */
     public function qualifyingSpend($businessId, $contactId, $start)
     {
         $sales = Transaction::where('business_id', $businessId)
             ->where('contact_id', $contactId)
             ->where('type', 'sell')
-            ->where('status', 'final');
+            ->where('status', 'final')
+            // Only sales actually paid for. Unpaid ('due') sales — e.g. 11
+            // duplicate copies of one unpaid $508 web order on contact #1579 —
+            // were inflating cumulative spend (2026-12-08).
+            ->where('payment_status', 'paid');
         if ($start) {
             $sales->whereDate('transaction_date', '>=', $start);
         }
@@ -75,7 +79,8 @@ class SpendRewardService
                 $t->where('business_id', $businessId)
                     ->where('contact_id', $contactId)
                     ->where('type', 'sell')
-                    ->where('status', 'final');
+                    ->where('status', 'final')
+                    ->where('payment_status', 'paid');
                 if ($start) {
                     $t->whereDate('transaction_date', '>=', $start);
                 }
