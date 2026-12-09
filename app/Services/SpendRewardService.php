@@ -28,6 +28,56 @@ use Illuminate\Support\Facades\Schema;
  */
 class SpendRewardService
 {
+    /** @var array<int,bool> contact ids waiting for a reward check this request */
+    protected static $pending = [];
+    protected static $flushRegistered = false;
+
+    /**
+     * Sarah 2026-12-08: check this customer's reward once the current request
+     * (or artisan command) finishes. Called from the Transaction saved hook
+     * (AppServiceProvider) so EVERY way a sale is saved — POS, sale edits,
+     * parked/draft sales finished later, a payment that turns a sale 'paid',
+     * website/eBay/Discogs syncs, customer reassignment — grants credit
+     * straight away, not just a brand-new register sale. Deferring to the end
+     * of the request means the sale's payment rows (incl. store credit used)
+     * are already saved, so they're subtracted correctly. Recompute is
+     * idempotent, so extra checks never double-pay.
+     */
+    public static function queue($contactId)
+    {
+        $contactId = (int) $contactId;
+        if ($contactId <= 0) {
+            return;
+        }
+        static::$pending[$contactId] = true;
+        if (!static::$flushRegistered) {
+            static::$flushRegistered = true;
+            app()->terminating(function () {
+                static::flushPending();
+            });
+        }
+    }
+
+    public static function flushPending()
+    {
+        $ids = array_keys(static::$pending);
+        static::$pending = [];
+        if (!$ids) {
+            return;
+        }
+        $service = app(static::class);
+        foreach ($ids as $id) {
+            try {
+                $contact = Contact::find($id);
+                if ($contact) {
+                    $service->applyForContact($contact);
+                }
+            } catch (\Throwable $e) {
+                \Log::error('Deferred spend reward failed for contact ' . $id . ': ' . $e->getMessage());
+            }
+        }
+    }
+
     /**
      * Resolve the reward config for a business. Returns null when the feature
      * is off / mis-configured (caller should then grant nothing).
@@ -135,6 +185,14 @@ class SpendRewardService
 
         if (!$contact || $contact->is_default == 1) {
             $out['skipped'] = 'walk_in';
+            return $out;
+        }
+
+        // Throwaway "Website Customer" placeholders (web-order-…@nivessa.com)
+        // get merged into the real buyer later; crediting them would double-pay
+        // after the merge, since the ledger rows stay on the placeholder.
+        if (stripos((string) $contact->email, 'web-order-') === 0 && stripos((string) $contact->email, '@nivessa.com') !== false) {
+            $out['skipped'] = 'web_placeholder';
             return $out;
         }
 

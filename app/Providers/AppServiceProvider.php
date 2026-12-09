@@ -24,6 +24,23 @@ class AppServiceProvider extends ServiceProvider
         ini_set('memory_limit', '-1');
         set_time_limit(0);
 
+        // Sarah 2026-12-08: store-credit spend reward on every sale save, not
+        // only new register sales. Fires when a finished, paid sale with a
+        // customer is created or has its customer / status / payment status /
+        // total changed. The actual check runs at end of request — see
+        // SpendRewardService::queue().
+        \App\Transaction::saved(function ($t) {
+            try {
+                if ($t->type === 'sell' && $t->status === 'final' && $t->payment_status === 'paid'
+                    && !empty($t->contact_id)
+                    && ($t->wasRecentlyCreated || $t->wasChanged(['contact_id', 'status', 'payment_status', 'total_before_tax', 'final_total']))) {
+                    \App\Services\SpendRewardService::queue($t->contact_id);
+                }
+            } catch (\Throwable $e) {
+                \Log::warning('spend reward queue failed: ' . $e->getMessage());
+            }
+        });
+
         if (config('app.debug')) {
             error_reporting(E_ALL & ~E_USER_DEPRECATED);
         } else {

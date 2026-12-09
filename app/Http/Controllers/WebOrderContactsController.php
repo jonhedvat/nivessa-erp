@@ -88,6 +88,8 @@ class WebOrderContactsController extends Controller
 
                 if ($real) {
                     $moved = Transaction::where('contact_id', $fake->id)->update(['contact_id' => $real->id]);
+                    // Bulk update skips model events — check the buyer's spend reward explicitly.
+                    \App\Services\SpendRewardService::queue($real->id);
                     if (Schema::hasColumn('contacts', 'balance_notes')) {
                         $real->balance_notes = trim(($real->balance_notes ?? '') . "\n" . sprintf(
                             '[%s] web order %s: moved %d sale(s) from Website Customer contact #%d by %s',
@@ -115,6 +117,7 @@ class WebOrderContactsController extends Controller
                         ));
                     }
                     $fake->save();
+                    \App\Services\SpendRewardService::queue($fake->id);
                     $renamed++;
                 }
             });
