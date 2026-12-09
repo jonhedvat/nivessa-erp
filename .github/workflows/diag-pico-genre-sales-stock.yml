@@ -1,0 +1,32 @@
+# One-off, read-only: Pico units/revenue by category+genre (90d, 365d) and current Pico in-stock units per genre.
+# SELECTs only. Writes nothing.
+name: Diag Pico genre sales vs stock (read-only)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Run diag
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          command_timeout: 30m
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7CiRhcHAgPSByZXF1aXJlICdib290c3RyYXAvYXBwLnBocCc7CiRhcHAtPm1ha2UoSWxsdW1pbmF0ZVxDb250cmFjdHNcQ29uc29sZVxLZXJuZWw6OmNsYXNzKS0+Ym9vdHN0cmFwKCk7CnVzZSBJbGx1bWluYXRlXFN1cHBvcnRcRmFjYWRlc1xEQjsKaW5pX3NldCgnbWVtb3J5X2xpbWl0JywnMTAyNE0nKTsgc2V0X3RpbWVfbGltaXQoMCk7CiRwaWNvID0gREI6OnRhYmxlKCdidXNpbmVzc19sb2NhdGlvbnMnKS0+d2hlcmUoJ25hbWUnLCdwaWNvJyktPnZhbHVlKCdpZCcpOwplY2hvICJQSUNPIGlkPSRwaWNvXG4iOwpmb3JlYWNoIChbOTAsIDM2NV0gYXMgJGRheXMpIHsKICAkc2luY2UgPSBkYXRlKCdZLW0tZCcsIHN0cnRvdGltZSgiLSRkYXlzIGRheXMiKSk7CiAgJHJvd3MgPSBEQjo6c2VsZWN0KCJTRUxFQ1QgQ09BTEVTQ0UoYy5uYW1lLCcobm9uZSknKSBjYXQsIENPQUxFU0NFKHNjLm5hbWUsJyhub25lKScpIHN1YiwKICAgICAgUk9VTkQoU1VNKGwucXVhbnRpdHkgLSBDT0FMRVNDRShsLnF1YW50aXR5X3JldHVybmVkLDApKSkgdSwKICAgICAgUk9VTkQoU1VNKChsLnF1YW50aXR5IC0gQ09BTEVTQ0UobC5xdWFudGl0eV9yZXR1cm5lZCwwKSkgKiBsLnVuaXRfcHJpY2UpKSByZXYKICAgIEZST00gdHJhbnNhY3Rpb25fc2VsbF9saW5lcyBsIEpPSU4gdHJhbnNhY3Rpb25zIHQgT04gdC5pZD1sLnRyYW5zYWN0aW9uX2lkCiAgICBKT0lOIHByb2R1Y3RzIHAgT04gcC5pZD1sLnByb2R1Y3RfaWQKICAgIExFRlQgSk9JTiBjYXRlZ29yaWVzIGMgT04gYy5pZD1wLmNhdGVnb3J5X2lkIExFRlQgSk9JTiBjYXRlZ29yaWVzIHNjIE9OIHNjLmlkPXAuc3ViX2NhdGVnb3J5X2lkCiAgICBXSEVSRSB0LnR5cGU9J3NlbGwnIEFORCB0LnN0YXR1cz0nZmluYWwnIEFORCB0LmxvY2F0aW9uX2lkPT8gQU5EIHQudHJhbnNhY3Rpb25fZGF0ZSA+PSA/IEFORCBsLnBhcmVudF9zZWxsX2xpbmVfaWQgSVMgTlVMTAogICAgR1JPVVAgQlkgY2F0LCBzdWIgT1JERVIgQlkgdSBERVNDIiwgWyRwaWNvLCAkc2luY2VdKTsKICBmb3JlYWNoICgkcm93cyBhcyAkcikgZWNobyAiU0FMRVN7JGRheXN9XHR7JHItPmNhdH1cdHskci0+c3VifVx0eyRyLT51fVx0eyRyLT5yZXZ9XG4iOwp9CiRyb3dzID0gREI6OnNlbGVjdCgiU0VMRUNUIENPQUxFU0NFKGMubmFtZSwnKG5vbmUpJykgY2F0LCBDT0FMRVNDRShzYy5uYW1lLCcobm9uZSknKSBzdWIsCiAgICBST1VORChTVU0odmxkLnF0eV9hdmFpbGFibGUpKSB1LCBDT1VOVChESVNUSU5DVCBwLmlkKSB0aXRsZXMKICBGUk9NIHZhcmlhdGlvbl9sb2NhdGlvbl9kZXRhaWxzIHZsZCBKT0lOIHByb2R1Y3RzIHAgT04gcC5pZD12bGQucHJvZHVjdF9pZAogIExFRlQgSk9JTiBjYXRlZ29yaWVzIGMgT04gYy5pZD1wLmNhdGVnb3J5X2lkIExFRlQgSk9JTiBjYXRlZ29yaWVzIHNjIE9OIHNjLmlkPXAuc3ViX2NhdGVnb3J5X2lkCiAgV0hFUkUgdmxkLmxvY2F0aW9uX2lkPT8gQU5EIHZsZC5xdHlfYXZhaWxhYmxlID4gMCBBTkQgcC5pc19pbmFjdGl2ZT0wCiAgR1JPVVAgQlkgY2F0LCBzdWIiLCBbJHBpY29dKTsKZm9yZWFjaCAoJHJvd3MgYXMgJHIpIGVjaG8gIlNUT0NLXHR7JHItPmNhdH1cdHskci0+c3VifVx0eyRyLT51fVx0eyRyLT50aXRsZXN9XG4iOwplY2hvICJUT0RBWSAiLmRhdGUoJ1ktbS1kJykuIlxuIjsK' | base64 -d > /tmp/diag_pico_genres.php
+            php /tmp/diag_pico_genres.php
+            rm -f /tmp/diag_pico_genres.php
