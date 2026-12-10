@@ -23,6 +23,9 @@
 .kx-b.no { border: 2px solid #8E1B1B; color: #8E1B1B; }
 .kx-item.here .kx-b.yes { background: #2E6B2E; color: #fff; }
 .kx-item.gone .kx-b.no { background: #8E1B1B; color: #fff; }
+.kx-item.pend { border-color: #C58A00; background: #FFF6E0; }
+.kx-item.pend .kx-b.no { background: #C58A00; border-color: #C58A00; color: #fff; }
+.kx-savegone { height: 50px; padding: 0 16px; border: 0; border-radius: 10px; background: #8E1B1B; color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; }
 .kx-b:disabled { opacity: .6; }
 .kx-st { font-weight: 700; font-size: 13px; margin-top: 4px; }
 .kx-st.bad { color: #8E1B1B; }
@@ -41,13 +44,14 @@
     </div>
     <h1>Kallax {{ $label }}</h1>
     <div class="kx-small">{{ ucfirst($locName) }}@if ($pos), kallax {{ $pos }} of {{ $total }}@endif. {{ count($items) }} {{ count($items) == 1 ? 'record' : 'records' }} in the ERP here.</div>
-    <div class="kx-how">Go through the photos. Tap <b>Here</b> if the record is in this kallax, <b>Not here</b> if it isn't. Each tap saves right away. <b>Not here</b> takes it out of ERP stock and puts it on the Missing list. Records you don't tap are left alone.</div>
+    <div class="kx-how">Go through the photos. Tap <b>Here</b> if the record is in this kallax (saves right away). Tap <b>Not here</b> if it isn't: it turns orange and nothing is saved yet. When you finish the kallax, tap the red <b>Save not here</b> button and check the list. Only then do those records come off ERP stock, nivessa.com and Discogs. Tap Not here again to undo. Records you don't tap are left alone.</div>
     <div class="kx-add"><input id="kxAddQ" type="search" placeholder="Record here but not on the list? Scan or type SKU / title" autocomplete="off" enterkeyhint="search"></div>
     <div id="kxAddRes"></div>
     <div id="kxList"></div>
 </div>
 <div class="kx-bottom">
     <span class="kx-small" id="kxProg"></span>
+    <button class="kx-savegone" id="kxSaveGone" type="button" style="display:none"></button>
     @if ($next)<a class="kx-next" id="kxNext" href="/reports/shelf-count/kallax?location_id={{ $loc }}&code={{ urlencode($next['key']) }}">Next: {{ $next['label'] }} &rarr;</a>
     @else<a class="kx-next" href="/reports/shelf-count/kallax?location_id={{ $loc }}">All kallaxes</a>@endif
 </div>
@@ -57,7 +61,7 @@
 <script>
 (function () {
     var csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-    var LOC = {{ (int) $loc }}, BIN_KEY = @json($binKey), BIN_LABEL = @json('Kallax ' . $label);
+    var KX = @json($label), LOC = {{ (int) $loc }}, BIN_KEY = @json($binKey), BIN_LABEL = @json('Kallax ' . $label);
     var items = @json($items), PH = {}, busy = {};
     function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
     function d8(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] : ''; }
@@ -75,7 +79,7 @@
         if (i.erp > 1) bits.push('ERP ' + i.erp + ' copies');
         if (i.added) bits.push('added here');
         var st = i.err ? '<div class="kx-st bad">' + esc(i.err) + '</div>'
-            : (i.state === 'here' ? '<div class="kx-st" style="color:#2E6B2E">Here ✓</div>' : (i.state === 'gone' ? '<div class="kx-st bad">Not here: off ERP stock, on Missing list</div>'
+            : (i.state === 'here' ? '<div class="kx-st" style="color:#2E6B2E">Here ✓</div>' : (i.state === 'gone' ? '<div class="kx-st bad">Not here: saved, off ERP stock + Discogs, on Missing list</div>' : i.state === 'pend' ? '<div class="kx-st" style="color:#8A5A00">Not here (not saved yet). Tap Save not here at the bottom.</div>'
             : (i.cnt && i.cnt.at ? '<div class="kx-small">Last checked ' + d8(i.cnt.at) + (i.cnt.by ? ' by ' + esc(i.cnt.by.split(' ')[0]) : '') + (i.cnt.bin ? ' in ' + esc(i.cnt.bin) : '') + '</div>' : '')));
         return '<div class="kx-item ' + (i.state || '') + '" data-id="' + i.id + '">' + photo(i)
             + '<div class="kx-t"><div class="a">' + esc(i.artist || '') + '</div><div class="n">' + esc(i.name) + '</div>'
@@ -85,8 +89,10 @@
     }
     function render() {
         document.getElementById('kxList').innerHTML = items.length ? items.map(row).join('') : '<div class="kx-how">The ERP has nothing in this kallax.</div>';
-        var done = items.filter(function (i) { return i.state; }).length, gone = items.filter(function (i) { return i.state === 'gone'; }).length;
+        var done = items.filter(function (i) { return i.state; }).length, gone = items.filter(function (i) { return i.state === 'gone'; }).length, pend = pending().length;
         document.getElementById('kxProg').textContent = done + ' of ' + items.length + ' checked' + (gone ? ', ' + gone + ' not here' : '');
+        var sb = document.getElementById('kxSaveGone');
+        sb.style.display = pend ? '' : 'none'; sb.disabled = saving; sb.textContent = saving ? 'Saving...' : 'Save ' + pend + ' not here';
     }
     function loadPhotos(list) {
         var ids = list.map(function (i) { return i.id; }).filter(function (id) { return PH[id] === undefined; });
@@ -96,21 +102,49 @@
                 ids.forEach(function (id) { PH[id] = j.ok ? ((j.data || {})[id] || null) : null; }); render();
             }, function () { ids.forEach(function (id) { PH[id] = null; }); render(); });
     }
-    function save(i, here) {
+    var saving = false;
+    function pending() { return items.filter(function (i) { return i.state === 'pend'; }); }
+    // Not here never saves on one tap (Jon 12/10: no accidental Discogs removals). It waits for a
+    // reviewed "Save not here"; the server also refuses a kallax 0 without that confirmation.
+    function saveGone() {
+        var list = pending(); if (!list.length || saving) return;
+        var names = list.slice(0, 15).map(function (i) { return '- ' + (i.artist ? i.artist + ' - ' : '') + i.name; }).join('\n') + (list.length > 15 ? '\n...and ' + (list.length - 15) + ' more' : '');
+        if (!window.confirm('Mark ' + list.length + ' record' + (list.length === 1 ? '' : 's') + ' NOT in kallax ' + KX + '?\n\n' + names + '\n\nThey come off ERP stock, nivessa.com and Discogs, and go on the Missing list.')) return;
+        if (items.length >= 5 && list.length / items.length > 0.5 && !window.confirm('That is more than half of this kallax. Are you sure you are standing at kallax ' + KX + '?')) return;
+        saving = true; render();
+        var k = 0;
+        (function next() {
+            if (k >= list.length) { saving = false; render(); return; }
+            save(list[k++], false, next);
+        })();
+    }
+    document.getElementById('kxSaveGone').addEventListener('click', saveGone);
+    function leaving(e) {
+        var n = pending().length; if (!n) return;
+        if (e.type === 'beforeunload') { e.preventDefault(); e.returnValue = ''; return ''; }
+        if (!window.confirm(n + ' Not here tap' + (n === 1 ? ' is' : 's are') + ' not saved. Leave without saving them? (Nothing comes off Discogs.)')) e.preventDefault();
+        else window.removeEventListener('beforeunload', leaving);
+    }
+    window.addEventListener('beforeunload', leaving);
+    [].forEach.call(document.querySelectorAll('.kx-next, .kx-nav a, .kx-wrap > .kx-nav a'), function (a) { a.addEventListener('click', leaving); });
+    function save(i, here, done) {
         var qty = here ? Math.max(1, Math.round(i.erp || 0)) : 0;
         busy[i.id] = true; i.err = null; render();
         fetch('/reports/reorder/count', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-            body: JSON.stringify({ product_id: i.id, qty: String(qty), location_id: LOC, bin_key: BIN_KEY, bin: BIN_LABEL }) })
+            body: JSON.stringify({ product_id: i.id, qty: String(qty), location_id: LOC, bin_key: BIN_KEY, bin: BIN_LABEL, confirm_zero: here ? 0 : 1 }) })
             .then(function (r) { return r.json(); }).then(function (j) {
                 busy[i.id] = false;
-                if (j && j.ok) { i.state = here ? 'here' : 'gone'; i.erp = here ? qty : 0; } else i.err = 'Did not save. Tap again.';
-                render();
-            }, function () { busy[i.id] = false; i.err = 'Did not save (no connection). Tap again.'; render(); });
+                if (j && j.ok) { i.state = here ? 'here' : 'gone'; i.erp = here ? qty : 0; } else i.err = (j && j.msg) || 'Did not save. Tap again.';
+                render(); if (done) done();
+            }, function () { busy[i.id] = false; i.err = 'Did not save (no connection). Tap again.'; render(); if (done) done(); });
     }
     document.getElementById('kxList').addEventListener('click', function (e) {
         var b = e.target.closest('.kx-b'); if (!b) return;
         var id = +b.closest('.kx-item').getAttribute('data-id'), i = items.filter(function (x) { return x.id === id; })[0];
-        if (i && !busy[id]) save(i, b.classList.contains('yes'));
+        if (!i || busy[id] || saving) return;
+        if (b.classList.contains('yes')) { if (i.state === 'pend') i.state = null; save(i, true); return; }
+        if (i.state === 'gone') return; // already saved as not here; tap Here to put it back
+        i.state = i.state === 'pend' ? null : 'pend'; i.err = null; render();
     });
     // Found here but the ERP has it somewhere else (or not at this location): look it up, add it, mark Here.
     var q = document.getElementById('kxAddQ'), res = document.getElementById('kxAddRes');

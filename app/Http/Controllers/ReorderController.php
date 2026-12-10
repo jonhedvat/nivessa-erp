@@ -358,6 +358,9 @@ class ReorderController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /** Most kallax "Not here" (stock to 0, Discogs listing expired) one person can save per day. */
+    const KALLAX_ZERO_DAILY_CAP = 150;
+
     public function saveCount(Request $request)
     {
         [$business_id, , $locationId] = $this->params($request);
@@ -369,6 +372,18 @@ class ReorderController extends Controller
         $where = [];
         $bk = (string) $request->input('bin_key', '');
         if (preg_match('/^[a-z0-9-]+\|\d+$/', $bk) || preg_match('/^kallax\|[A-Z0-9]{1,40}$/', $bk)) $where = ['bin_key' => $bk, 'bin' => mb_substr(trim((string) $request->input('bin', '')), 0, 80)];
+        // Kallax count "Not here" (Jon 12/10): zeroing takes the record off Discogs, so it needs the
+        // page's reviewed confirmation, and one person can zero at most KALLAX_ZERO_DAILY_CAP a day.
+        if (strpos($bk, 'kallax|') === 0 && $raw !== '' && (int) $raw === 0) {
+            if ((string) $request->input('confirm_zero') !== '1') return response()->json(['ok' => false, 'msg' => 'Not saved: Not here has to be confirmed with Save not here.'], 422);
+            $capKey = 'kallax_zero:' . auth()->id() . ':' . now()->format('Y-m-d');
+            $n = (int) \Cache::get($capKey, 0);
+            if ($n >= self::KALLAX_ZERO_DAILY_CAP) {
+                \Log::warning('Kallax not-here cap hit', ['user_id' => auth()->id(), 'product_id' => $pid]);
+                return response()->json(['ok' => false, 'msg' => 'Not saved: ' . self::KALLAX_ZERO_DAILY_CAP . ' records marked Not here today is the limit. Ask Jon or Sarah.'], 429);
+            }
+            \Cache::put($capKey, $n + 1, now()->endOfDay());
+        }
         $this->svc->saveCount($business_id, $locationId, $pid, $raw === '' ? null : (int) $raw, auth()->user()->first_name ?? '', $members, $where);
 
         // Also make the ERP stock match the count (single-entry rows only).
