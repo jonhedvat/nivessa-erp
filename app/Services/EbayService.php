@@ -312,6 +312,46 @@ class EbayService
         return $ids;
     }
 
+    /**
+     * Item specifics eBay knows for a leaf category (Taxonomy API), e.g. Records:
+     * Artist (required), Release Title, Format... Each row:
+     * ['name' => 'Artist', 'required' => true, 'mode' => 'FREE_TEXT', 'values' => [...]]
+     */
+    public function categoryAspects(string $categoryId): array
+    {
+        if ($categoryId === '') {
+            return [];
+        }
+        $token = $this->getOAuthToken()['access_token'];
+        $res = $this->makeRequest($this->baseUrl . '/commerce/taxonomy/v1/category_tree/0/get_item_aspects_for_category', [
+            'headers' => [
+                'Authorization' => 'Bearer ' . $token,
+                'Content-Type' => 'application/json',
+            ],
+            'query' => ['category_id' => $categoryId],
+        ]);
+        $out = [];
+        foreach (($res['aspects'] ?? []) as $a) {
+            $name = (string) ($a['localizedAspectName'] ?? '');
+            if ($name === '') {
+                continue;
+            }
+            $values = [];
+            foreach (array_slice($a['aspectValues'] ?? [], 0, 200) as $v) {
+                if (isset($v['localizedValue'])) {
+                    $values[] = (string) $v['localizedValue'];
+                }
+            }
+            $out[] = [
+                'name' => $name,
+                'required' => !empty($a['aspectConstraint']['aspectRequired']),
+                'mode' => (string) ($a['aspectConstraint']['aspectMode'] ?? 'FREE_TEXT'),
+                'values' => $values,
+            ];
+        }
+        return $out;
+    }
+
     public function getProductPrice(string $query, ?string $gtin = null, ?string $categoryIds = null, ?string $compatibilityFilter = null): array
     {
         $results = $this->searchProducts($query, $gtin, $categoryIds, $compatibilityFilter);

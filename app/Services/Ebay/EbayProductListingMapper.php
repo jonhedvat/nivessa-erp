@@ -78,6 +78,7 @@ class EbayProductListingMapper
         $draft->package = $this->resolvePackage($product, (string) $draft->category_id);
         $draft->shipping_kind = $this->resolveShippingKind($product, (string) $draft->category_id, (float) $draft->price);
         $draft->image_urls = $this->resolveImageUrls($product);
+        $draft->aspects = $this->resolveAspects($product, (string) $draft->category_id);
         $draft->not_for_selling = !empty($product->not_for_selling);
 
         if (Schema::hasColumn('products', 'ebay_listing_id')) {
@@ -505,6 +506,128 @@ class EbayProductListingMapper
             return 'USED_EXCELLENT';
         }
         return trim((string) ($ebaySettings['default_condition'] ?? 'USED_GOOD'));
+    }
+
+    /**
+     * Item specifics. eBay rejects publish when a required one (Records/CDs/Cassettes:
+     * Artist) is missing, so fill what we know from the product, then give every
+     * other required aspect of the category a safe value.
+     */
+    private function resolveAspects(Product $product, $categoryId)
+    {
+        $name = trim((string) $product->name);
+        $artist = trim((string) ($product->artist ?? ''));
+        $release = $name;
+        if ($artist === '' && preg_match('/^(.+?)\s+[-–—]\s+(.+)$/u', $name, $m)) {
+            $artist = trim($m[1]);
+            $release = trim($m[2]);
+        } elseif ($artist !== '' && stripos($name, $artist . ' - ') === 0) {
+            $release = trim(mb_substr($name, mb_strlen($artist) + 3));
+        }
+
+        $catNames = Category::whereIn('id', array_filter([$product->category_id, $product->sub_category_id]))
+            ->pluck('name', 'id');
+        $catName = mb_strtolower((string) ($catNames[$product->category_id] ?? ''));
+        $genre = trim((string) ($catNames[$product->sub_category_id] ?? ''));
+
+        $known = [];
+        $known['Artist'] = $artist !== '' ? $artist : 'Various';
+        if ($release !== '') {
+            $known['Release Title'] = mb_substr($release, 0, 65);
+        }
+        $format = trim((string) ($product->format ?? ''));
+        if ($format === '') {
+            if (preg_match('/vinyl|\blps?\b|7"|\b45s?\b/', $catName) || $categoryId === '176985') {
+                $format = 'Record';
+            } elseif (preg_match('/cassette/', $catName) || $categoryId === '176983') {
+                $format = 'Cassette';
+            } elseif (preg_match('/\bcds?\b/', $catName) || $categoryId === '176984') {
+                $format = 'CD';
+            }
+        }
+        if ($format !== '') {
+            $known['Format'] = $format;
+        }
+        if ($categoryId === '176985') {
+            $known['Record Size'] = preg_match('/7"|\b45s?\b|7 inch/', $catName) ? '7"' : '12"';
+        }
+        if ($genre !== '' && !preg_match('/vinyl|\bcds?\b|cassette|sealed|used/i', $genre)) {
+            $known['Genre'] = $genre;
+        }
+
+        $schema = [];
+        if ($categoryId !== '') {
+            $key = 'ebay-aspects:' . $categoryId;
+            $schema = Cache::get($key);
+            if ($schema === null) {
+                try {
+                    $schema = (new \App\Services\EbayService($product->business_id))->categoryAspects($categoryId);
+                } catch (\Throwable $e) {
+                    $schema = [];
+                }
+                if ($schema) {
+                    Cache::put($key, $schema, now()->addDays(7));
+                }
+            }
+        }
+
+        $aspects = [];
+        $byLower = [];
+        foreach ((array) $schema as $a) {
+            $byLower[mb_strtolower($a['name'])] = $a;
+        }
+        $put = function ($name, $value) use (&$aspects, $byLower) {
+            $a = $byLower[mb_strtolower($name)] ?? null;
+            $value = mb_substr(trim((string) $value), 0, 65);
+            if ($value === '') {
+                return;
+            }
+            if ($a && $a['mode'] === 'SELECTION_ONLY' && !empty($a['values'])) {
+                $hit = null;
+                foreach ($a['values'] as $v) {
+                    if (mb_strtolower($v) === mb_strtolower($value)) {
+                        $hit = $v;
+                        break;
+                    }
+                }
+                if ($hit === null) {
+                    return; // not an allowed value; let the required fill below handle it
+                }
+                $value = $hit;
+            }
+            $aspects[$a['name'] ?? $name] = [$value];
+        };
+
+        foreach ($known as $n => $v) {
+            // Only send aspects the category has; if the lookup failed, send them all.
+            if (empty($byLower) || isset($byLower[mb_strtolower($n)])) {
+                $put($n, $v);
+            }
+        }
+
+        foreach ((array) $schema as $a) {
+            if (!$a['required'] || isset($aspects[$a['name']])) {
+                continue;
+            }
+            $vals = $a['values'];
+            $pick = null;
+            foreach (['Unbranded', 'Does not apply', 'Unknown', 'Not Applicable', 'Other'] as $safe) {
+                foreach ($vals as $v) {
+                    if (strcasecmp($v, $safe) === 0) {
+                        $pick = $v;
+                        break 2;
+                    }
+                }
+            }
+            if ($pick === null) {
+                $pick = $a['mode'] === 'SELECTION_ONLY' && !empty($vals)
+                    ? $vals[0]
+                    : (mb_strtolower($a['name']) === 'brand' ? 'Unbranded' : 'Does not apply');
+            }
+            $aspects[$a['name']] = [$pick];
+        }
+
+        return $aspects;
     }
 
     private function categoryEbayId($categoryId)

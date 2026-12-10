@@ -81,6 +81,9 @@ class EbayInventoryApiClient
                     'imageUrls' => $imageUrls,
                 ],
             ];
+            if (!empty($draft->aspects)) {
+                $inventoryItem['product']['aspects'] = $draft->aspects;
+            }
             if (!empty($draft->package)) {
                 $inventoryItem['packageWeightAndSize'] = $draft->package;
             }
