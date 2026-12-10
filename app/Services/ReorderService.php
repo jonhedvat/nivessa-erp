@@ -93,7 +93,11 @@ class ReorderService
             unset($state['counts'][$key]);
         } else {
             // $extra: where it was counted (shelf-count bin label + key), so a later scan in another bin can warn.
-            $state['counts'][$key] = array_merge($extra, ['qty' => max(0, $qty), 'at' => now()->toDateTimeString(), 'by' => $by]);
+            // Last time a copy was confirmed on the shelf (Jon 12/10): kept when a later count says 0.
+            $prev = $state['counts'][$key] ?? [];
+            $lastHere = $qty > 0 ? ['at' => now()->toDateTimeString(), 'by' => $by, 'bin' => (string) ($extra['bin'] ?? '')]
+                : ($prev['last_here'] ?? ((int) ($prev['qty'] ?? 0) > 0 && !empty($prev['at']) ? ['at' => $prev['at'], 'by' => (string) ($prev['by'] ?? ''), 'bin' => (string) ($prev['bin'] ?? '')] : null));
+            $state['counts'][$key] = array_merge($extra, ['qty' => max(0, $qty), 'at' => now()->toDateTimeString(), 'by' => $by], $lastHere ? ['last_here' => $lastHere] : []);
         }
         $this->saveState($business_id, $state);
     }

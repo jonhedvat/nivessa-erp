@@ -64,11 +64,22 @@
 <script>
 (function () {
     var csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+    var ME = @json(auth()->user()->first_name ?? '');
     var CAN_REMOVE = {{ \App\Http\Controllers\ReorderController::canKallaxRemove() ? 'true' : 'false' }};
     var KX = @json($label), LOC = {{ (int) $loc }}, BIN_KEY = @json($binKey), BIN_LABEL = @json('Kallax ' . $label);
     var items = @json($items), PH = {}, busy = {};
     function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
     function d8(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] : ''; }
+    function d8y(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : ''; }
+    function todayStr() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+    // Last time someone confirmed a copy on the shelf (Jon 12/10).
+    function confLine(i) {
+        var h = i.cnt && i.cnt.here;
+        if (!h || !h.at) return '<div class="kx-small" style="color:#8E1B1B">Never confirmed here</div>';
+        var when = h.at.slice(0, 10) === todayStr() ? 'today' : d8y(h.at);
+        return '<div class="kx-small" style="color:#2E6B2E"><b>Last confirmed here: ' + when + '</b>' + (h.by ? ' by ' + esc(String(h.by).split(' ')[0]) : '')
+            + (h.bin && h.bin !== BIN_LABEL ? ' (' + esc(h.bin) + ')' : '') + '</div>';
+    }
     function photo(i) {
         var p = PH[i.id];
         if (p === undefined) return '<div class="kx-ph"><div class="kx-noph">...</div></div>';
@@ -84,7 +95,8 @@
         if (i.added) bits.push('added here');
         var st = i.err ? '<div class="kx-st bad">' + esc(i.err) + '</div>'
             : (i.state === 'here' ? '<div class="kx-st" style="color:#2E6B2E">Here ✓</div>' : (i.state === 'gone' ? '<div class="kx-st bad">Not here: saved, off ERP stock + Discogs, on Missing list</div>' : i.state === 'pend' ? '<div class="kx-st" style="color:#8A5A00">Not here (not saved yet). Tap Save not here at the bottom.</div>'
-            : (i.cnt && i.cnt.at ? '<div class="kx-small">Last checked ' + d8(i.cnt.at) + (i.cnt.by ? ' by ' + esc(i.cnt.by.split(' ')[0]) : '') + (i.cnt.bin ? ' in ' + esc(i.cnt.bin) : '') + '</div>' : '')));
+            : ''));
+        st = confLine(i) + st;
         return '<div class="kx-item ' + (i.state || '') + '" data-id="' + i.id + '">' + photo(i)
             + '<div class="kx-t"><div class="a">' + esc(i.artist || '') + '</div><div class="n">' + esc(i.name) + '</div>'
             + '<div class="kx-small">' + bits.join(' · ') + '</div>' + st
@@ -138,7 +150,7 @@
             body: JSON.stringify({ product_id: i.id, qty: String(qty), location_id: LOC, bin_key: BIN_KEY, bin: BIN_LABEL, confirm_zero: here ? 0 : 1 }) })
             .then(function (r) { return r.json(); }).then(function (j) {
                 busy[i.id] = false;
-                if (j && j.ok) { i.state = here ? 'here' : 'gone'; i.erp = here ? qty : 0; } else i.err = (j && j.msg) || 'Did not save. Tap again.';
+                if (j && j.ok) { i.state = here ? 'here' : 'gone'; i.erp = here ? qty : 0; if (here) { i.cnt = i.cnt || {}; i.cnt.here = { at: todayStr(), by: ME, bin: BIN_LABEL }; } } else i.err = (j && j.msg) || 'Did not save. Tap again.';
                 render(); if (done) done();
             }, function () { busy[i.id] = false; i.err = 'Did not save (no connection). Tap again.'; render(); if (done) done(); });
     }

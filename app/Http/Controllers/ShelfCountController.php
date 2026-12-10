@@ -358,7 +358,9 @@ class ShelfCountController extends Controller
         if (!$c || empty($c['at'])) return null;
         return ['at' => (string) $c['at'], 'qty' => (int) ($c['qty'] ?? 0), 'by' => (string) ($c['by'] ?? ''),
             'bin' => (string) ($c['bin'] ?? ''), 'bin_key' => (string) ($c['bin_key'] ?? ''),
-            'recent' => $c['at'] >= now()->subDays(self::RECOUNT_WARN_DAYS)->toDateTimeString()];
+            'recent' => $c['at'] >= now()->subDays(self::RECOUNT_WARN_DAYS)->toDateTimeString(),
+            // Last confirmed on the shelf: stored since 12/10, else this count if it found copies.
+            'here' => $c['last_here'] ?? ((int) ($c['qty'] ?? 0) > 0 ? ['at' => (string) $c['at'], 'by' => (string) ($c['by'] ?? ''), 'bin' => (string) ($c['bin'] ?? '')] : null)];
     }
 
     /** Scan one bin: what the ERP expects there, then scan or search each record. */

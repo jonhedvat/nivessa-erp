@@ -59,7 +59,7 @@ jobs:
             cat >> "$F" <<'PHP'
             $app = require getcwd() . '/bootstrap/app.php';
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            foreach (['ROCK', 'NOLOCROCK', 'NOLOCNOGENRE'] as $kx) foreach ([1] as $uid) {
+            foreach (['FL214', 'JAZZ'] as $kx) foreach ([1] as $uid) {
                 $u = App\User::find($uid); Auth::login($u);
                 $req = Illuminate\Http\Request::create('/reports/shelf-count/kallax?location_id=15&code=' . $kx, 'GET');
                 $req->setLaravelSession($s = app('session')->driver()); $s->start();
@@ -70,6 +70,7 @@ jobs:
                     $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($req)->render();
                     echo "AS $uid {$u->first_name} len " . strlen($html) . " can=" . (preg_match('/CAN_REMOVE = (true|false)/', $html, $m) ? $m[1] : '?') . " " . (preg_match('/Kallax C5 [^<]{0,40}/', $html, $k) ? $k[0] : '?') . " records=" . (preg_match('/(\d+) records? in the ERP here/', $html, $k2) ? $k2[1] : '?') . "\n";
                     echo "HEAD " . (preg_match('/Kallax HWA1 .{0,20}?(kallax \d+ of \d+)/s', strip_tags($html), $hh) ? $hh[1] : '?') . "\n";
+                    if (preg_match('/var items = (\[.*?\]), PH/s', $html, $mm)) { $it = json_decode($mm[1], true) ?: []; $h = array_filter($it, function ($x) { return !empty($x['cnt']['here']['at']); }); echo "CONF $kx " . count($h) . " of " . count($it) . " " . json_encode(array_slice(array_column(array_column(array_values($h), 'cnt'), 'here'), 0, 2)) . "\n"; }
                 } catch (Throwable $e) { echo "ERR $uid " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             }
             PHP
