@@ -368,7 +368,7 @@ class ReorderController extends Controller
         // Shelf count sends which bin it was counted in (Jon 11/8: warn when the same record is scanned again in another bin).
         $where = [];
         $bk = (string) $request->input('bin_key', '');
-        if (preg_match('/^[a-z0-9-]+\|\d+$/', $bk)) $where = ['bin_key' => $bk, 'bin' => mb_substr(trim((string) $request->input('bin', '')), 0, 80)];
+        if (preg_match('/^[a-z0-9-]+\|\d+$/', $bk) || preg_match('/^kallax\|[A-Z0-9]{1,40}$/', $bk)) $where = ['bin_key' => $bk, 'bin' => mb_substr(trim((string) $request->input('bin', '')), 0, 80)];
         $this->svc->saveCount($business_id, $locationId, $pid, $raw === '' ? null : (int) $raw, auth()->user()->first_name ?? '', $members, $where);
 
         // Also make the ERP stock match the count (single-entry rows only).

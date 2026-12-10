@@ -435,6 +435,96 @@ class ShelfCountController extends Controller
         }
     }
 
+    /** "FL 88" / "fl88" -> "FL88": one key per kallax cube. */
+    protected static function kallaxKey(?string $code): string
+    {
+        return preg_replace('/[^A-Z0-9]/', '', strtoupper(trim((string) $code)));
+    }
+
+    /** Kallax walk order (Sarah 12/10): FL, GL, HWA, PICO, HW, then the rest; numbers in order inside each. */
+    protected static function kallaxSort(array $keys): array
+    {
+        $rank = ['FL' => 0, 'GL' => 1, 'HWA' => 2, 'PICO' => 3, 'HW' => 4];
+        usort($keys, function ($a, $b) use ($rank) {
+            $pa = preg_match('/^[A-Z]+/', $a, $m) ? $m[0] : ''; $pb = preg_match('/^[A-Z]+/', $b, $n) ? $n[0] : '';
+            return [$rank[$pa] ?? 9, $pa, 0] <=> [$rank[$pb] ?? 9, $pb, 0] ?: strnatcasecmp($a, $b);
+        });
+        return $keys;
+    }
+
+    /**
+     * Discogs warehouse count one kallax at a time (Jon 12/10): every cube
+     * code (listing location like FL214, GL125, HWA67, PICO30) with how many
+     * records the ERP has in it; open one to see each record's photo and tap
+     * Here / Not here. Saves through the same count as the bins (ERP stock,
+     * website push, Missing list).
+     */
+    public function kallax(Request $request)
+    {
+        if (!auth()->user()->can('product.view')) abort(403);
+        [$business_id, $locations, $loc] = $this->location($request);
+        $rows = \DB::table('products as p')
+            ->join('variation_location_details as v', function ($j) use ($loc) { $j->on('v.product_id', '=', 'p.id')->where('v.location_id', '=', $loc); })
+            ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)
+            ->groupBy('p.id', 'p.listing_location', 'p.bin_position')
+            ->select('p.id', 'p.listing_location', 'p.bin_position', \DB::raw('SUM(v.qty_available) as qty'))->get();
+        $counted = $this->lastCounted($business_id, $loc);
+        $cut = now()->subDays(self::DUE_DAYS)->toDateTimeString();
+        $cubes = []; $raw = [];
+        foreach ($rows as $r) {
+            $code = trim((string) ($r->listing_location ?: $r->bin_position));
+            $k = self::kallaxKey($code);
+            $c = &$cubes[$k];
+            $c['key'] = $k; $c['ids'][] = (int) $r->id; $c['units'] = ($c['units'] ?? 0) + (float) $r->qty;
+            $raw[$k][$code] = ($raw[$k][$code] ?? 0) + 1;
+            $cnt = $counted[(int) $r->id] ?? null;
+            if ($cnt && $cnt['at'] >= $cut) $c['checked'] = ($c['checked'] ?? 0) + 1;
+            if ($cnt && (!isset($c['last']) || $cnt['at'] > $c['last'])) { $c['last'] = $cnt['at']; $c['last_by'] = self::firstName($cnt['by'] ?? ''); }
+            unset($c);
+        }
+        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (string) array_key_first($raw[$k]); $c['titles'] = count($c['ids']); }
+        unset($c);
+        $order = self::kallaxSort(array_values(array_filter(array_keys($cubes), function ($k) { return $k !== ''; })));
+        if (isset($cubes[''])) $order[] = '';
+        $locName = $locations[$loc] ?? '';
+
+        if (!$request->has('code')) {
+            $list = array_map(function ($k) use ($cubes) { $c = $cubes[$k]; unset($c['ids']); return $c; }, $order);
+            return view('report.shelf_count_kallax_list', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'cubes' => $list, 'dueDays' => self::DUE_DAYS]);
+        }
+
+        $key = self::kallaxKey($request->input('code'));
+        $cube = $cubes[$key] ?? ['key' => $key, 'label' => (string) $request->input('code'), 'ids' => [], 'titles' => 0];
+        $pos = array_search($key, $order, true);
+        $next = $pos !== false && isset($order[$pos + 1]) ? $cubes[$order[$pos + 1]] : null;
+        $prev = $pos !== false && $pos > 0 ? $cubes[$order[$pos - 1]] : null;
+        $items = collect();
+        foreach (array_chunk($cube['ids'], 2000) as $ch) {
+            $items = $items->merge(\DB::table('products as p')
+                ->join('variation_location_details as v', function ($j) use ($loc) { $j->on('v.product_id', '=', 'p.id')->where('v.location_id', '=', $loc); })
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+                ->whereIn('p.id', $ch)
+                ->groupBy('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'c.name')
+                ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'c.name as cat', \DB::raw('SUM(v.qty_available) as qty'))->get());
+        }
+        $items = $items->sortBy(function ($i) { return mb_strtolower((string) ($i->artist ?: $i->name)); })->values();
+        $sp = self::skuPrice($items->pluck('id')->map(function ($x) { return (int) $x; })->all());
+        $binKey = 'kallax|' . $key;
+        $out = $items->map(function ($i) use ($sp, $counted, $cut, $binKey) {
+            $c = $counted[(int) $i->id] ?? null;
+            // Already checked in this kallax this month: show it as answered.
+            $state = ($c && $c['at'] >= $cut && ($c['bin_key'] ?? '') === $binKey) ? ((int) $c['qty'] > 0 ? 'here' : 'gone') : null;
+            return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'cat' => (string) $i->cat,
+                'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'erp' => (float) $i->qty,
+                'state' => $state, 'cnt' => self::prevCount($c)];
+        })->values();
+        return view('report.shelf_count_kallax', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName,
+            'label' => $cube['label'], 'key' => $key, 'binKey' => $binKey, 'items' => $out,
+            'next' => $next ? ['key' => $next['key'], 'label' => $next['label'], 'titles' => $next['titles']] : null,
+            'prev' => $prev ? ['key' => $prev['key'], 'label' => $prev['label']] : null,
+            'pos' => $pos === false ? null : $pos + 1, 'total' => count($order)]);
+    }
+
     /** The photo nivessa.com shows for each title (Jon 12/8), loaded after the bin page. */
     public function photos(Request $request)
     {

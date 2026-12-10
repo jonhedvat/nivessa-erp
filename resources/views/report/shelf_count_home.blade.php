@@ -29,6 +29,12 @@
         <select name="location_id" onchange="this.form.submit()">@foreach ($locations as $id => $nm)<option value="{{ $id }}" {{ $id == $loc ? 'selected' : '' }}>{{ ucfirst($nm) }}</option>@endforeach</select>
         <a class="sh-small" href="/reports/shelf-count?location_id={{ $loc }}&kind=all">See every shelf and its last count</a>
     </form>
+    @if (preg_match('/warehouse|discogs/i', (string) ($locations[$loc] ?? '')))
+    <a href="/reports/shelf-count/kallax?location_id={{ $loc }}" style="display:block;background:#F2FAF2;border:2px solid #2E6B2E;border-radius:12px;padding:12px 14px;margin:0 0 12px;text-decoration:none;color:#1F1B16">
+        <b style="font-size:17px;display:block">Count by kallax &rarr;</b>
+        <span class="sh-small" style="font-size:14px">Go kallax by kallax (FL214, GL125...). See each record's photo and tap Here or Not here.</span>
+    </a>
+    @endif
     <div class="sh-find"><input id="shQ" type="search" placeholder="Find a record: artist, title or Nivessa SKU" autocomplete="off" enterkeyhint="search"></div>
     <div class="sh-res" id="shRes"></div>
     <div style="background:#fff;border:1px solid #E6DCCF;border-radius:12px;padding:12px 14px;margin:0 0 12px">
