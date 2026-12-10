@@ -81,6 +81,10 @@
 .sc-ph img, .sc-ph .sc-noph { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; background: #F1EADF; display: block; }
 .sc-ph .sc-noph { font-size: 11px; color: #6B6257; display: flex; align-items: center; justify-content: center; line-height: 1.2; }
 .sc-wph { margin-top: 4px; width: 64px; border: 1px solid #8E1B1B; border-radius: 6px; background: #fff; color: #8E1B1B; font-size: 11px; font-weight: 700; padding: 3px 0; cursor: pointer; }
+.sc-pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0; }
+.sc-pgrid button { border: 2px solid #E6DCCF; border-radius: 8px; background: #fff; padding: 4px; cursor: pointer; text-align: left; font-size: 11px; line-height: 1.2; color: #1F1B16; }
+.sc-pgrid button:hover { border-color: #2E6B2E; }
+.sc-pgrid img { width: 100%; height: 110px; object-fit: contain; background: #F1EADF; border-radius: 6px; display: block; margin-bottom: 3px; }
 .sc-nosold { color: #B91C1C; font-weight: 800; }
 .sc-fixnote { background: #fff; border: 2px solid #1F1B16; border-left: 8px solid #1F1B16; border-radius: 10px; padding: 12px 16px; margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: #1F1B16; }
 </style>
@@ -134,7 +138,7 @@
     var csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     var LOC = {{ (int) $loc }}, KIND = @json($kind), CAN_ADD = {{ auth()->user()->can('product.create') ? 'true' : 'false' }}, CAN_EDIT = {{ auth()->user()->can('product.update') ? 'true' : 'false' }};
     var items = @json($items);
-    var GENRES = @json($genres), SUB = {{ (int) $sub }}, VINYL = @json($vinylCats ?? []);
+    var GENRES = @json($genres), SUB = {{ (int) $sub }}, VINYL = @json($vinylCats ?? []), POSTER = @json($posterCats ?? []);
     var BIN_KEY = @json($binKey), BIN_LABEL = @json($binLabel);
     var byId = {}, count = {}, touched = {}, extra = [], moved = {}, editing = null, naming = null, renamed = {};
     // another: said "another copy" for a title counted in a different bin; overOk: highest count okayed above the ERP.
@@ -193,13 +197,63 @@
     // Used/sealed vinyl (Jon 12/9): ask for the right Discogs release, then import its cover.
     function releaseId(v) { var m = String(v || '').match(/release\/(\d+)/i) || String(v || '').trim().replace(/^\[?r/i, '').match(/^(\d+)\]?$/); return m ? +m[1] : 0; }
     function itemById(id) { return items.concat(extra).filter(function (i) { return i.id === id; })[0]; }
+    // Non-vinyl Wrong photo (Jon 12/10): posters search posterswholesale.com; anything else
+    // gets a Temu search button + paste a photo link. Remove only is still there.
+    function photoPicker(id, btn, it) {
+        var box = document.getElementById('scAdd'), f = document.getElementById('scFlash');
+        var name = it ? label(it) : '', isPoster = !!(it && POSTER.indexOf(+it.cat) !== -1);
+        var post = function (url, body) { return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); };
+        box.innerHTML = '<div class="sc-shade"><div class="sc-addbox"><h3>Wrong photo</h3><div class="sc-small">' + esc(name) + '</div>'
+            + (isPoster ? '<label>Search posterswholesale.com</label><div style="display:flex;gap:8px"><input id="scPQ" type="search" value="' + esc(name) + '"><button class="sc-addbtn" id="scPGo" type="button" style="margin:0">Search</button></div><div id="scPRes" class="sc-small"></div>'
+                : '<a class="sc-btn light" style="display:flex;align-items:center;justify-content:center;height:44px;margin-top:8px;text-decoration:none" target="_blank" rel="noopener" href="https://www.temu.com/search_result.html?search_key=' + encodeURIComponent(name) + '">Search Temu for this</a>'
+                  + '<div class="sc-small" style="margin-top:4px">Find the right one, press and hold its photo, pick <b>Copy image address</b> (or copy the page link), then paste it here.</div>')
+            + '<label>' + (isPoster ? 'Or paste' : 'Paste') + ' a photo link</label><div style="display:flex;gap:8px"><input id="scPUrl" type="url" placeholder="https://..."><button class="sc-addbtn" id="scPUse" type="button" style="margin:0">Use</button></div>'
+            + '<div class="sc-flash" id="scPMsg"></div>'
+            + '<div class="acts"><button class="sc-btn light" id="scPRemove" type="button" style="height:44px;font-size:15px">Just remove the photo</button><button class="sc-btn light" id="scPClose" type="button" style="height:44px;font-size:15px">Cancel</button></div></div></div>';
+        var msg = document.getElementById('scPMsg'), busy = false;
+        function close() { box.innerHTML = ''; }
+        function useUrl(u) {
+            if (busy) return; busy = true; msg.className = 'sc-flash'; msg.textContent = 'Saving the new photo...';
+            post('/reports/shelf-count/set-photo', { product_id: id, image_url: u }).then(function (j) {
+                busy = false;
+                if (!j.ok) { msg.className = 'sc-flash bad'; msg.textContent = j.msg || 'Could not save that photo.'; return; }
+                close(); PH[id] = { img: u }; delete phAsked[id]; render();
+                f.className = 'sc-flash ok'; f.textContent = 'New photo saved. It is on the website now.';
+            }, function () { busy = false; msg.className = 'sc-flash bad'; msg.textContent = 'Could not save. Check the connection.'; });
+        }
+        function search() {
+            var q = document.getElementById('scPQ').value.trim(), res = document.getElementById('scPRes');
+            if (!q) return; res.textContent = 'Searching...';
+            fetch('/reports/shelf-count/poster-search?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
+                if (!j.ok) { res.textContent = j.msg || 'Search failed.'; return; }
+                if (!(j.items || []).length) { res.textContent = 'Nothing found. Try fewer words (like just the band or movie).'; return; }
+                res.innerHTML = 'Tap the right poster:<div class="sc-pgrid">' + j.items.map(function (x, n) { return '<button type="button" data-n="' + n + '"><img src="' + esc(x.thumb) + '" alt="" loading="lazy">' + esc(x.title) + '</button>'; }).join('') + '</div>';
+                res.onclick = function (e) { var b = e.target.closest('button[data-n]'); if (b) useUrl(j.items[+b.getAttribute('data-n')].img); };
+            }, function () { res.textContent = 'Search failed. Check the connection.'; });
+        }
+        if (isPoster) {
+            document.getElementById('scPGo').addEventListener('click', search);
+            document.getElementById('scPQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') search(); });
+            search();
+        }
+        document.getElementById('scPUse').addEventListener('click', function () { var u = document.getElementById('scPUrl').value.trim(); if (u) useUrl(u); });
+        document.getElementById('scPClose').addEventListener('click', close);
+        document.getElementById('scPRemove').addEventListener('click', function () {
+            if (busy) return; busy = true; msg.className = 'sc-flash'; msg.textContent = 'Removing...';
+            post('/reports/shelf-count/wrong-photo', { product_id: id }).then(function (j) {
+                busy = false;
+                if (!j.ok) { msg.className = 'sc-flash bad'; msg.textContent = j.msg || 'Could not remove the photo.'; return; }
+                close(); PH[id] = { img: null, rejected: true }; render(); f.className = 'sc-flash ok'; f.textContent = 'Photo removed from the website.';
+            }, function () { busy = false; msg.className = 'sc-flash bad'; msg.textContent = 'Could not remove. Check the connection.'; });
+        });
+    }
     function wrongPhoto(btn) {
         var id = +btn.closest('.sc-item').getAttribute('data-id'), f = document.getElementById('scFlash'), it = itemById(id), rid = 0;
         if (it && VINYL.indexOf(+it.cat) !== -1) {
             var v = prompt('Wrong photo. Paste the Discogs release ID or link for this exact record and we\'ll import the right cover.\n\nLeave blank to just remove the photo.', '');
             if (v === null) return;
             if (String(v).trim() !== '') { rid = releaseId(v); if (!rid) { f.className = 'sc-flash bad'; f.textContent = 'That is not a Discogs release ID or link (example: discogs.com/release/1234567).'; return; } }
-        } else if (!confirm('Remove this photo from the website?')) return;
+        } else { photoPicker(id, btn, it); return; }
         btn.disabled = true; btn.textContent = rid ? 'Importing...' : 'Removing...';
         var fail = function (msg) { btn.disabled = false; btn.textContent = 'Wrong photo'; f.className = 'sc-flash bad'; f.textContent = msg; };
         var post = function (url, body) { return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); };

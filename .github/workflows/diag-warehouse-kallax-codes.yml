@@ -59,20 +59,22 @@ jobs:
             cat >> "$F" <<'PHP'
             $app = require getcwd() . '/bootstrap/app.php';
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            foreach (['FL214', 'JAZZ'] as $kx) foreach ([1] as $uid) {
-                $u = App\User::find($uid); Auth::login($u);
-                $req = Illuminate\Http\Request::create('/reports/shelf-count/kallax?location_id=15&code=' . $kx, 'GET');
-                $req->setLaravelSession($s = app('session')->driver()); $s->start();
-                $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id);
-                $req->setUserResolver(function () use ($u) { return $u; });
-                app()->instance('request', $req);
-                try {
-                    $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($req)->render();
-                    echo "AS $uid {$u->first_name} len " . strlen($html) . " can=" . (preg_match('/CAN_REMOVE = (true|false)/', $html, $m) ? $m[1] : '?') . " " . (preg_match('/Kallax C5 [^<]{0,40}/', $html, $k) ? $k[0] : '?') . " records=" . (preg_match('/(\d+) records? in the ERP here/', $html, $k2) ? $k2[1] : '?') . "\n";
-                    echo "HEAD " . (preg_match('/Kallax HWA1 .{0,20}?(kallax \d+ of \d+)/s', strip_tags($html), $hh) ? $hh[1] : '?') . "\n";
-                    if (preg_match('/var items = (\[.*?\]), PH/s', $html, $mm)) { $it = json_decode($mm[1], true) ?: []; $h = array_filter($it, function ($x) { return !empty($x['cnt']['here']['at']); }); echo "CONF $kx " . count($h) . " of " . count($it) . " " . json_encode(array_slice(array_column(array_column(array_values($h), 'cnt'), 'here'), 0, 2)) . "\n"; }
-                } catch (Throwable $e) { echo "ERR $uid " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
-            }
+            $u = App\User::find(1); Auth::login($u);
+            $mk = function ($url) use ($u) { $req = Illuminate\Http\Request::create($url, 'GET'); $req->setLaravelSession($s = app('session')->driver()); $s->start(); $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id); $req->setUserResolver(function () use ($u) { return $u; }); app()->instance('request', $req); return $req; };
+            try {
+                $j = json_decode(app(App\Http\Controllers\ShelfCountController::class)->posterSearch($mk('/x?q=nirvana'))->getContent(), true);
+                echo "POSTERS ok=" . json_encode($j['ok']) . " n=" . count($j['items'] ?? []) . " first=" . json_encode(array_slice($j['items'] ?? [], 0, 2)) . "\n";
+                $pc = DB::table('categories')->where('business_id', 1)->whereNull('deleted_at')->where('parent_id', 0)->where('name', 'like', '%poster%')->get(['id', 'name']);
+                echo "POSTERCATS " . json_encode($pc) . "\n";
+                $tc = DB::table('categories')->where('business_id', 1)->whereNull('deleted_at')->where('parent_id', 0)->where('name', 'like', '%toy%')->get(['id', 'name']);
+                echo "TOYCATS " . json_encode($tc) . "\n";
+                if ($pc->count()) {
+                    $sub = DB::table('products as p')->join('variation_location_details as v', 'v.product_id', '=', 'p.id')->where('p.category_id', $pc[0]->id)->where('v.qty_available', '>', 0)->value('p.sub_category_id');
+                    $loc = DB::table('products as p')->join('variation_location_details as v', 'v.product_id', '=', 'p.id')->where('p.category_id', $pc[0]->id)->where('v.qty_available', '>', 0)->value('v.location_id');
+                    $html = app(App\Http\Controllers\ShelfCountController::class)->bin($mk('/reports/shelf-count/bin?location_id=' . $loc . '&kind=cat-' . $pc[0]->id . '&sub=' . (int) $sub))->render();
+                    echo "BIN loc=$loc sub=$sub len " . strlen($html) . " poster=" . (preg_match('/POSTER = (\[[^\]]*\])/', $html, $m) ? $m[1] : '?') . "\n";
+                }
+            } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             PHP
             php "$F"
             rm -f "$F"

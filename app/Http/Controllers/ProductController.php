@@ -4948,7 +4948,7 @@ class ProductController extends Controller
      * @param  string|null  $url
      * @return string|null  saved file name, or null on failure
      */
-    private function downloadRemoteProductImage($url)
+    public function downloadRemoteProductImage($url)
     {
         // Mirror uploadFile(): no external fetches on the demo environment.
         if (config('app.env') == 'demo') {
@@ -5126,7 +5126,7 @@ class ProductController extends Controller
      * ERP_API_KEY as the events bridge). Never throws — the ERP save must not
      * depend on the website being reachable.
      */
-    private function notifyWebsiteProductImageRefresh($posProductId, $releaseId = null): void
+    public function notifyWebsiteProductImageRefresh($posProductId, $releaseId = null): void
     {
         try {
             $posProductId = (int) $posProductId;

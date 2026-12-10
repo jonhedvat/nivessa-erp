@@ -397,6 +397,9 @@ class ShelfCountController extends Controller
         $neverSold = $this->neverSoldArtists($business_id, $loc, $items->pluck('artist')->all());
         return view('report.shelf_count_bin', ['locations' => $locations, 'loc' => $loc, 'kind' => $kind, 'kindLabel' => $labels[$kind],
             'name' => $name, 'sub' => $sub, 'genres' => (object) $genres, 'vinylCats' => $vinylCats,
+            // Wrong photo on posters searches posterswholesale.com (Jon 12/10).
+            'posterCats' => \DB::table('categories')->where('business_id', $business_id)->whereNull('deleted_at')->where('parent_id', 0)
+                ->where('name', 'like', '%poster%')->pluck('id')->map(function ($x) { return (int) $x; })->values()->all(),
             'items' => $items->map(function ($i) use ($counted, $sp, $neverSold) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'bin' => (string) ($i->bin_position ?? ''), 'erp' => (float) $i->qty, 'cat' => (int) $i->category_id, 'cnt' => self::prevCount($counted[(int) $i->id] ?? null),
                 // Artist has never sold at this store (Jon 12/8).
                 'nosold' => isset($neverSold[mb_strtolower(trim((string) $i->artist))]),
@@ -629,6 +632,95 @@ class ShelfCountController extends Controller
             \Log::warning('Shelf count wrong photo ERP clear failed: ' . $e->getMessage());
         }
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Wrong photo on a poster (Jon 12/10): search posterswholesale.com by title and
+     * return its product photos to pick from. Read-only scrape of their search page.
+     */
+    public function posterSearch(Request $request)
+    {
+        if (!auth()->user()->can('product.update')) abort(403);
+        $q = trim(preg_replace('/\s+/', ' ', (string) $request->input('q')));
+        if (mb_strlen($q) < 2) return response()->json(['ok' => true, 'items' => []]);
+        try {
+            $ch = curl_init('https://www.posterswholesale.com/store/Search.aspx?SearchTerms=' . rawurlencode(mb_substr($q, 0, 80)));
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 20,
+                CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (NivessaPlaylist shelf count)', 'Accept: text/html']]);
+            $html = (string) curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+        } catch (\Throwable $e) { $html = ''; $code = 0; }
+        if ($code !== 200 || $html === '') return response()->json(['ok' => false, 'msg' => 'Could not reach posterswholesale.com.']);
+        $items = [];
+        if (preg_match_all("~<img[^>]*class='CategoryProductThumbnail'[^>]*src='([^']+)'[^>]*alt='([^']*)'~i", $html, $m, PREG_SET_ORDER)) {
+            foreach ($m as $x) {
+                $thumb = html_entity_decode($x[1]);
+                $full = preg_replace('~^/resize~i', '', preg_replace('~\?.*$~', '', $thumb));
+                $base = 'https://www.posterswholesale.com';
+                $key = strtolower($full);
+                if (isset($items[$key])) continue;
+                $items[$key] = ['thumb' => $base . $thumb, 'img' => $base . $full, 'title' => trim(html_entity_decode($x[2]))];
+                if (count($items) >= 24) break;
+            }
+        }
+        return response()->json(['ok' => true, 'items' => array_values($items)]);
+    }
+
+    /**
+     * Set a product's photo from a picked or pasted link (Jon 12/10: posters from
+     * posterswholesale.com, toys from Temu). A page link is tried for its og:image.
+     * Saves on the ERP product and pushes the new photo to nivessa.com.
+     */
+    public function setPhoto(Request $request)
+    {
+        if (!auth()->user()->can('product.update')) abort(403);
+        $business_id = (int) $request->session()->get('user.business_id');
+        $id = (int) $request->input('product_id');
+        $url = trim((string) $request->input('image_url'));
+        $p = \App\Product::where('business_id', $business_id)->where('id', $id)->first();
+        if (!$p) return response()->json(['ok' => false, 'msg' => 'Product not found.'], 404);
+        if (!self::publicHttpUrl($url)) return response()->json(['ok' => false, 'msg' => 'That is not a web link (it should start with https://).'], 422);
+        $pc = app(\App\Http\Controllers\ProductController::class);
+        $file = $pc->downloadRemoteProductImage($url);
+        $src = $url;
+        if (!$file) {
+            // A product page instead of an image: use the photo it shares (og:image).
+            try {
+                $ch = curl_init($url);
+                curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 15,
+                    CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36', 'Accept: text/html']]);
+                $html = (string) curl_exec($ch);
+                curl_close($ch);
+                if (preg_match('~<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)~i', $html, $m)
+                    || preg_match('~<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']~i', $html, $m)) {
+                    $og = html_entity_decode($m[1]);
+                    if (self::publicHttpUrl($og)) { $file = $pc->downloadRemoteProductImage($og); $src = $og; }
+                }
+            } catch (\Throwable $e) {}
+        }
+        if (!$file) return response()->json(['ok' => false, 'msg' => 'Could not get a photo from that link. On your phone, press and hold the photo and pick "Copy image address", then paste that.'], 422);
+        $old = $p->image;
+        $p->image = $file;
+        $p->product_custom_field1 = $src;
+        $p->save();
+        try {
+            \Storage::disk('local')->put('admin-snapshots/shelfcount-set-photo-' . now()->format('Y-m-d_His_u') . '.json', json_encode([
+                'user_id' => auth()->id(), 'product_id' => (int) $p->id, 'name' => ($p->artist ? $p->artist . ' - ' : '') . $p->name, 'old_erp_image' => $old, 'new_erp_image' => $file, 'source' => $src,
+            ], JSON_PRETTY_PRINT));
+        } catch (\Throwable $e) {}
+        $pc->notifyWebsiteProductImageRefresh($p->id);
+        return response()->json(['ok' => true, 'img' => $src]);
+    }
+
+    /** https link to a public host (no localhost / private network). */
+    protected static function publicHttpUrl(string $url): bool
+    {
+        if (!preg_match('~^https?://~i', $url) || !filter_var($url, FILTER_VALIDATE_URL)) return false;
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        if ($host === '' || preg_match('~^(localhost|.*\.local|.*\.internal)$~i', $host)) return false;
+        $ip = filter_var($host, FILTER_VALIDATE_IP) ? $host : gethostbyname($host);
+        return (bool) filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
     }
 
     /**
