@@ -43,7 +43,7 @@
         <span class="kx-small">@if ($prev)<a href="/reports/shelf-count/kallax?location_id={{ $loc }}&code={{ urlencode($prev['key']) }}">&larr; {{ $prev['label'] }}</a>@endif</span>
     </div>
     <h1>Kallax {{ $label }}</h1>
-    <div class="kx-small">{{ ucfirst($locName) }}@if ($pos), kallax {{ $pos }} of {{ $total }}@endif. {{ count($items) }} {{ count($items) == 1 ? 'record' : 'records' }} in the ERP here.</div>
+    <div class="kx-small">{{ ucfirst($locName) }}@if ($pos), kallax {{ $pos }} of {{ $total }}@endif. {{ count($items) }} {{ count($items) == 1 ? 'record' : 'records' }} in the ERP here.@if (!empty($byLast)) Sorted by artist last name.@endif</div>
     <div class="kx-how">Go through the photos. Tap <b>Here</b> if the record is in this kallax (saves right away). Tap <b>Not here</b> if it isn't: it turns orange and nothing is saved yet. When you finish the kallax, tap the red <b>Save not here</b> button and check the list. Only then do those records come off ERP stock, nivessa.com and Discogs. Tap Not here again to undo. Records you don't tap are left alone.</div>
     @if (!\App\Http\Controllers\ReorderController::canKallaxRemove())
     <div class="kx-how" style="border-color:#C58A00;background:#FFF6E0">Only admin, Fateen, Clarissa and Nick can mark records <b>Not here</b> (it takes them off Discogs). Tap <b>Here</b> on what you find, and tell one of them which records are missing.</div>

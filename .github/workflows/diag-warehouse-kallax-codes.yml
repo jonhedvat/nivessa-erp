@@ -61,7 +61,7 @@ jobs:
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
             foreach ([1] as $uid) {
                 $u = App\User::find($uid); Auth::login($u);
-                $req = Illuminate\Http\Request::create('/reports/shelf-count/kallax?location_id=15&code=C5', 'GET');
+                $req = Illuminate\Http\Request::create('/reports/shelf-count/kallax?location_id=15&code=JAZZ', 'GET');
                 $req->setLaravelSession($s = app('session')->driver()); $s->start();
                 $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id);
                 $req->setUserResolver(function () use ($u) { return $u; });
@@ -69,6 +69,7 @@ jobs:
                 try {
                     $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($req)->render();
                     echo "AS $uid {$u->first_name} len " . strlen($html) . " can=" . (preg_match('/CAN_REMOVE = (true|false)/', $html, $m) ? $m[1] : '?') . " " . (preg_match('/Kallax C5 [^<]{0,40}/', $html, $k) ? $k[0] : '?') . " records=" . (preg_match('/(\d+) records? in the ERP here/', $html, $k2) ? $k2[1] : '?') . "\n";
+                    if (preg_match('/var items = (\[.*?\]), PH/s', $html, $mm)) foreach (json_decode($mm[1], true) ?: [] as $it) echo "ORDER\t" . $it['artist'] . "\t" . $it['name'] . "\n";
                 } catch (Throwable $e) { echo "ERR $uid " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             }
             PHP

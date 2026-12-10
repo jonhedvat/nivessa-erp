@@ -435,6 +435,29 @@ class ShelfCountController extends Controller
         }
     }
 
+    /** Kallaxes filed by the artist's last name (Jon 12/10: JAZZ). */
+    const LAST_NAME_KALLAXES = ['JAZZ'];
+
+    /**
+     * Sort key by last name: "Miles Davis" -> "davis miles", "The Oscar Peterson Trio" -> "peterson oscar",
+     * "Eddie "Lockjaw" Davis Quintet With Shirley Scott" -> "davis eddie lockjaw". Bands ("The Four Seasons",
+     * "Earth, Wind & Fire") and one-word names sort by name without "The".
+     */
+    protected static function lastNameKey(?string $artist, string $name): string
+    {
+        $a = trim((string) $artist);
+        if ($a === '') { $p = strpos($name, ' - '); $a = $p !== false ? substr($name, 0, $p) : $name; }
+        $a = trim(preg_replace('/\s*\(\d+\)$/', '', $a));
+        $lead = preg_split('/\s+(?:&|and|with|featuring|feat\.?|ft\.?|\+|\/)\s+|\s*,\s*/i', $a)[0];
+        $lead = preg_replace('/^the\s+/i', '', $lead, 1, $hadThe);
+        $lead = preg_replace('/\s+(?:big band|band|orchestra|trio|quartet|quintet|sextet|septet|octet|nonet|ensemble|group|combo|unit|all[- ]stars|singers|experience)$/i', '', $lead, 1, $hadSuffix);
+        $words = preg_split('/\s+/', trim(str_replace(['"', "\u{201C}", "\u{201D}"], '', $lead)));
+        while (count($words) > 1 && in_array(strtolower(rtrim(end($words), '.,')), ['jr', 'sr', 'ii', 'iii', 'iv'], true)) array_pop($words);
+        $person = count($words) >= 2 && count($words) <= 4 && (!$hadThe || $hadSuffix) && !preg_grep('/\d/', $words);
+        $k = $person ? end($words) . ' ' . implode(' ', array_slice($words, 0, -1)) : preg_replace('/^the\s+/i', '', $a);
+        return mb_strtolower($k) . ' | ' . mb_strtolower($name);
+    }
+
     /**
      * "FL 88" / "fl88" -> "FL88": one key per kallax cube. A slot number after
      * a dot or dash is the same cube (Jon 12/10: "PICO8.158" -> PICO8, not PICO8158/PICO81).
@@ -513,7 +536,10 @@ class ShelfCountController extends Controller
                 ->groupBy('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'c.name')
                 ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'c.name as cat', \DB::raw('SUM(v.qty_available) as qty'))->get());
         }
-        $items = $items->sortBy(function ($i) { return mb_strtolower((string) ($i->artist ?: $i->name)); })->values();
+        $byLast = in_array($key, self::LAST_NAME_KALLAXES, true);
+        $items = $items->sortBy(function ($i) use ($byLast) {
+            return $byLast ? self::lastNameKey($i->artist, (string) $i->name) : mb_strtolower((string) ($i->artist ?: $i->name));
+        })->values();
         $sp = self::skuPrice($items->pluck('id')->map(function ($x) { return (int) $x; })->all());
         $binKey = 'kallax|' . $key;
         $out = $items->map(function ($i) use ($sp, $counted, $cut, $binKey) {
@@ -525,7 +551,7 @@ class ShelfCountController extends Controller
                 'state' => $state, 'cnt' => self::prevCount($c)];
         })->values();
         return view('report.shelf_count_kallax', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName,
-            'label' => $cube['label'], 'key' => $key, 'binKey' => $binKey, 'items' => $out,
+            'label' => $cube['label'], 'key' => $key, 'byLast' => $byLast, 'binKey' => $binKey, 'items' => $out,
             'next' => $next ? ['key' => $next['key'], 'label' => $next['label'], 'titles' => $next['titles']] : null,
             'prev' => $prev ? ['key' => $prev['key'], 'label' => $prev['label']] : null,
             'pos' => $pos === false ? null : $pos + 1, 'total' => count($order)]);
