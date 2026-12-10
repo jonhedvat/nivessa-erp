@@ -35,7 +35,16 @@
 .sc-addbox .acts { display: flex; gap: 8px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
 .sc-addbox .acts #scAGo { flex: 1; }
 .sc-item { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #E6DCCF; border-radius: 10px; padding: 10px 12px; margin-bottom: 6px; }
-.sc-item .t { flex: 1; font-size: 15px; }
+.sc-item .t { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+/* Buttons + count box in their own group. On phones they drop to a full-width line under the title so nothing pushes off-screen (Jon 12/9). */
+.sc-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+.sc-acts .sc-genre, .sc-acts .sc-all { margin-right: 0; }
+@media (max-width: 600px) {
+  .sc-item { flex-wrap: wrap; }
+  .sc-acts { flex: 1 0 100%; justify-content: flex-end; flex-wrap: wrap; }
+  .sc-acts .sc-genre, .sc-acts .sc-all { padding: 0 8px; font-size: 13px; }
+  .sc-acts .sc-n { width: 58px; }
+}
 .sc-item .n { font-size: 22px; font-weight: 800; min-width: 34px; text-align: center; }
 .sc-item.seen { border-color: #2E6B2E; background: #F2FAF2; }
 .sc-old { color: #8E1B1B; font-weight: 700; }
@@ -151,11 +160,11 @@
             + (moved[i.id] ? '<div class="sc-small sc-moved">Genre changed to ' + esc(moved[i.id]) + '</div>' : '')
             + (renamed[i.id] ? '<div class="sc-small sc-moved">Name fixed</div>' : '')
             + (editing === i.id ? genreSelect(i) : '') + (naming === i.id ? nameForm(i) : '') + '</div>'
-            + (CAN_EDIT ? '<button class="sc-genre sc-edit" type="button">Edit</button>' : '')
+            + '<div class="sc-acts">' + (CAN_EDIT ? '<button class="sc-genre sc-edit" type="button">Edit</button>' : '')
             + (GENRES[i.cat] ? '<button class="sc-genre" type="button">Genre</button>' : '')
             + (i.erp > 0 && i.erp <= 2 && !(touched[i.id] && n === Math.round(i.erp)) ? '<button class="sc-all" type="button">All here</button>' : '')
             + (!none ? '<button class="sc-all sc-zero" type="button">None</button>' : '')
-            + '<input class="sc-n" type="number" inputmode="numeric" enterkeyhint="next" min="0" step="1" aria-label="Copies here" placeholder="#" value="' + (touched[i.id] ? n : '') + '"></div>';
+            + '<input class="sc-n" type="number" inputmode="numeric" enterkeyhint="next" min="0" step="1" aria-label="Copies here" placeholder="#" value="' + (touched[i.id] ? n : '') + '"></div></div>';
     }
     // The photo nivessa.com shows (Jon 12/8). Wrong? Tap Wrong photo: it comes off the website right away.
     var PH = {}, phAsked = {}, phTimer = null;
