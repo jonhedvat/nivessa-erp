@@ -4643,8 +4643,9 @@ a, b, c, d, e</textarea>
                     // blank with no title or artist.
                     var retry = isEstimate ? rateLimited(r, true) : (!r || rateLimited(r, false));
                     if (!retry || ++tries > (isEstimate ? 1 : 5)) return r;
-                    $('#bfc_add_status').text('Discogs asked us to slow down — waiting a moment, then continuing…');
-                    $('#bfc_progress .bfc-progress-sub').text('Discogs asked us to slow down — waiting, then continuing…').show();
+                    var waitMsg = 'Discogs only allows 60 lookups a minute — waiting ' + (isEstimate ? 12 : 20) + 's, then continuing. Big buys take a minute or two.';
+                    $('#bfc_add_status').text(waitMsg);
+                    $('#bfc_progress .bfc-progress-sub').text(waitMsg).show();
                     return new Promise(function (res) { setTimeout(res, isEstimate ? 12000 : 20000); }).then(attempt);
                 });
             };
@@ -4733,13 +4734,13 @@ a, b, c, d, e</textarea>
                 if (data._bfcFailed) {
                     failedRows++;
                     var $warn = $('<div class="bfc-failed-note text-danger small" style="margin-top:2px;"></div>')
-                        .append(document.createTextNode('Discogs didn\'t answer for release ' + l.discogs_release_id + '. '))
+                        .append(document.createTextNode('Didn\'t load (Discogs only allows 60 lookups a minute). Release ' + l.discogs_release_id + ' — wait a minute, then '))
                         .append($('<a href="#"><i class="fa fa-refresh"></i> Retry</a>').on('click', function (e) {
                             e.preventDefault();
                             var $a = $(this).text('Loading…').css('pointer-events', 'none');
                             var id = String(l.discogs_release_id);
                             getJSON(fetchUrl + encodeURIComponent(id)).then(function (r) {
-                                if (!(r && r.success)) { $a.html('<i class="fa fa-refresh"></i> Retry').css('pointer-events', ''); toastr.warning('Discogs still isn\'t answering — wait a minute and retry.'); return; }
+                                if (!(r && r.success)) { $a.html('<i class="fa fa-refresh"></i> Retry').css('pointer-events', ''); toastr.warning('Discogs only allows 60 lookups a minute and is still blocking us — wait a minute, then Retry.'); return; }
                                 return getJSON(estimateUrl, { release_id: id, condition: l.condition || '' }).then(function (e2) {
                                     var d = r.data;
                                     if (e2 && e2.success && e2.price > 0) d = $.extend({}, d, { _bfcEstimate: e2 });
@@ -4757,8 +4758,32 @@ a, b, c, d, e</textarea>
             if (!queue.length) {
                 finishGuard();
                 if (toPrice.length) return priceOnWeb();
-                var failNote = failedRows ? ' ' + failedRows + ' didn\'t load from Discogs — click Retry on the red row' + (failedRows === 1 ? '' : 's') + '.' : '';
-                $('#bfc_add_status').text('Added ' + done + ' row' + (done === 1 ? '' : 's') + ' with a starting price from Discogs for each grade. Check each one, then Save.' + failNote);
+                var failNote = failedRows ? ' — ' + failedRows + ' didn\'t load, see the yellow note' : '';
+                $('#bfc_add_status').text('Added ' + done + ' row' + (done === 1 ? '' : 's') + ' with a starting price from Discogs for each grade. Check each one, then Save.');
+                if (failedRows) {
+                    // Jon 12/9: say plainly why rows are missing and how to get the rest.
+                    $('#bfc_rate_alert').remove();
+                    $('<div id="bfc_rate_alert" class="alert alert-warning" style="margin:8px 0 0; padding:8px 12px;"></div>')
+                        .append($('<strong></strong>').text('Discogs only allows 60 lookups a minute. '))
+                        .append(document.createTextNode(failedRows + ' record' + (failedRows === 1 ? '' : 's') + ' didn\'t load (red rows below). Wait a minute, then '))
+                        .append($('<button type="button" class="btn btn-warning btn-xs"><i class="fa fa-refresh"></i> Retry the rest</button>').on('click', function () {
+                            var $b = $(this).prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Retrying…');
+                            var links = $('#product_rows_container .bfc-failed-note a').toArray();
+                            (function step() {
+                                if (!links.length) {
+                                    setTimeout(function () {
+                                        var left = $('#product_rows_container .bfc-failed-note').length;
+                                        if (!left) { $('#bfc_rate_alert').removeClass('alert-warning').addClass('alert-success').text('All records loaded. Check each price, then Save.'); return; }
+                                        $b.prop('disabled', false).html('<i class="fa fa-refresh"></i> Retry the rest (' + left + ')');
+                                    }, 4000);
+                                    return;
+                                }
+                                $(links.shift()).trigger('click');
+                                setTimeout(step, 1500);
+                            })();
+                        }))
+                        .insertAfter('#bfc_add_status');
+                }
                 $btn.html('<i class="fa fa-check"></i> Added ' + done + ' row' + (done === 1 ? '' : 's'));
                 bfcProgress(done, total, 'Added ' + done + ' row' + (done === 1 ? '' : 's') + ' — check each price, then Save' + failNote, true);
                 return;
