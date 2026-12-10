@@ -437,12 +437,13 @@ class ShelfCountController extends Controller
 
     /**
      * "FL 88" / "fl88" -> "FL88": one key per kallax cube. A slot number after
-     * a dot is the same cube (Jon 12/10: "PICO8.158" -> PICO8, not PICO8158/PICO81).
+     * a dot or dash is the same cube (Jon 12/10: "PICO8.158" -> PICO8, not PICO8158/PICO81).
      */
     protected static function kallaxKey(?string $code): string
     {
         $c = strtoupper(trim((string) $code));
-        $c = preg_replace('/^([A-Z]+\s*\d+)\.\d+$/', '$1', $c);
+        // Also "C5-12" / "C5- 5" -> C5 (Jon 12/10), same for D5-, G3-. "K-1" (no number before the dash) stays.
+        $c = preg_replace('/^([A-Z]+\s*\d+)\s*[.-]\s*\d+$/', '$1', $c);
         return preg_replace('/[^A-Z0-9]/', '', $c);
     }
 
