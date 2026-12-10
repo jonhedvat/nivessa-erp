@@ -12,7 +12,8 @@
 .kx-go { display: inline-flex; align-items: center; height: 46px; padding: 0 16px; border-radius: 10px; background: #2E6B2E; color: #fff !important; font-weight: 700; font-size: 15px; text-decoration: none !important; }
 .kx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .kx-tile { display: block; background: #fff; border: 1px solid #E6DCCF; border-radius: 10px; padding: 9px 11px; text-decoration: none !important; color: #1F1B16 !important; }
-.kx-tile b { font-size: 17px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Names wrap to 2 lines instead of cutting off (Jon 12/10). */
+.kx-tile b { font-size: 15px; line-height: 1.2; min-height: 2.4em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .kx-tile.done { border-color: #2E6B2E; background: #F2FAF2; }
 .kx-tile.part { border-color: #C58A00; background: #FFF9EA; }
 .kx-bar { height: 5px; background: #F1EADF; border-radius: 3px; margin: 5px 0 4px; overflow: hidden; }
@@ -48,7 +49,7 @@
         @endif
         @php $ck = $c['checked'] ?? 0; $pc = $c['titles'] ? min(100, round(100 * $ck / $c['titles'])) : 0; @endphp
         <a class="kx-tile {{ $ck >= $c['titles'] ? 'done' : ($ck ? 'part' : '') }}" data-k="{{ $c['key'] }}" href="/reports/shelf-count/kallax?location_id={{ $loc }}&code={{ urlencode($c['key']) }}">
-            <b>{{ $c['label'] }}</b>
+            <b title="{{ $c['label'] }}">{{ strpos($c['key'], 'NOLOC') === 0 ? preg_replace('/^No location · /u', '', $c['label']) : $c['label'] }}</b>
             <div class="kx-bar"><span style="width:{{ $pc }}%"></span></div>
             <span class="kx-small">{{ $ck }}/{{ $c['titles'] }} checked{{ !empty($c['last']) ? ', ' . \Carbon\Carbon::parse($c['last'])->format('m/d') . ($c['last_by'] ? ' ' . $c['last_by'] : '') : '' }}</span>
         </a>
