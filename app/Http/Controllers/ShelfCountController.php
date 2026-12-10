@@ -471,6 +471,11 @@ class ShelfCountController extends Controller
     protected static function kallaxKey(?string $code): string
     {
         $c = strtoupper(trim((string) $code));
+        // Same cube, different spelling (Jon 12/10): drop notes like "(2)", "(FORMERLY 182)",
+        // "(UNDER METAL)", "IN KALLAX"; "HOLLYWOOD A43" / "HOLLY A11" / "A1 HOLLYWOOD" -> HWA43 / HWA11 / HWA1.
+        $c = trim(preg_replace('/\s*\([^)]*\)\s*|\s+IN KALLAX$/', ' ', $c));
+        $c = preg_replace('/^HOLLY[A-Z]*\s*A\s*(\d+[A-Z]?)$/', 'HWA$1', $c);
+        $c = preg_replace('/^A\s*(\d+[A-Z]?)\s+HOLLY[A-Z]*$/', 'HWA$1', $c);
         // Also "C5-12" / "C5- 5" -> C5 (Jon 12/10), same for D5-, G3-. "K-1" (no number before the dash) stays.
         $c = preg_replace('/^([A-Z]+\s*\d+)\s*[.-]\s*\d+$/', '$1', $c);
         return preg_replace('/[^A-Z0-9]/', '', $c);
@@ -517,7 +522,7 @@ class ShelfCountController extends Controller
             if ($cnt && (!isset($c['last']) || $cnt['at'] > $c['last'])) { $c['last'] = $cnt['at']; $c['last_by'] = self::firstName($cnt['by'] ?? ''); }
             unset($c);
         }
-        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (count($raw[$k]) > 3 ? $k : (string) array_key_first($raw[$k])); $c['titles'] = count($c['ids']); }
+        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (preg_match('/^[A-Z]+\d+[A-Z]?$/', $k) || count($raw[$k]) > 3 ? $k : (string) array_key_first($raw[$k])); $c['titles'] = count($c['ids']); }
         unset($c);
         $order = self::kallaxSort(array_values(array_filter(array_keys($cubes), function ($k) { return $k !== ''; })));
         if (isset($cubes[''])) $order[] = '';
