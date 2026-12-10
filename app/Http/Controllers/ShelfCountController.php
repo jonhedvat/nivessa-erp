@@ -447,10 +447,16 @@ class ShelfCountController extends Controller
     {
         $a = trim((string) $artist);
         if ($a === '') { $p = strpos($name, ' - '); $a = $p !== false ? substr($name, 0, $p) : $name; }
-        $a = trim(preg_replace('/\s*\(\d+\)$/', '', $a));
-        $lead = preg_split('/\s+(?:&|and|with|featuring|feat\.?|ft\.?|\+|\/)\s+|\s*,\s*/i', $a)[0];
+        $a = trim(preg_replace('/\s*\(\d+\)/', '', $a)); // Discogs "(2)" anywhere
+        if (preg_match('/^various\b/i', $a)) return '~various | ' . mb_strtolower($name); // Various at the end
+        $lead = preg_split('/\s+(?:&|and|with|featuring|feat\.?|ft\.?|introducing|presents|plays|\+|\/)\s+|\s*,\s*/i', $a)[0];
         $lead = preg_replace('/^the\s+/i', '', $lead, 1, $hadThe);
-        $lead = preg_replace('/\s+(?:big band|band|orchestra|trio|quartet|quintet|sextet|septet|octet|nonet|ensemble|group|combo|unit|all[- ]stars|singers|experience)$/i', '', $lead, 1, $hadSuffix);
+        $lead = preg_replace('/^(?:miss|mr\.?|mrs\.?|ms\.?|dr\.?)\s+/i', '', $lead);
+        $hadSuffix = 0;
+        do {
+            $lead = preg_replace('/\s+(?:big band|band|orchestra|trio|quartet|quartette|quintet|quintette|sextet|sextette|septet|octet|octette|nonet|ensemble|group|combo|unit|all[- ]stars?|jazz|fusion|singers|experience|symphony|his men)$/i', '', $lead, 1, $n);
+            $hadSuffix += $n;
+        } while ($n);
         $words = preg_split('/\s+/', trim(str_replace(['"', "\u{201C}", "\u{201D}"], '', $lead)));
         while (count($words) > 1 && in_array(strtolower(rtrim(end($words), '.,')), ['jr', 'sr', 'ii', 'iii', 'iv'], true)) array_pop($words);
         $person = count($words) >= 2 && count($words) <= 4 && (!$hadThe || $hadSuffix) && !preg_grep('/\d/', $words);
