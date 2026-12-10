@@ -61,7 +61,7 @@ jobs:
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
             $u = App\User::where('business_id', 1)->where('first_name', 'Jonathan')->where('last_name', 'Hedvat')->first() ?: App\User::where('business_id', 1)->orderBy('id')->first();
             Auth::login($u);
-            foreach (['/reports/shelf-count/kallax?location_id=15', '/reports/shelf-count/kallax?location_id=15&code=FL214', '/reports/shelf-count?location_id=15'] as $url) {
+            foreach (['/reports/shelf-count/kallax?location_id=15&code=PICO8', '/reports/shelf-count/kallax?location_id=15&code=PICO81'] as $url) {
                 $req = Illuminate\Http\Request::create($url, 'GET');
                 $req->setLaravelSession($s = app('session')->driver()); $s->start();
                 $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id);
