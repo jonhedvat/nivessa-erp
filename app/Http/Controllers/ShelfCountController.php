@@ -473,6 +473,8 @@ class ShelfCountController extends Controller
     protected static function kallaxKey(?string $code): string
     {
         $c = strtoupper(trim((string) $code));
+        // "LOS ANGELES, CA" is a city, not a shelf (Jon 12/10): treat as no location.
+        if (strpos($c, 'LOS ANGELES') !== false) return '';
         // Anything saying JAZZ is one kallax, same for NEW ARRIVAL(S) with any date or genre (Jon 12/10).
         if (strpos($c, 'JAZZ') !== false) return 'JAZZ';
         if (preg_match('/NEW\s*ARRIVAL/', $c)) return 'NEWARRIVALS';
