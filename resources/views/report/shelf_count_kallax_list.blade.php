@@ -40,7 +40,7 @@
     <div id="kxGrid">
     @php $group = null; @endphp
     @foreach ($cubes as $c)
-        @php $g = $c['key'] === '' ? 'No code' : (preg_match('/^[A-Z]+/', $c['key'], $m) && in_array($m[0], ['FL', 'GL', 'HWA', 'PICO', 'HW'], true) ? $m[0] : 'Other'); @endphp
+        @php $g = $c['key'] === '' ? 'No code' : (strpos($c['key'], 'NOLOC') === 0 ? 'No location (grouped by ERP genre)' : (preg_match('/^[A-Z]+/', $c['key'], $m) && in_array($m[0], ['FL', 'GL', 'HWA', 'PICO', 'HW'], true) ? $m[0] : 'Other')); @endphp
         @if ($g !== $group)
             @if ($group !== null)</div>@endif
             <div class="kx-h">{{ $g }}</div><div class="kx-grid">

@@ -474,6 +474,7 @@ class ShelfCountController extends Controller
         // Anything saying JAZZ is one kallax, same for NEW ARRIVAL(S) with any date or genre (Jon 12/10).
         if (strpos($c, 'JAZZ') !== false) return 'JAZZ';
         if (preg_match('/NEW\s*ARRIVAL/', $c)) return 'NEWARRIVALS';
+        if (strpos($c, 'ROCK') !== false) return 'ROCK';
         // Same cube, different spelling (Jon 12/10): drop notes like "(2)", "(FORMERLY 182)",
         // "(UNDER METAL)", "IN KALLAX"; "HOLLYWOOD A43" / "HOLLY A11" / "A1 HOLLYWOOD" -> HWA43 / HWA11 / HWA1.
         $c = trim(preg_replace('/\s*\([^)]*\)\s*|\s+IN KALLAX$/', ' ', $c));
@@ -487,9 +488,10 @@ class ShelfCountController extends Controller
     /** Kallax walk order (Sarah 12/10): FL, GL, HWA, PICO, HW, then the rest; numbers in order inside each. */
     protected static function kallaxSort(array $keys): array
     {
-        $rank = ['FL' => 0, 'GL' => 1, 'HWA' => 2, 'PICO' => 3, 'HW' => 4];
+        $rank = ['FL' => 0, 'GL' => 1, 'HWA' => 2, 'PICO' => 3, 'HW' => 4, 'NOLOC' => 10];
         usort($keys, function ($a, $b) use ($rank) {
-            $pa = preg_match('/^[A-Z]+/', $a, $m) ? $m[0] : ''; $pb = preg_match('/^[A-Z]+/', $b, $n) ? $n[0] : '';
+            $pa = strpos($a, 'NOLOC') === 0 ? 'NOLOC' : (preg_match('/^[A-Z]+/', $a, $m) ? $m[0] : '');
+            $pb = strpos($b, 'NOLOC') === 0 ? 'NOLOC' : (preg_match('/^[A-Z]+/', $b, $n) ? $n[0] : '');
             return [$rank[$pa] ?? 9, $pa, 0] <=> [$rank[$pb] ?? 9, $pb, 0] ?: strnatcasecmp($a, $b);
         });
         return $keys;
@@ -508,15 +510,22 @@ class ShelfCountController extends Controller
         [$business_id, $locations, $loc] = $this->location($request);
         $rows = \DB::table('products as p')
             ->join('variation_location_details as v', function ($j) use ($loc) { $j->on('v.product_id', '=', 'p.id')->where('v.location_id', '=', $loc); })
+            ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
             ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)
-            ->groupBy('p.id', 'p.listing_location', 'p.bin_position')
-            ->select('p.id', 'p.listing_location', 'p.bin_position', \DB::raw('SUM(v.qty_available) as qty'))->get();
+            ->groupBy('p.id', 'p.listing_location', 'p.bin_position', 'sc.name')
+            ->select('p.id', 'p.listing_location', 'p.bin_position', 'sc.name as genre', \DB::raw('SUM(v.qty_available) as qty'))->get();
         $counted = $this->lastCounted($business_id, $loc);
         $cut = now()->subDays(self::DUE_DAYS)->toDateTimeString();
-        $cubes = []; $raw = [];
+        $cubes = []; $raw = []; $noLocName = [];
         foreach ($rows as $r) {
             $code = trim((string) ($r->listing_location ?: $r->bin_position));
             $k = self::kallaxKey($code);
+            // No location (Jon 12/10): one group per ERP genre, e.g. "No location · Rock".
+            if ($k === '') {
+                $gn = trim((string) $r->genre);
+                $k = 'NOLOC' . substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($gn !== '' ? $gn : 'NOGENRE')), 0, 30);
+                $noLocName[$k] = $gn !== '' ? $gn : 'no genre';
+            }
             $c = &$cubes[$k];
             $c['key'] = $k; $c['ids'][] = (int) $r->id; $c['units'] = ($c['units'] ?? 0) + (float) $r->qty;
             $raw[$k][$code] = ($raw[$k][$code] ?? 0) + 1;
@@ -525,7 +534,7 @@ class ShelfCountController extends Controller
             if ($cnt && (!isset($c['last']) || $cnt['at'] > $c['last'])) { $c['last'] = $cnt['at']; $c['last_by'] = self::firstName($cnt['by'] ?? ''); }
             unset($c);
         }
-        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : ($k === 'NEWARRIVALS' ? 'NEW ARRIVALS' : ($k === 'JAZZ' ? 'JAZZ' : (preg_match('/^[A-Z]+\d+[A-Z]?$/', $k) || count($raw[$k]) > 3 ? $k : (string) array_key_first($raw[$k])))); $c['titles'] = count($c['ids']); }
+        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (isset($noLocName[$k]) ? 'No location · ' . $noLocName[$k] : ($k === 'ROCK' ? 'ROCK' : ($k === 'NEWARRIVALS' ? 'NEW ARRIVALS' : ($k === 'JAZZ' ? 'JAZZ' : (preg_match('/^[A-Z]+\d+[A-Z]?$/', $k) || count($raw[$k]) > 3 ? $k : (string) array_key_first($raw[$k])))))); $c['titles'] = count($c['ids']); }
         unset($c);
         $order = self::kallaxSort(array_values(array_filter(array_keys($cubes), function ($k) { return $k !== ''; })));
         if (isset($cubes[''])) $order[] = '';
@@ -536,7 +545,8 @@ class ShelfCountController extends Controller
             return view('report.shelf_count_kallax_list', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'cubes' => $list, 'dueDays' => self::DUE_DAYS]);
         }
 
-        $key = self::kallaxKey($request->input('code'));
+        $codeIn = strtoupper(trim((string) $request->input('code')));
+        $key = strpos($codeIn, 'NOLOC') === 0 ? preg_replace('/[^A-Z0-9]/', '', $codeIn) : self::kallaxKey($codeIn);
         $cube = $cubes[$key] ?? ['key' => $key, 'label' => (string) $request->input('code'), 'ids' => [], 'titles' => 0];
         $pos = array_search($key, $order, true);
         $next = $pos !== false && isset($order[$pos + 1]) ? $cubes[$order[$pos + 1]] : null;

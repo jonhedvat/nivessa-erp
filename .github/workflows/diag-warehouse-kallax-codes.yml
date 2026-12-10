@@ -59,7 +59,7 @@ jobs:
             cat >> "$F" <<'PHP'
             $app = require getcwd() . '/bootstrap/app.php';
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            foreach (['JAZZ', 'NEWARRIVALS'] as $kx) foreach ([1] as $uid) {
+            foreach (['ROCK', 'NOLOCROCK', 'NOLOCNOGENRE'] as $kx) foreach ([1] as $uid) {
                 $u = App\User::find($uid); Auth::login($u);
                 $req = Illuminate\Http\Request::create('/reports/shelf-count/kallax?location_id=15&code=' . $kx, 'GET');
                 $req->setLaravelSession($s = app('session')->driver()); $s->start();
