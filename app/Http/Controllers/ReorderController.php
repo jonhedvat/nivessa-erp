@@ -360,6 +360,17 @@ class ReorderController extends Controller
 
     /** Most kallax "Not here" (stock to 0, Discogs listing expired) one person can save per day. */
     const KALLAX_ZERO_DAILY_CAP = 150;
+    /**
+     * Who can save kallax "Not here" (Jon 12/10, "for now"): admin (Jon, user 1),
+     * Fateen (10, fatteen), Nick (56, nick1), Clarissa (82). Others see no Not here button.
+     */
+    const KALLAX_REMOVERS = [1, 10, 56, 82];
+
+    public static function canKallaxRemove($user = null): bool
+    {
+        $user = $user ?: auth()->user();
+        return $user && in_array((int) $user->id, self::KALLAX_REMOVERS, true);
+    }
 
     public function saveCount(Request $request)
     {
@@ -375,6 +386,7 @@ class ReorderController extends Controller
         // Kallax count "Not here" (Jon 12/10): zeroing takes the record off Discogs, so it needs the
         // page's reviewed confirmation, and one person can zero at most KALLAX_ZERO_DAILY_CAP a day.
         if (strpos($bk, 'kallax|') === 0 && $raw !== '' && (int) $raw === 0) {
+            if (!self::canKallaxRemove()) return response()->json(['ok' => false, 'msg' => 'Not saved: only admin, Fateen, Clarissa and Nick can mark Not here.'], 403);
             if ((string) $request->input('confirm_zero') !== '1') return response()->json(['ok' => false, 'msg' => 'Not saved: Not here has to be confirmed with Save not here.'], 422);
             $capKey = 'kallax_zero:' . auth()->id() . ':' . now()->format('Y-m-d');
             $n = (int) \Cache::get($capKey, 0);

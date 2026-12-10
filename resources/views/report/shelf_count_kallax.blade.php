@@ -45,6 +45,9 @@
     <h1>Kallax {{ $label }}</h1>
     <div class="kx-small">{{ ucfirst($locName) }}@if ($pos), kallax {{ $pos }} of {{ $total }}@endif. {{ count($items) }} {{ count($items) == 1 ? 'record' : 'records' }} in the ERP here.</div>
     <div class="kx-how">Go through the photos. Tap <b>Here</b> if the record is in this kallax (saves right away). Tap <b>Not here</b> if it isn't: it turns orange and nothing is saved yet. When you finish the kallax, tap the red <b>Save not here</b> button and check the list. Only then do those records come off ERP stock, nivessa.com and Discogs. Tap Not here again to undo. Records you don't tap are left alone.</div>
+    @if (!\App\Http\Controllers\ReorderController::canKallaxRemove())
+    <div class="kx-how" style="border-color:#C58A00;background:#FFF6E0">Only admin, Fateen, Clarissa and Nick can mark records <b>Not here</b> (it takes them off Discogs). Tap <b>Here</b> on what you find, and tell one of them which records are missing.</div>
+    @endif
     <div class="kx-add"><input id="kxAddQ" type="search" placeholder="Record here but not on the list? Scan or type SKU / title" autocomplete="off" enterkeyhint="search"></div>
     <div id="kxAddRes"></div>
     <div id="kxList"></div>
@@ -61,6 +64,7 @@
 <script>
 (function () {
     var csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+    var CAN_REMOVE = {{ \App\Http\Controllers\ReorderController::canKallaxRemove() ? 'true' : 'false' }};
     var KX = @json($label), LOC = {{ (int) $loc }}, BIN_KEY = @json($binKey), BIN_LABEL = @json('Kallax ' . $label);
     var items = @json($items), PH = {}, busy = {};
     function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
@@ -85,7 +89,7 @@
             + '<div class="kx-t"><div class="a">' + esc(i.artist || '') + '</div><div class="n">' + esc(i.name) + '</div>'
             + '<div class="kx-small">' + bits.join(' · ') + '</div>' + st
             + '<div class="kx-btns"><button class="kx-b yes" type="button"' + (busy[i.id] ? ' disabled' : '') + '>Here</button>'
-            + '<button class="kx-b no" type="button"' + (busy[i.id] ? ' disabled' : '') + '>Not here</button></div></div></div>';
+            + (CAN_REMOVE ? '<button class="kx-b no" type="button"' + (busy[i.id] ? ' disabled' : '') + '>Not here</button>' : '') + '</div></div></div>';
     }
     function render() {
         document.getElementById('kxList').innerHTML = items.length ? items.map(row).join('') : '<div class="kx-how">The ERP has nothing in this kallax.</div>';
@@ -143,7 +147,7 @@
         var id = +b.closest('.kx-item').getAttribute('data-id'), i = items.filter(function (x) { return x.id === id; })[0];
         if (!i || busy[id] || saving) return;
         if (b.classList.contains('yes')) { if (i.state === 'pend') i.state = null; save(i, true); return; }
-        if (i.state === 'gone') return; // already saved as not here; tap Here to put it back
+        if (i.state === 'gone' || !CAN_REMOVE) return; // already saved as not here; tap Here to put it back
         i.state = i.state === 'pend' ? null : 'pend'; i.err = null; render();
     });
     // Found here but the ERP has it somewhere else (or not at this location): look it up, add it, mark Here.

@@ -1,4 +1,4 @@
-# READ-ONLY (2026-12-10): users named Fateen/Clarissa/Nick/admin + Admin role (read-only).
+# READ-ONLY (2026-12-10): render-check kallax page as allowed + not-allowed user (read-only).
 name: Diag warehouse kallax codes
 
 on:
@@ -59,10 +59,18 @@ jobs:
             cat >> "$F" <<'PHP'
             $app = require getcwd() . '/bootstrap/app.php';
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            foreach (DB::table('users as u')->leftJoin('business as b', 'b.id', '=', 'u.business_id')->whereNull('u.deleted_at')->where('u.allow_login', 1)
-                ->orderBy('u.business_id')->orderBy('u.id')
-                ->get(['u.id', 'u.business_id', 'b.name as biz', 'u.username', 'u.first_name', 'u.created_at', 'u.status']) as $r) echo "LOGIN\t" . json_encode($r) . "\n";
-            foreach (DB::table('users')->whereNull('deleted_at')->where('first_name', 'like', '%nick%')->get(['id', 'business_id', 'username', 'first_name', 'last_name', 'allow_login']) as $r) echo "NICK\t" . json_encode($r) . "\n";
+            foreach ([1, 83] as $uid) {
+                $u = App\User::find($uid); Auth::login($u);
+                $req = Illuminate\Http\Request::create('/reports/shelf-count/kallax?location_id=15&code=FL214', 'GET');
+                $req->setLaravelSession($s = app('session')->driver()); $s->start();
+                $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id);
+                $req->setUserResolver(function () use ($u) { return $u; });
+                app()->instance('request', $req);
+                try {
+                    $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($req)->render();
+                    echo "AS $uid {$u->first_name} len " . strlen($html) . " can=" . (preg_match('/CAN_REMOVE = (true|false)/', $html, $m) ? $m[1] : '?') . " banner=" . (strpos($html, 'Only admin, Fateen') !== false ? 'yes' : 'no') . "\n";
+                } catch (Throwable $e) { echo "ERR $uid " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
+            }
             PHP
             php "$F"
             rm -f "$F"
