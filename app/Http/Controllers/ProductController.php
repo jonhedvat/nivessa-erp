@@ -5674,7 +5674,7 @@ class ProductController extends Controller
         \Cache::put('discogs-interactive-until', time() + 90, 120);
     }
 
-    private function guardDiscogsData($business_id, $releaseId)
+    public function guardDiscogsData($business_id, $releaseId)
     {
         $key = 'massadd-guard-dg3:' . $releaseId;
         $dg = \Cache::get($key);

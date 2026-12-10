@@ -875,6 +875,61 @@ class BuyFromCustomerController extends Controller
         return response()->json(['results' => $results]);
     }
 
+    /**
+     * Jon 2026-12-10: music lines (vinyl / CD / cassette) with a Discogs release
+     * fill the median box themselves instead of staff reading it off Discogs.
+     * discogs.com blocks server requests, so this is the Discogs API's
+     * sales-based price (what copies actually sold for): the VG+ figure stands
+     * in for the release page's Median, and the form's grade multiplier does the
+     * condition as it always has. The picked grade's own Discogs price comes
+     * back for the note. Shares Mass Add's 3-day Discogs cache.
+     */
+    public function discogsMedian(Request $request)
+    {
+        if (!auth()->user()->can('purchase.create')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $business_id = (int) $request->session()->get('user.business_id');
+        $releaseId = (int) $request->input('release_id');
+        if ($releaseId <= 0) {
+            return response()->json(['ok' => false, 'msg' => 'No Discogs release ID.']);
+        }
+        \App\Http\Controllers\ProductController::markDiscogsInteractive();
+        $dg = app(\App\Http\Controllers\ProductController::class)->guardDiscogsData($business_id, $releaseId);
+        if (!$dg) {
+            return response()->json(['ok' => false, 'msg' => 'Discogs did not answer (busy). Try again in a minute or type the median.']);
+        }
+        $median = $dg['grades']['Very Good Plus (VG+)'] ?? null;
+        if (!($median > 0)) {
+            // Too few sales for a VG+ figure: next best grade, else the cheapest copy listed.
+            foreach (['Near Mint (NM or M-)', 'Very Good (VG)', 'Mint (M)'] as $label) {
+                if (!empty($dg['grades'][$label])) { $median = $dg['grades'][$label]; break; }
+            }
+        }
+        $source = 'sold';
+        if (!($median > 0) && !empty($dg['lowest'])) {
+            $median = $dg['lowest'];
+            $source = 'lowest';
+        }
+        if (!($median > 0)) {
+            return response()->json(['ok' => false, 'msg' => 'Discogs has no price for this release. Type the median by hand.']);
+        }
+        $gradeLabel = \App\Http\Controllers\ProductController::buyGradeToMassAdd(
+            (string) $request->input('grade'), (string) $request->input('item_type')
+        );
+        if ($gradeLabel === 'Sealed') $gradeLabel = 'Mint (M)';
+        return response()->json([
+            'ok' => true,
+            'median' => round((float) $median, 2),
+            'source' => $source,
+            'grade' => $gradeLabel,
+            'grade_price' => $gradeLabel && !empty($dg['grades'][$gradeLabel]) ? round((float) $dg['grades'][$gradeLabel], 2) : null,
+            'for_sale' => $dg['for_sale'],
+            'lowest' => $dg['lowest'],
+            'url' => 'https://www.discogs.com/release/' . $releaseId,
+        ]);
+    }
+
     public function signedEbayValue(Request $request)
     {
         if (!auth()->user()->can('purchase.create')) {

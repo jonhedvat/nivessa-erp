@@ -991,6 +991,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/buy-from-customer/beta/demand', 'BuyFromCustomerController@betaDemand')->name('buy-from-customer.beta.demand');
     Route::get('/buy-from-customer/scan-lookup', 'BuyFromCustomerController@scanLookup')->name('buy-from-customer.scan-lookup');
     Route::get('/buy-from-customer/seller-lookup', 'BuyFromCustomerController@sellerLookup')->name('buy-from-customer.seller-lookup');
+    Route::get('/buy-from-customer/discogs-median', 'BuyFromCustomerController@discogsMedian')->name('buy-from-customer.discogs-median');
     Route::get('/buy-from-customer/signed-ebay-value', 'BuyFromCustomerController@signedEbayValue')->name('buy-from-customer.signed-ebay-value');
     Route::post('/buy-from-customer/autosave', 'BuyFromCustomerController@autosave')->name('buy-from-customer.autosave');
     Route::post('/buy-from-customer/dropoff-text', 'BuyFromCustomerController@dropoffText')->name('buy-from-customer.dropoff-text');
