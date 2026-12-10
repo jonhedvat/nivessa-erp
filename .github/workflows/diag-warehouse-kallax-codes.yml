@@ -1,0 +1,78 @@
+# READ-ONLY (2026-12-10): bin codes of in-stock products at Discogs warehouse (loc 15).
+name: Diag warehouse kallax codes
+
+on:
+  workflow_dispatch:
+    inputs: {}
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Warehouse codes (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          PG_QUERY: ${{ github.event.inputs.query }}
+          PG_PRICE: ${{ github.event.inputs.price }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 25m
+          envs: PG_QUERY,PG_PRICE
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export PG_QUERY PG_PRICE
+            F=$(mktemp /tmp/pgtest.XXXXXX.php)
+            cat > "$F" <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            PHP
+            sed -i "s#__DIR__ . '/vendor#'$(pwd)/vendor#" "$F"
+            cat >> "$F" <<'PHP'
+            $app = require getcwd() . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $loc = 15;
+            echo "LOC " . DB::table('business_locations')->where('id', $loc)->value('name') . "\n";
+            $base = DB::table('products as p')->join('variation_location_details as v', function ($j) use ($loc) { $j->on('v.product_id', '=', 'p.id')->where('v.location_id', '=', $loc); })
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+                ->where('p.is_inactive', 0)->where('v.qty_available', '>', 0);
+            echo "TOTAL " . (clone $base)->count() . " units " . (clone $base)->sum('v.qty_available') . "\n";
+            foreach ((clone $base)->selectRaw('c.name as cat, count(*) as n')->groupBy('c.name')->orderByDesc('n')->get() as $r) echo "CAT\t{$r->cat}\t{$r->n}\n";
+            foreach (['bin_position', 'listing_location'] as $col) {
+                $rows = (clone $base)->selectRaw("UPPER(TRIM(COALESCE(p.$col,''))) as code, count(*) as n")->groupBy('code')->orderBy('code')->get();
+                echo "== $col distinct " . $rows->count() . "\n";
+                foreach ($rows as $r) echo "CODE $col\t{$r->code}\t{$r->n}\n";
+            }
+            foreach ((clone $base)->select('p.id','p.name','p.artist','p.bin_position','p.listing_location','p.image','c.name as cat')->inRandomOrder()->limit(30)->get() as $r) echo "SAMPLE\t" . json_encode($r) . "\n";
+            PHP
+            php "$F"
+            rm -f "$F"
+            echo "=== done ==="
