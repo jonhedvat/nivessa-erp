@@ -435,10 +435,15 @@ class ShelfCountController extends Controller
         }
     }
 
-    /** "FL 88" / "fl88" -> "FL88": one key per kallax cube. */
+    /**
+     * "FL 88" / "fl88" -> "FL88": one key per kallax cube. A slot number after
+     * a dot is the same cube (Jon 12/10: "PICO8.158" -> PICO8, not PICO8158/PICO81).
+     */
     protected static function kallaxKey(?string $code): string
     {
-        return preg_replace('/[^A-Z0-9]/', '', strtoupper(trim((string) $code)));
+        $c = strtoupper(trim((string) $code));
+        $c = preg_replace('/^([A-Z]+\s*\d+)\.\d+$/', '$1', $c);
+        return preg_replace('/[^A-Z0-9]/', '', $c);
     }
 
     /** Kallax walk order (Sarah 12/10): FL, GL, HWA, PICO, HW, then the rest; numbers in order inside each. */
@@ -482,7 +487,7 @@ class ShelfCountController extends Controller
             if ($cnt && (!isset($c['last']) || $cnt['at'] > $c['last'])) { $c['last'] = $cnt['at']; $c['last_by'] = self::firstName($cnt['by'] ?? ''); }
             unset($c);
         }
-        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (string) array_key_first($raw[$k]); $c['titles'] = count($c['ids']); }
+        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (count($raw[$k]) > 3 ? $k : (string) array_key_first($raw[$k])); $c['titles'] = count($c['ids']); }
         unset($c);
         $order = self::kallaxSort(array_values(array_filter(array_keys($cubes), function ($k) { return $k !== ''; })));
         if (isset($cubes[''])) $order[] = '';
