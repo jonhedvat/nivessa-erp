@@ -4636,10 +4636,16 @@ a, b, c, d, e</textarea>
             var tries = 0;
             var attempt = function () {
                 return limited(function () { return getJSON(url, params); }, isEstimate).then(function (r) {
-                    // One short retry: a row without a starting price beats a long stall.
-                    if (!rateLimited(r, isEstimate) || ++tries > 1) return r;
+                    // Grade price: one short retry (a row without a starting price
+                    // beats a long stall). Release: keep trying ~100s, since Discogs
+                    // stays throttled for its whole 60s window. Jon 12/9: a 33-record
+                    // buy (66 Discogs calls) gave up after one retry and left rows
+                    // blank with no title or artist.
+                    var retry = isEstimate ? rateLimited(r, true) : (!r || rateLimited(r, false));
+                    if (!retry || ++tries > (isEstimate ? 1 : 5)) return r;
                     $('#bfc_add_status').text('Discogs asked us to slow down — waiting a moment, then continuing…');
-                    return new Promise(function (res) { setTimeout(res, 12000); }).then(attempt);
+                    $('#bfc_progress .bfc-progress-sub').text('Discogs asked us to slow down — waiting, then continuing…').show();
+                    return new Promise(function (res) { setTimeout(res, isEstimate ? 12000 : 20000); }).then(attempt);
                 });
             };
             return attempt();
@@ -4656,7 +4662,9 @@ a, b, c, d, e</textarea>
                 });
             }
             return Promise.all([releaseReq[id], estimateReq[ek]]).then(function (r) {
-                var data = r[0] && r[0].success ? r[0].data : { title: l.title };
+                // Still no answer: keep the release id on the row so it can be
+                // looked up again, and flag it instead of leaving it silently blank.
+                var data = r[0] && r[0].success ? r[0].data : { title: l.title, discogs_release_id: id, _bfcFailed: true };
                 var e = r[1];
                 if (e && e.success && e.price > 0) data = $.extend({}, data, { _bfcEstimate: e });
                 return data;
@@ -4686,13 +4694,73 @@ a, b, c, d, e</textarea>
             $('html, body').animate({ scrollTop: $box.offset().top - 60 }, 200);
             $('#ai_price_bulk_text').trigger('click');
         }
+        // One buy line → one mass-add row (category, grade price, lot, cost, SKU).
+        function addLotRow(l, data) {
+            // Category from the scanned barcode wins (it knows used vs sealed).
+            // When it only knows the format ("CD - Used"), keep the genre the
+            // Discogs match found, moved under that format.
+            if (l.category && l.category[0]) {
+                var parent = String(l.category[0]), sub = l.category[1] ? String(l.category[1]) : '';
+                if (!sub && data.sub_category_id) {
+                    if (String(data.category_id) === parent) {
+                        sub = String(data.sub_category_id);
+                    } else {
+                        var $opts = $('.category-combo-select').first().find('option');
+                        var genre = (($opts.filter('[value="' + data.category_id + '_' + data.sub_category_id + '"]').text() || '').split(' > ')[1] || '').toLowerCase().trim();
+                        if (genre) {
+                            $opts.each(function () {
+                                var v = String(this.value), t = $(this).text().split(' > ');
+                                if (v.indexOf(parent + '_') === 0 && t[1] && t[1].toLowerCase().trim() === genre) { sub = v.split('_')[1]; return false; }
+                            });
+                        }
+                    }
+                }
+                data = $.extend({}, data, { category_id: parent, sub_category_id: sub || 0 });
+            }
+            // Sarah 11/24: starting price = Discogs for this copy's grade.
+            var est = data._bfcEstimate || null;
+            var idx = nextMassRowIndex();
+            return addRowFromDiscogsData(data, idx, est ? est.price.toFixed(2) : '', l.condition || '').then(function () {
+                var $row = $('#product_rows_container .product-row[data-row-index="' + idx + '"]');
+                if (est) {
+                    $row.find('input[name*="[single_dsp_inc_tax]"]').first().closest('td')
+                        .append($('<div class="bfc-est-note text-muted small" style="margin-top:2px;"></div>').text('Est. from ' + est.note));
+                }
+                $row.find('.bfc-lot-select').val(String(l.id));
+                setRowCost($row, l);
+                // Scanned barcode = the SKU, so the next scan finds it.
+                if (l.upc && !l.upc_taken) $row.find('input[name*="[sku]"]').first().val(l.upc);
+                if (data._bfcFailed) {
+                    failedRows++;
+                    var $warn = $('<div class="bfc-failed-note text-danger small" style="margin-top:2px;"></div>')
+                        .append(document.createTextNode('Discogs didn\'t answer for release ' + l.discogs_release_id + '. '))
+                        .append($('<a href="#"><i class="fa fa-refresh"></i> Retry</a>').on('click', function (e) {
+                            e.preventDefault();
+                            var $a = $(this).text('Loading…').css('pointer-events', 'none');
+                            var id = String(l.discogs_release_id);
+                            getJSON(fetchUrl + encodeURIComponent(id)).then(function (r) {
+                                if (!(r && r.success)) { $a.html('<i class="fa fa-refresh"></i> Retry').css('pointer-events', ''); toastr.warning('Discogs still isn\'t answering — wait a minute and retry.'); return; }
+                                return getJSON(estimateUrl, { release_id: id, condition: l.condition || '' }).then(function (e2) {
+                                    var d = r.data;
+                                    if (e2 && e2.success && e2.price > 0) d = $.extend({}, d, { _bfcEstimate: e2 });
+                                    return addLotRow(l, d).then(function () { $row.find('.remove_row').first().trigger('click'); });
+                                });
+                            });
+                        }));
+                    $row.find('input[name$="[name]"]').first().closest('td').append($warn);
+                }
+                return $row;
+            });
+        }
+        var failedRows = 0;
         function next() {
             if (!queue.length) {
                 finishGuard();
                 if (toPrice.length) return priceOnWeb();
-                $('#bfc_add_status').text('Added ' + done + ' row' + (done === 1 ? '' : 's') + ' with a starting price from Discogs for each grade. Check each one, then Save.');
+                var failNote = failedRows ? ' ' + failedRows + ' didn\'t load from Discogs — click Retry on the red row' + (failedRows === 1 ? '' : 's') + '.' : '';
+                $('#bfc_add_status').text('Added ' + done + ' row' + (done === 1 ? '' : 's') + ' with a starting price from Discogs for each grade. Check each one, then Save.' + failNote);
                 $btn.html('<i class="fa fa-check"></i> Added ' + done + ' row' + (done === 1 ? '' : 's'));
-                bfcProgress(done, total, 'Added ' + done + ' row' + (done === 1 ? '' : 's') + ' — check each price, then Save', true);
+                bfcProgress(done, total, 'Added ' + done + ' row' + (done === 1 ? '' : 's') + ' — check each price, then Save' + failNote, true);
                 return;
             }
             var l = queue.shift();
@@ -4701,43 +4769,7 @@ a, b, c, d, e</textarea>
             $btn.html('<i class="fa fa-spinner fa-spin"></i> Adding ' + (done + 1) + ' of ' + total + '…');
             bfcProgress(done, total, lotName(l));
             var addRow = function (data) {
-                // Category from the scanned barcode wins (it knows used vs sealed).
-                // When it only knows the format ("CD - Used"), keep the genre the
-                // Discogs match found, moved under that format.
-                if (l.category && l.category[0]) {
-                    var parent = String(l.category[0]), sub = l.category[1] ? String(l.category[1]) : '';
-                    if (!sub && data.sub_category_id) {
-                        if (String(data.category_id) === parent) {
-                            sub = String(data.sub_category_id);
-                        } else {
-                            var $opts = $('.category-combo-select').first().find('option');
-                            var genre = (($opts.filter('[value="' + data.category_id + '_' + data.sub_category_id + '"]').text() || '').split(' > ')[1] || '').toLowerCase().trim();
-                            if (genre) {
-                                $opts.each(function () {
-                                    var v = String(this.value), t = $(this).text().split(' > ');
-                                    if (v.indexOf(parent + '_') === 0 && t[1] && t[1].toLowerCase().trim() === genre) { sub = v.split('_')[1]; return false; }
-                                });
-                            }
-                        }
-                    }
-                    data = $.extend({}, data, { category_id: parent, sub_category_id: sub || 0 });
-                }
-                // Sarah 11/24: starting price = Discogs for this copy's grade.
-                var est = data._bfcEstimate || null;
-                var idx = nextMassRowIndex();
-                return addRowFromDiscogsData(data, idx, est ? est.price.toFixed(2) : '', l.condition || '').then(function () {
-                    var $row = $('#product_rows_container .product-row[data-row-index="' + idx + '"]');
-                    if (est) {
-                        $row.find('input[name*="[single_dsp_inc_tax]"]').first().closest('td')
-                            .append($('<div class="bfc-est-note text-muted small" style="margin-top:2px;"></div>').text('Est. from ' + est.note));
-                    }
-                    $row.find('.bfc-lot-select').val(String(l.id));
-                    setRowCost($row, l);
-                    // Scanned barcode = the SKU, so the next scan finds it.
-                    if (l.upc && !l.upc_taken) $row.find('input[name*="[sku]"]').first().val(l.upc);
-                    done++;
-                    next();
-                });
+                return addLotRow(l, data).then(function () { done++; next(); });
             };
             ready.then(addRow);
         }
