@@ -1,4 +1,4 @@
-# READ-ONLY (2026-12-10): bin codes + render-check of kallax count pages (GET only).
+# READ-ONLY (2026-12-10): users named Fateen/Clarissa/Nick/admin + Admin role (read-only).
 name: Diag warehouse kallax codes
 
 on:
@@ -59,26 +59,10 @@ jobs:
             cat >> "$F" <<'PHP'
             $app = require getcwd() . '/bootstrap/app.php';
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            $u = App\User::where('business_id', 1)->where('first_name', 'Jonathan')->where('last_name', 'Hedvat')->first() ?: App\User::where('business_id', 1)->orderBy('id')->first();
-            Auth::login($u);
-            foreach (['/reports/shelf-count/kallax?location_id=15&code=FL214'] as $url) {
-                $req = Illuminate\Http\Request::create($url, 'GET');
-                $req->setLaravelSession($s = app('session')->driver()); $s->start();
-                $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id);
-                $req->setUserResolver(function () use ($u) { return $u; });
-                app()->instance('request', $req);
-                try {
-                    parse_str(parse_url($url, PHP_URL_QUERY), $qs);
-                    $c = app(App\Http\Controllers\ShelfCountController::class);
-                    $resp = strpos($url, 'kallax') !== false ? $c->kallax($req) : $c->index($req);
-                    $html = $resp instanceof Illuminate\View\View ? $resp->render() : (string) $resp->getContent();
-                    $txt = preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<(script|style)[^>]*>.*?</\1>#s', '', $html)));
-                    echo "URL $url len " . strlen($html) . "\n";
-                    $i = strpos($txt, 'Count by kallax'); if ($i === false) $i = strpos($txt, 'Kallax ');
-                    echo "TXT " . substr($txt, max(0, (int) $i), 900) . "\n";
-                    if (preg_match('/var items = (\[.*?\]);/s', $html, $m)) { $it = json_decode($m[1], true); echo "ITEMS " . count($it) . " " . json_encode(array_slice($it, 0, 2)) . "\n"; }
-                } catch (Throwable $e) { echo "ERR $url " . get_class($e) . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
-            }
+            foreach (DB::table('users as u')->leftJoin('model_has_roles as mr', function ($j) { $j->on('mr.model_id', '=', 'u.id')->where('mr.model_type', '=', 'App\\User'); })->leftJoin('roles as r', 'r.id', '=', 'mr.role_id')
+                ->whereNull('u.deleted_at')
+                ->where(function ($w) { foreach (['fateen', 'clarissa', 'nick', 'admin'] as $n) $w->orWhere('u.first_name', 'like', "%$n%")->orWhere('u.last_name', 'like', "%$n%")->orWhere('u.username', 'like', "%$n%"); $w->orWhere('r.name', 'like', 'Admin%'); })
+                ->get(['u.id', 'u.username', 'u.first_name', 'u.last_name', 'u.status', 'u.allow_login', 'r.name as role']) as $r) echo "USER\t" . json_encode($r) . "\n";
             PHP
             php "$F"
             rm -f "$F"
