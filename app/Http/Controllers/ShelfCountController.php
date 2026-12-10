@@ -482,6 +482,7 @@ class ShelfCountController extends Controller
         if (strpos($c, 'JAZZ') !== false) return 'JAZZ';
         if (preg_match('/NEW\s*ARRIVAL/', $c)) return 'NEWARRIVALS';
         if (strpos($c, 'ROCK') !== false) return 'ROCK';
+        if (strpos($c, 'LATIN') !== false) return 'LATIN';
         // Same cube, different spelling (Jon 12/10): drop notes like "(2)", "(FORMERLY 182)",
         // "(UNDER METAL)", "IN KALLAX"; "HOLLYWOOD A43" / "HOLLY A11" / "A1 HOLLYWOOD" -> HWA43 / HWA11 / HWA1.
         $c = trim(preg_replace('/\s*\([^)]*\)\s*|\s+IN KALLAX$/', ' ', $c));
@@ -541,7 +542,7 @@ class ShelfCountController extends Controller
             if ($cnt && (!isset($c['last']) || $cnt['at'] > $c['last'])) { $c['last'] = $cnt['at']; $c['last_by'] = self::firstName($cnt['by'] ?? ''); }
             unset($c);
         }
-        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (isset($noLocName[$k]) ? 'No location · ' . $noLocName[$k] : ($k === 'ROCK' ? 'ROCK' : ($k === 'NEWARRIVALS' ? 'NEW ARRIVALS' : ($k === 'JAZZ' ? 'JAZZ' : (preg_match('/^[A-Z]+\d+[A-Z]?$/', $k) || count($raw[$k]) > 3 ? $k : (string) array_key_first($raw[$k])))))); $c['titles'] = count($c['ids']); }
+        foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (isset($noLocName[$k]) ? 'No location · ' . $noLocName[$k] : ($k === 'ROCK' || $k === 'LATIN' ? $k : ($k === 'NEWARRIVALS' ? 'NEW ARRIVALS' : ($k === 'JAZZ' ? 'JAZZ' : (preg_match('/^[A-Z]+\d+[A-Z]?$/', $k) || count($raw[$k]) > 3 ? $k : (string) array_key_first($raw[$k])))))); $c['titles'] = count($c['ids']); }
         unset($c);
         $order = self::kallaxSort(array_values(array_filter(array_keys($cubes), function ($k) { return $k !== ''; })));
         if (isset($cubes[''])) $order[] = '';
