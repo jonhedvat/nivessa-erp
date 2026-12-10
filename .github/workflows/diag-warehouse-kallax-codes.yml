@@ -59,10 +59,10 @@ jobs:
             cat >> "$F" <<'PHP'
             $app = require getcwd() . '/bootstrap/app.php';
             $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            foreach (DB::table('users as u')->leftJoin('model_has_roles as mr', function ($j) { $j->on('mr.model_id', '=', 'u.id')->where('mr.model_type', '=', 'App\\User'); })->leftJoin('roles as r', 'r.id', '=', 'mr.role_id')
-                ->whereNull('u.deleted_at')
-                ->where(function ($w) { foreach (['fateen', 'clarissa', 'nick', 'admin'] as $n) $w->orWhere('u.first_name', 'like', "%$n%")->orWhere('u.last_name', 'like', "%$n%")->orWhere('u.username', 'like', "%$n%"); $w->orWhere('r.name', 'like', 'Admin%'); })
-                ->get(['u.id', 'u.username', 'u.first_name', 'u.last_name', 'u.status', 'u.allow_login', 'r.name as role']) as $r) echo "USER\t" . json_encode($r) . "\n";
+            foreach (DB::table('users as u')->leftJoin('business as b', 'b.id', '=', 'u.business_id')->whereNull('u.deleted_at')->where('u.allow_login', 1)
+                ->orderBy('u.business_id')->orderBy('u.id')
+                ->get(['u.id', 'u.business_id', 'b.name as biz', 'u.username', 'u.first_name', 'u.created_at', 'u.status']) as $r) echo "LOGIN\t" . json_encode($r) . "\n";
+            foreach (DB::table('users')->whereNull('deleted_at')->where('first_name', 'like', '%nick%')->get(['id', 'business_id', 'username', 'first_name', 'last_name', 'allow_login']) as $r) echo "NICK\t" . json_encode($r) . "\n";
             PHP
             php "$F"
             rm -f "$F"
