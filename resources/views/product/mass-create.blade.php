@@ -2641,14 +2641,15 @@ a, b, c, d, e</textarea>
                     + '<td><strong>' + esc(it.artist ? it.artist + ' - ' : '') + esc(it.name) + '</strong>'
                     + (it.condition ? ' <span class="text-muted">' + esc(it.condition) + '</span>' : '')
                     + '<div style="font-size:11px;">' + priceGuardSources(r) + '</div></td>'
-                    + '<td><label class="pg-opt" style="' + lab + '"' + (r.locked ? ' title="Almost none for sale on Discogs - only a manager can price this low"' : '') + '>'
-                    + '<input type="radio" name="' + nm + '" class="pg-mine"' + (high ? ' checked' : '') + (r.locked ? ' disabled' : '') + '>'
+                    + '<td><label class="pg-opt" style="' + lab + '"' + (r.rare ? ' title="Almost none for sale on Discogs - this is probably worth more"' : '') + '>'
+                    + '<input type="radio" name="' + nm + '" class="pg-mine"' + (high ? ' checked' : '') + '>'
                     + '<span style="color:' + (high ? '#b45309' : '#b91c1c') + ';font-weight:700;">$' + Number(it.price).toFixed(2)
                     + '<div style="font-size:10px;font-weight:400;">' + (high ? 'too high' : 'too low') + '</div>'
-                    + (r.locked ? '<div style="font-size:10px;font-weight:400;">rare - manager only</div>' : '') + '</span></label></td>'
+                    + (r.rare ? '<div style="font-size:10px;font-weight:400;">rare - few for sale anywhere</div>' : '') + '</span></label></td>'
                     + '<td><label class="pg-opt" style="' + lab + '">'
                     + '<input type="radio" name="' + nm + '" class="pg-use"' + (high ? '' : ' checked') + '>'
-                    + '<span style="font-weight:700;">$</span><input type="number" step="0.01" min="' + (r.locked ? (Math.ceil(r.discogs.scarce * 0.7)) : 0) + '" class="form-control input-sm pg-new" style="width:90px;" value="' + Number(r.suggested).toFixed(2) + '"></label></td>'
+                    + '<span style="font-weight:700;">$</span><input type="number" step="0.01" min="0" class="form-control input-sm pg-new" style="width:90px;" value="' + Number(r.suggested).toFixed(2) + '">'
+                    + (r.rare ? '<span style="font-size:11px;color:#047857;font-weight:700;white-space:nowrap;"><i class="fa fa-star"></i> Recommended</span>' : '') + '</label></td>'
                     + '</tr>';
             };
             flagged.forEach(function (it) { rowsHtml += rowHtml(it, false); });
@@ -2660,6 +2661,7 @@ a, b, c, d, e</textarea>
             const $m = $('<div class="modal fade" id="price_guard_modal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content">'
                 + '<div class="modal-header"><h4 class="modal-title"><i class="fa fa-exclamation-triangle" style="color:#dc2626;"></i> ' + (titleBits.length ? titleBits.join(', ') : 'Some prices could not be checked') + '</h4></div>'
                 + '<div class="modal-body">' + (flagged.length ? '<p><strong>Too low</strong> = much less than it sells for on Discogs, eBay, or in our store. Pick <strong>your price</strong> or the <strong>suggested price</strong> on each row. Keeping a too-low price needs a reason.</p>' : '')
+                + (flagged.some(function (it) { return res[it.idx].rare; }) ? '<p style="color:#047857;"><i class="fa fa-star"></i> <strong>Rare</strong> rows have almost no copies for sale anywhere, so they usually sell for the suggested price or more. Please use it unless you know better.</p>' : '')
                 + (highs.length ? '<p><strong>Too high</strong> = more than 2.5x what it sells for. Your price is picked by default: pick the suggested price instead, or keep yours if you know it is worth more.</p>' : '')
                 + (unchecked.length ? '<div class="alert alert-warning" style="padding:8px 10px;"><strong>' + unchecked.length + ' row' + (unchecked.length > 1 ? 's' : '') + ' could not be checked against Discogs</strong> (Discogs is limiting how fast we can look things up). Go back, wait a minute and save again to check them, or save anyway: '
                     + unchecked.map(function (it) { return esc((it.artist ? it.artist + ' - ' : '') + it.name) + ' ($' + Number(it.price).toFixed(2) + ')'; }).join(', ') + '</div>' : '')
@@ -2670,7 +2672,7 @@ a, b, c, d, e</textarea>
                 + '<button type="button" class="btn btn-success" id="pg_apply">' + (rowsHtml ? 'Save with picked prices' : 'Save anyway') + '</button></div>'
                 + '</div></div></div>');
             $('body').append($m);
-            // Highlight the chosen price in each row; header buttons flip every row (manager-only rows stay on suggested).
+            // Highlight the chosen price in each row; header buttons flip every row.
             const syncPick = function () {
                 $m.find('.pg-opt').each(function () {
                     $(this).css('background', $(this).find('input[type=radio]').is(':checked') ? '#ecfdf5' : '');
@@ -2683,7 +2685,7 @@ a, b, c, d, e</textarea>
                 const toMine = $(this).data('to') === 'mine';
                 $m.find('tbody tr').each(function () {
                     const $mine = $(this).find('.pg-mine');
-                    if (toMine && !$mine.is(':disabled')) $mine.prop('checked', true);
+                    if (toMine) $mine.prop('checked', true);
                     if (!toMine) $(this).find('.pg-use').prop('checked', true);
                 });
                 syncReason();
@@ -2697,8 +2699,6 @@ a, b, c, d, e</textarea>
                     const $row = rowsByIdx[idx];
                     if ($tr.find('.pg-use').is(':checked')) {
                         let v = parseFloat($tr.find('.pg-new').val());
-                        const r = res[idx];
-                        if (r && r.locked && !(v >= r.discogs.scarce * 0.7)) v = Number(r.suggested);
                         if (v > 0) {
                             $row.find('input[name*="[single_dsp_inc_tax]"]').val(v.toFixed(2));
                             markPriceGuard($row, null);

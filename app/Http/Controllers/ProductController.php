@@ -4449,32 +4449,9 @@ class ProductController extends Controller
             }
         }
 
-        // Nothing for sale on Discogs + lots of wants: non-admins can't save
-        // under 70% of $1/want - raised server-side whatever the page sent.
-        // Uses the lookup the price guard cached moments before the save.
-        $scarceIn = $request->input('products');
-        if (is_array($scarceIn) && !(auth()->check() && $this->productUtil->is_admin(auth()->user()))) {
-            $raised = [];
-            foreach ($scarceIn as $i => $pi) {
-                $rid = (int) ($pi['discogs_release_id'] ?? 0);
-                $pr = isset($pi['single_dsp_inc_tax']) ? (float) preg_replace('/[^0-9.]/', '', (string) $pi['single_dsp_inc_tax']) : 0;
-                if ($rid <= 0 || $pr <= 0) continue;
-                $dg = \Cache::get('massadd-guard-dg3:' . $rid);
-                if (!$dg) continue;
-                $cond = trim((string) ($pi['condition'] ?? ''));
-                $grade = $cond !== '' && $cond !== 'Sealed' ? $cond : null;
-                $sp = self::scarcePrice($dg['for_sale'] ?? null, $dg['want'] ?? null, $grade, $dg['lowest'] ?? null);
-                if ($sp && $pr < $sp * 0.70) {
-                    $new = max(0.99, ceil($sp) - 0.01);
-                    $scarceIn[$i]['single_dsp_inc_tax'] = number_format($new, 2, '.', '');
-                    $raised[] = ($pi['name'] ?? $rid) . ' $' . $pr . '->$' . $new;
-                }
-            }
-            if ($raised) {
-                $request->merge(['products' => $scarceIn]);
-                \Log::info('mass-add scarce price raised for user ' . auth()->id() . ': ' . implode('; ', $raised));
-            }
-        }
+        // Rare items (almost none for sale on Discogs) used to be raised here for
+        // non-admins. Now the price guard only nudges toward the suggested price;
+        // anyone can keep theirs with a reason (Jon 2026-12-11).
 
         if ($request->filled('price_guard_reason')) {
             \Log::info('mass-add price guard override by user ' . auth()->id() . ': ' . mb_substr((string) $request->input('price_guard_reason'), 0, 1000));
@@ -6060,8 +6037,8 @@ class ProductController extends Controller
             }
             $out[$idx] = [
                 'flag' => !empty($reasons) && !$high,
-                // Can't be kept low with a reason - only an admin can.
-                'locked' => $scarceLow && !$high && !$isAdmin,
+                // Rare: nudge toward suggested, but anyone can keep theirs with a reason.
+                'rare' => $scarceLow && !$high,
                 'high' => $high,
                 'unchecked' => $unchecked,
                 'reasons' => $reasons,
