@@ -63,13 +63,15 @@ jobs:
             $mk = function ($url) use ($u) { $req = Illuminate\Http\Request::create($url, 'GET'); $req->setLaravelSession($s = app('session')->driver()); $s->start(); $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id); $req->setUserResolver(function () use ($u) { return $u; }); app()->instance('request', $req); return $req; };
             try {
                 $y = now()->subYear()->toDateTimeString();
-                echo "SELLS BY LOC (12mo, type/status):\n";
-                foreach (DB::table('transactions')->where('transaction_date', '>=', $y)->whereIn('type', ['sell', 'sell_return'])->groupBy('location_id', 'type', 'status')->select('location_id', 'type', 'status', DB::raw('COUNT(*) n'))->get() as $r) echo "  loc={$r->location_id} {$r->type} {$r->status} n={$r->n}\n";
-                $ids = DB::table('variation_location_details')->where('location_id', 15)->where('qty_available', '>', 0)->limit(20000)->pluck('product_id')->all();
-                echo "LOC15 stocked products " . count($ids) . "\n";
-                foreach (DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->whereIn('l.product_id', array_slice($ids, 0, 20000))->where('t.transaction_date', '>=', $y)->groupBy('t.location_id', 't.type', 't.status', 't.source')->select('t.location_id', 't.type', 't.status', 't.source', DB::raw('SUM(l.quantity) q'))->get() as $r) echo "  sold-of-loc15-items loc={$r->location_id} {$r->type} {$r->status} src={$r->source} q={$r->q}\n";
-                foreach (DB::table('stock_adjustment_lines as a')->join('transactions as t', 't.id', '=', 'a.transaction_id')->where('t.location_id', 15)->where('t.transaction_date', '>=', $y)->groupBy('t.adjustment_type')->select('t.adjustment_type', DB::raw('SUM(a.quantity) q'))->get() as $r) echo "  adj loc15 {$r->adjustment_type} q={$r->q}\n";
-                echo "BL names: " . json_encode(DB::table('business_locations')->pluck('name', 'id')) . "\n";
+                try {
+                $sold = DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->join('products as p', 'p.id', '=', 'l.product_id')->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
+                    ->where('t.business_id', 1)->where('t.location_id', 15)->where('t.type', 'sell')->where('t.status', 'final')->where('t.transaction_date', '>=', $y)
+                    ->groupBy('p.id', 'p.listing_location', 'p.bin_position', 'sc.name')->select('p.listing_location', 'p.bin_position', 'sc.name as genre', 'p.is_inactive', DB::raw('SUM(l.quantity - COALESCE(l.quantity_returned, 0)) as n'))->get();
+                echo "SOLDROWS " . $sold->count() . " units " . $sold->sum('n') . "\n";
+                $by = []; foreach ($sold as $r) { $c = trim((string) ($r->listing_location ?: $r->bin_position)); $by[$c === '' ? '(blank) ' . $r->genre : $c] = ($by[$c === '' ? '(blank) ' . $r->genre : $c] ?? 0) + $r->n; }
+                arsort($by); foreach (array_slice($by, 0, 25, true) as $k => $n) echo "  SOLDAT {$k} = {$n}\n";
+                } catch (Throwable $e) { echo "QERR " . $e->getMessage() . "\n"; }
+                echo "BIZ " . json_encode(DB::table('transactions')->where('location_id', 15)->where('type', 'sell')->where('transaction_date', '>=', $y)->groupBy('business_id')->select('business_id', DB::raw('count(*) n'))->get()) . "\n";
             } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             PHP
             php "$F"
