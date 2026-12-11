@@ -409,6 +409,10 @@ class WebsiteOrdersController extends Controller
         if (in_array($activeTab, ['to_ship', 'ready_ship'], true) && (string) $request->query('sort', '') === '') {
             usort($orders, fn($a, $b) => (strtotime($a['createdAt'] ?? '') ?: 0) <=> (strtotime($b['createdAt'] ?? '') ?: 0));
         }
+        // Decision list: longest waiting at the top (bug #14)
+        if ($activeTab === 'cant_find') {
+            usort($orders, fn($a, $b) => (strtotime($a['createdAt'] ?? '') ?: 0) <=> (strtotime($b['createdAt'] ?? '') ?: 0));
+        }
         if ($activeTab === 'pickup') {
             usort($orders, fn($a, $b) => strtotime($a['createdAt'] ?? '') <=> strtotime($b['createdAt'] ?? ''));
         }
@@ -1864,7 +1868,8 @@ class WebsiteOrdersController extends Controller
             return $tab === 'completed';
         }
         // Sent to the decision step by hand: only there until someone decides (Sarah, 2026-10-22)
-        if (!empty($order['erp_decision'])) return $tab === 'cant_find';
+        // A cancelled order is done even if it was sent to decide (bug #14): it lives on Completed
+        if (!empty($order['erp_decision']) && ($order['order_status'] ?? '') !== 'cancelled') return $tab === 'cant_find';
 
         $def = self::TABS[$tab] ?? null;
         if (!$def) return true;
