@@ -548,7 +548,7 @@ class ShelfCountController extends Controller
             unset($c);
         }
         // Per kallax (Jon 12/10): median + total shelf value of what's here, and units sold
-        // from this location in the last 12 months by records filed under that kallax.
+        // on Discogs in the last 12 months from that kallax.
         $sp = self::skuPrice(array_map(function ($r) { return (int) $r->id; }, $rows->all()));
         foreach ($rows as $r) {
             $k = $pidKey[(int) $r->id] ?? null;
@@ -557,25 +557,23 @@ class ShelfCountController extends Controller
             $cubes[$k]['prices'][] = (float) $pr;
             $cubes[$k]['value'] = ($cubes[$k]['value'] ?? 0) + (float) $pr * (float) $r->qty;
         }
-        try {
-            $sold = \DB::table('transaction_sell_lines as l')
-                ->join('transactions as t', 't.id', '=', 'l.transaction_id')
-                ->join('products as p', 'p.id', '=', 'l.product_id')
-                ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
-                ->where('t.business_id', $business_id)->where('t.location_id', $loc)
-                ->where('t.type', 'sell')->where('t.status', 'final')
-                ->where('t.transaction_date', '>=', now()->subYear()->toDateTimeString())
-                ->groupBy('p.id', 'p.listing_location', 'p.bin_position', 'sc.name')
-                ->select('p.listing_location', 'p.bin_position', 'sc.name as genre', \DB::raw('SUM(l.quantity - COALESCE(l.quantity_returned, 0)) as n'))->get();
-            foreach ($sold as $r) {
-                $k = $keyOf(trim((string) ($r->listing_location ?: $r->bin_position)), (string) $r->genre);
-                if (isset($cubes[$k])) $cubes[$k]['sold'] = ($cubes[$k]['sold'] ?? 0) + max(0, (float) $r->n);
-            }
-        } catch (\Throwable $e) { \Log::warning('Kallax sold count failed: ' . $e->getMessage()); }
+        // The ERP books Discogs sales on one placeholder product, so sold counts come from the
+        // website's Discogs orders, which keep the location each item was pulled from.
+        $soldBy = \Cache::remember('kallax_sold_by_loc_v1', 1800, function () {
+            $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/kallax-sold', ['days' => 365], 30);
+            return ($resp['success'] ?? false) === true ? (array) ($resp['data'] ?? []) : null;
+        });
+        if ($soldBy === null) \Cache::forget('kallax_sold_by_loc_v1');
+        foreach ((array) $soldBy as $code => $n) {
+            $k = self::kallaxKey((string) $code);
+            if ($k !== '' && isset($cubes[$k])) $cubes[$k]['sold'] = ($cubes[$k]['sold'] ?? 0) + max(0, (float) $n);
+        }
         foreach ($cubes as $k => &$c) {
             $pp = $c['prices'] ?? []; sort($pp); $n = count($pp);
             $c['median'] = $n ? ($n % 2 ? $pp[intdiv($n, 2)] : ($pp[$n / 2 - 1] + $pp[$n / 2]) / 2) : null;
-            $c['value'] = round((float) ($c['value'] ?? 0), 2); $c['sold'] = (int) round($c['sold'] ?? 0);
+            $c['value'] = round((float) ($c['value'] ?? 0), 2);
+            // No-location groups can't be matched to a Discogs location: no sold count.
+            $c['sold'] = $soldBy === null || strpos($k, 'NOLOC') === 0 ? null : (int) round($c['sold'] ?? 0);
             unset($c['prices']);
         }
         unset($c);
@@ -624,7 +622,7 @@ class ShelfCountController extends Controller
             'next' => $next ? ['key' => $next['key'], 'label' => $next['label'], 'titles' => $next['titles']] : null,
             'prev' => $prev ? ['key' => $prev['key'], 'label' => $prev['label']] : null,
             'pos' => $pos === false ? null : $pos + 1, 'total' => count($order),
-            'stats' => ['median' => $cube['median'] ?? null, 'value' => $cube['value'] ?? 0, 'sold' => $cube['sold'] ?? 0]]);
+            'stats' => ['median' => $cube['median'] ?? null, 'value' => $cube['value'] ?? 0, 'sold' => $cube['sold'] ?? null]]);
     }
 
     /** The photo nivessa.com shows for each title (Jon 12/8), loaded after the bin page. */

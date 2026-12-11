@@ -62,15 +62,14 @@ jobs:
             $u = App\User::find(1); Auth::login($u);
             $mk = function ($url) use ($u) { $req = Illuminate\Http\Request::create($url, 'GET'); $req->setLaravelSession($s = app('session')->driver()); $s->start(); $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id); $req->setUserResolver(function () use ($u) { return $u; }); app()->instance('request', $req); return $req; };
             try {
-                $y = now()->subYear()->toDateTimeString();
-                try {
-                $sold = DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->join('products as p', 'p.id', '=', 'l.product_id')->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
-                    ->where('t.business_id', 1)->where('t.location_id', 15)->where('t.type', 'sell')->where('t.status', 'final')->where('t.transaction_date', '>=', $y)
-                    ->groupBy('p.id', 'p.listing_location', 'p.bin_position', 'sc.name')->select('p.listing_location', 'p.bin_position', 'sc.name as genre', 'p.is_inactive', DB::raw('SUM(l.quantity - COALESCE(l.quantity_returned, 0)) as n'))->get();
-                echo "SOLDROWS " . $sold->count() . " units " . $sold->sum('n') . "\n";
-                $by = []; foreach ($sold as $r) { $c = trim((string) ($r->listing_location ?: $r->bin_position)); $by[$c === '' ? '(blank) ' . $r->genre : $c] = ($by[$c === '' ? '(blank) ' . $r->genre : $c] ?? 0) + $r->n; }
-                arsort($by); foreach (array_slice($by, 0, 25, true) as $k => $n) echo "  SOLDAT {$k} = {$n}\n";
-                } catch (Throwable $e) { echo "QERR " . $e->getMessage() . "\n"; }
+                foreach (['JAZZ', 'PICO8', 'FL2', 'NOLOCROCK'] as $cd) { $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($mk('/reports/shelf-count/kallax?location_id=15&code=' . $cd))->render();
+                echo $cd . " " . (preg_match('/Median.{0,300}?(last 12 months|not available here)/s', $html, $k2) ? preg_replace('/\s+/', ' ', strip_tags($k2[0])) : '?') . "\n"; }
+                $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($mk('/reports/shelf-count/kallax?location_id=15'))->render();
+                preg_match_all('/<b title="([^"]*)">.*?<span class="kx-stats">([^<]*)</s', $html, $mm, PREG_SET_ORDER);
+                $tot = 0; foreach ($mm as $m) if (preg_match('/Sold ([\d,]+)/', $m[2], $q)) $tot += (int) str_replace(',', '', $q[1]);
+                echo "TILES " . count($mm) . " sold-total " . $tot . "\n"; foreach (array_slice($mm, 0, 8) as $m) echo "  " . html_entity_decode($m[1]) . " | " . html_entity_decode($m[2]) . "\n";
+                $soldBy = Cache::get('kallax_sold_by_loc_v1'); echo "RAWCODES " . (is_array($soldBy) ? count($soldBy) . ' units ' . array_sum($soldBy) : 'null') . "\n";
+            } catch (Throwable $e) { echo "QERR " . $e->getMessage() . "\n"; }
                 echo "BIZ " . json_encode(DB::table('transactions')->where('location_id', 15)->where('type', 'sell')->where('transaction_date', '>=', $y)->groupBy('business_id')->select('business_id', DB::raw('count(*) n'))->get()) . "\n";
             } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             PHP

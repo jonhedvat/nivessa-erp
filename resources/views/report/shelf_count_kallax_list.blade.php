@@ -53,7 +53,7 @@
             <b title="{{ $c['label'] }}">{{ strpos($c['key'], 'NOLOC') === 0 ? preg_replace('/^No location · /u', '', $c['label']) : $c['label'] }}</b>
             <div class="kx-bar"><span style="width:{{ $pc }}%"></span></div>
             <span class="kx-small">{{ $ck }}/{{ $c['titles'] }} checked{{ !empty($c['last']) ? ', ' . \Carbon\Carbon::parse($c['last'])->format('m/d') . ($c['last_by'] ? ' ' . $c['last_by'] : '') : '' }}</span>
-            <span class="kx-stats">Median {{ isset($c['median']) ? '$' . number_format($c['median'], 2) : '—' }} · Total ${{ number_format($c['value'] ?? 0) }} · Sold {{ number_format($c['sold'] ?? 0) }}</span>
+            <span class="kx-stats">Median {{ isset($c['median']) ? '$' . number_format($c['median'], 2) : '—' }} · Total ${{ number_format($c['value'] ?? 0) }} · Sold {{ isset($c['sold']) ? number_format($c['sold']) : '—' }}</span>
         </a>
     @endforeach
     @if ($group !== null)</div>@endif
