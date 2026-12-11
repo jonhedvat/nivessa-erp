@@ -1514,6 +1514,40 @@ a, b, c, d, e</textarea>
                 return false;
             }
 
+            // Media grade required on Discogs rows (Sarah 2026-12-11): any row
+            // with a Discogs release must have at least a Media Grade before
+            // saving. Skipped when the category has no grade (select disabled).
+            $('.massadd-grade-error').remove();
+            $('.massadd_condition').removeClass('is-invalid').css('border-color', '');
+            const missingGrade = [];
+            $('#product_rows_container .product-row').each(function () {
+                const $row = $(this);
+                if (!String($row.find('.discogs-release-id').val() || '').trim()) return;
+                const $cond = $row.find('.massadd_condition');
+                if (!$cond.length || $cond.prop('disabled') || $cond.val()) return;
+                const name = $row.find('.product-name-autocomplete').val() || ('Row ' + (parseInt($row.attr('data-row-index'), 10) + 1));
+                missingGrade.push(name);
+                $cond.addClass('is-invalid').css('border-color', '#dc3545');
+                $cond.closest('td').append('<div class="massadd-grade-error" style="color:#dc3545;font-size:12px;margin-top:3px;">Pick a Media Grade, e.g. <b>Very Good Plus (VG+)</b></div>');
+            });
+            if (missingGrade.length) {
+                const list = missingGrade.slice(0, 8).map(function (n) { return '<li>' + $('<div>').text(n).html() + '</li>'; }).join('')
+                    + (missingGrade.length > 8 ? '<li>&hellip;and ' + (missingGrade.length - 8) + ' more</li>' : '');
+                swal({
+                    title: 'Media grade required',
+                    content: $('<div style="text-align:left;font-size:14px;">'
+                        + '<p>Every Discogs item needs at least a <b>Media Grade</b> (the condition of the record/CD/tape itself). Missing on:</p>'
+                        + '<ul style="margin:6px 0 12px 18px;">' + list + '</ul>'
+                        + '<p><b>How to fix:</b> in the <b>Media Grade</b> dropdown on each highlighted row, pick the condition &mdash; e.g. <b>Very Good Plus (VG+)</b> for a record with light marks that plays clean, or <b>Sealed</b> if it&rsquo;s still in shrink. Sleeve Grade is optional.</p>'
+                        + '<p style="margin-top:8px;"><b>Shortcut:</b> in Bulk Discogs IDs, add the grade after the price, e.g. <code>1873085 19.99 VG+</code> (or <code>1873085 19.99 VG+ G+</code> for record + sleeve). Use the &#8595; copy-down button to fill the same grade down the list.</p>'
+                        + '</div>')[0],
+                    icon: 'warning',
+                });
+                const $first = $('.massadd_condition.is-invalid').first();
+                if ($first.length) $('html, body').animate({ scrollTop: $first.offset().top - 120 }, 400);
+                return false;
+            }
+
             // Underpricing guard (Sarah 2026-11-17): check every row against
             // Discogs / our sales / eBay before saving. Re-enters this handler
             // with __priceGuardOk set once staff fix prices or give a reason.
