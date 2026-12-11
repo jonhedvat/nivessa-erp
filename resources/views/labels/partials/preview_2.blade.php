@@ -62,6 +62,10 @@
 					@if(!empty($page_product->condition_label))
 						<span style="display: block !important; font-weight: bold; font-size: {{ max((int)($print['name_size'] ?? 10) + 3, 14) }}px; white-space: nowrap; overflow: hidden; max-width: 100%;">{{ $page_product->condition_label }}</span>
 					@endif
+					{{-- DISCOGS + Kallax # (mass add Discogs checkbox, Sarah 2026-12-11) --}}
+					@if(!empty($page_product->discogs_kallax))
+						<span class="nv-pri" style="display: block !important; font-weight: 800; font-size: {{ max((int)($print['name_size'] ?? 10) + 4, 15) }}px; white-space: nowrap; overflow: hidden; max-width: 100%;">DISCOGS &middot; {{ $page_product->discogs_kallax }}</span>
+					@endif
 				</div>
 
 				{{-- Large barcode fills the remaining width --}}
@@ -125,6 +129,10 @@
 
 				@if(!empty($page_product->condition_label))
 					<span style="display: block !important; font-size: {{ round(($print['name_size'] ?? 12)*$txt) }}px; font-weight: bold;">{{ $page_product->condition_label }}</span>
+				@endif
+				{{-- DISCOGS + Kallax # (mass add Discogs checkbox, Sarah 2026-12-11) --}}
+				@if(!empty($page_product->discogs_kallax))
+					<span class="nv-pri" style="display: block !important; font-size: {{ round((($print['name_size'] ?? 12) + 2)*$txt) }}px; font-weight: 800; white-space: nowrap;">DISCOGS &middot; {{ $page_product->discogs_kallax }}</span>
 				@endif
 
 				{{-- Price + purchase date on one line (no "Price" label) --}}

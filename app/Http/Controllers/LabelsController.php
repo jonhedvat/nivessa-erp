@@ -37,6 +37,24 @@ class LabelsController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
+    /**
+     * Kallax # to print with "DISCOGS" when every copy of the item is in the
+     * Discogs Warehouse location (so store copies never print DISCOGS), else null.
+     */
+    public static function discogsKallax($businessId, $productId, $variationId): ?string
+    {
+        if (!$productId || !$variationId) return null;
+        $kallax = trim((string) DB::table('products')->where('id', $productId)->value('listing_location'));
+        if ($kallax === '') return null;
+        $discogsLoc = DB::table('business_locations')->where('business_id', $businessId)
+            ->where('name', 'like', '%Discogs%')->orderBy('id')->value('id');
+        if (!$discogsLoc) return null;
+        $qty = DB::table('variation_location_details')->where('variation_id', $variationId)
+            ->where('qty_available', '>', 0)->pluck('qty_available', 'location_id');
+        if (empty($qty[$discogsLoc]) || count($qty) > 1) return null;
+        return mb_strtoupper($kallax);
+    }
+
     public static function conditionLabel($productId): ?string
     {
         if (!$productId || !\Schema::hasColumn('products', 'condition')) return null;
@@ -234,6 +252,9 @@ class LabelsController extends Controller
                 }
                 // Record + sleeve grade on the sticker, e.g. "Record VG+, Sleeve G+" (Sarah, 2026-10-26)
                 $details->condition_label = self::conditionLabel($details->product_id ?? null);
+                // "DISCOGS FL214" on the sticker (Sarah 2026-12-11) for copies
+                // that live in Discogs Warehouse (mass add Discogs checkbox).
+                $details->discogs_kallax = self::discogsKallax($business_id, $details->product_id ?? null, $value['variation_id'] ?? null);
                 // "FILE UNDER: PINK" for artists whose bin divider isn't their
                 // last-name letter (Pink Floyd goes in Pink, not F). Set on the
                 // Genre Bible page (Sarah 2026-11-18).

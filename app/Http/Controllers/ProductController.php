@@ -4579,6 +4579,20 @@ class ProductController extends Controller
                     );
                 }
 
+                // Discogs checkbox (Sarah 2026-12-11): a checked row must have a
+                // Kallax # and a Discogs release, and be a new product.
+                if (!empty($productInput['to_discogs'])) {
+                    if ($isExistingProduct) {
+                        $validator->errors()->add("products.$index.discogs_kallax", 'Already in the ERP: list it with the Discogs button on Products');
+                    } elseif (trim((string) ($productInput['discogs_kallax'] ?? '')) === '') {
+                        $validator->errors()->add("products.$index.discogs_kallax", 'Kallax # is required for Discogs items');
+                    } elseif ((int) ($productInput['discogs_release_id'] ?? 0) <= 0) {
+                        $validator->errors()->add("products.$index.discogs_kallax", 'No Discogs release on this row: add it through Bulk Discogs IDs');
+                    } elseif (!BusinessLocation::where('business_id', request()->session()->get('user.business_id'))->where('name', 'like', '%Discogs%')->exists()) {
+                        $validator->errors()->add("products.$index.discogs_kallax", 'No Discogs Warehouse location set up');
+                    }
+                }
+
                 // Sealed items must carry their real barcode as the SKU
                 // (Sarah 10/8): made-up SKUs can't be matched to distributor
                 // prices or to duplicate listings.
@@ -4648,10 +4662,24 @@ class ProductController extends Controller
             }
         }
 
+        // Discogs checkbox rows (Sarah 2026-12-11) go to the Discogs Warehouse.
+        $discogsLocId = (int) BusinessLocation::where('business_id', $businessId)
+            ->where('name', 'like', '%Discogs%')->orderBy('id')->value('id');
+        $toDiscogs = []; // product_id => kallax
+
         $currentRow = null;
         $currentName = null;
         try {
             foreach ($products as $index => $productData) {
+                // Checked Discogs row: one copy, stocked in Discogs Warehouse,
+                // with the Kallax # as its listing location (what the kallax
+                // shelf count and the Discogs listing both read).
+                $rowKallax = null;
+                if (!empty($productData['to_discogs']) && empty($productData['id']) && $discogsLocId) {
+                    $rowKallax = mb_substr(strtoupper(trim((string) ($productData['discogs_kallax'] ?? ''))), 0, 40);
+                    $productData['business_locations'] = [$discogsLocId];
+                    $productData['stock_locations'] = [$discogsLocId => ['stock' => 1]];
+                }
                 // Track the row we're on so the catch block can tell staff
                 // exactly which product failed instead of a generic message.
                 $currentRow = $index;
@@ -4878,10 +4906,19 @@ class ProductController extends Controller
                     }
                 }
 
+                if ($rowKallax !== null && $rowKallax !== '') {
+                    $product->listing_location = $rowKallax;
+                    $product->save();
+                    $toDiscogs[$product->id] = $rowKallax;
+                }
+
                 $createdProducts[] = $product->id;
             }
 
             DB::commit();
+
+            // List the Discogs-checked rows now that they're saved with stock.
+            $discogsResult = !empty($toDiscogs) ? $this->listMassAddOnDiscogs($businessId, $discogsLocId, $toDiscogs) : null;
 
             // New prices on existing records reach nivessa.com now.
             if (!empty($priceChanged)) {
@@ -4897,6 +4934,7 @@ class ProductController extends Controller
                 'msg' => $msg,
                 'product_ids' => $createdProducts,
                 'duplicates_skipped' => $duplicatesSkipped,
+                'discogs' => $discogsResult,
             ];
         } catch (\Exception $e) {
             DB::rollBack();
@@ -4935,6 +4973,75 @@ class ProductController extends Controller
 
     }
 
+
+    /**
+     * Mass add Discogs checkbox (Sarah 2026-12-11): list each checked, just-saved
+     * product on Discogs (one copy, Kallax # as the listing location) and link
+     * the listing to the ERP copy in Discogs Warehouse, same as the Discogs
+     * button does. A failed listing leaves the product saved and stocked; it is
+     * reported back so staff can retry with the Discogs button on Products.
+     *
+     * @param  array  $toDiscogs  product_id => kallax
+     */
+    protected function listMassAddOnDiscogs($businessId, $discogsLocId, array $toDiscogs)
+    {
+        $out = ['listed' => [], 'failed' => []];
+        if (!$this->discogs()->isConfigured()) {
+            foreach ($toDiscogs as $pid => $k) {
+                $out['failed'][] = ['product_id' => $pid, 'name' => Product::where('id', $pid)->value('name'), 'msg' => 'Discogs API token not configured'];
+            }
+            return $out;
+        }
+        @set_time_limit(max(120, 10 * count($toDiscogs)));
+        foreach ($toDiscogs as $pid => $kallax) {
+            $product = Product::with(['category', 'sub_category'])->find($pid);
+            if (!$product) continue;
+            try {
+                $variation = $product->variations()->first();
+                $media = trim((string) ($product->condition ?? ''));
+                $sleeve = trim((string) ($product->sleeve_condition ?? ''));
+                $catNames = strtolower(($product->category->name ?? '') . ' ' . ($product->sub_category->name ?? ''));
+                $isSealed = $media === 'Sealed' || ($media === '' && strpos($catNames, 'sealed') !== false);
+                $comments = trim((string) ($product->product_description ?? ''));
+                if ($isSealed) $comments = trim('Sealed. ' . $comments);
+                if ($isSealed) $media = 'Mint (M)';
+                if ($sleeve === '' || $sleeve === 'Sealed') $sleeve = $isSealed ? 'Mint (M)' : 'Not Graded';
+
+                $res = $this->discogs()->createListing([
+                    'release_id' => (int) $product->discogs_release_id,
+                    'price' => (float) ($variation->sell_price_inc_tax ?? $variation->default_sell_price ?? 0),
+                    'status' => 'For Sale',
+                    'condition' => $media !== '' ? $media : 'Not Graded',
+                    'sleeve_condition' => $sleeve,
+                    'comments' => mb_substr($comments, 0, 2000),
+                    'allow_offers' => true,
+                    'external_id' => $product->sku,
+                    'location' => $kallax,
+                ]);
+                $lid = !empty($res['success']) ? ($res['listing_id'] ?? null) : null;
+                if (\Schema::hasColumn('products', 'listing_status')) {
+                    $product->listing_status = $lid ? 'listed' : 'error';
+                }
+                if ($lid && \Schema::hasColumn('products', 'discogs_listing_id')) {
+                    $product->discogs_listing_id = $lid;
+                }
+                if ($product->isDirty()) $product->save();
+
+                if ($lid) {
+                    if ($variation) {
+                        \App\Services\DiscogsErpListings::record($businessId, $product->id, $variation->id, $discogsLocId, [$lid]);
+                    }
+                    $out['listed'][] = ['product_id' => $pid, 'name' => $product->name, 'listing_id' => $lid, 'kallax' => $kallax];
+                } else {
+                    $out['failed'][] = ['product_id' => $pid, 'name' => $product->name, 'msg' => $res['msg'] ?? 'Discogs did not list it'];
+                }
+            } catch (\Throwable $e) {
+                \Log::error('Mass add Discogs listing failed for product ' . $pid . ': ' . $e->getMessage());
+                $out['failed'][] = ['product_id' => $pid, 'name' => $product->name, 'msg' => $e->getMessage()];
+            }
+        }
+        return $out;
+    }
 
     /**
      * Mass-add helper: download a remote product image (e.g. a Discogs release's

@@ -134,6 +134,25 @@
                 <i class="fa fa-arrow-down"></i>
             </button>
         </div>
+        {{-- Sarah 2026-12-11: Discogs checkbox. Checked = this copy goes to the
+             Discogs Warehouse, gets listed on Discogs with the Kallax # as its
+             location, and the label prints DISCOGS + the Kallax #. Kallax # is
+             required when checked (checked in the save handler + massStore). --}}
+        <div class="massadd-discogs-wrap" style="margin-top:4px; display:flex; gap:2px; align-items:flex-start;">
+            <div style="flex:1; min-width:0;">
+                <label style="display:flex; align-items:center; gap:5px; margin:0; font-weight:600; cursor:pointer; white-space:nowrap;">
+                    <input type="checkbox" name="products[{{ $index }}][to_discogs]" value="1" class="massadd-to-discogs" style="margin:0; width:16px; height:16px;">
+                    Discogs
+                </label>
+                <div class="massadd-discogs-fields" style="display:none; margin-top:3px;">
+                    <span class="massadd-discogs-badge" style="display:inline-block; background:#111; color:#fff; font-weight:800; letter-spacing:1px; font-size:12px; padding:1px 6px; border-radius:3px; margin-bottom:3px;">DISCOGS</span>
+                    <input type="text" name="products[{{ $index }}][discogs_kallax]" class="form-control massadd-discogs-kallax" placeholder="Kallax # (required)" maxlength="40" autocomplete="off" style="text-transform:uppercase;">
+                </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-xs massadd-discogs-copy-down" style="padding: 4px 6px; border-radius: 0; flex-shrink: 0;" title="Copy Discogs + Kallax # down">
+                <i class="fa fa-arrow-down"></i>
+            </button>
+        </div>
     </td>
 
     <td class="th" style="min-width: 60px; width: 60px;">-</td>

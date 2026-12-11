@@ -1104,6 +1104,47 @@ a, b, c, d, e</textarea>
             });
         });
 
+        // Discogs checkbox (Sarah 2026-12-11): checked shows DISCOGS + a
+        // required Kallax # box, and switches the row's location to the
+        // Discogs Warehouse (unchecking puts the old locations back).
+        window.massAddSetDiscogs = function ($row, on, kallax) {
+            const $cb = $row.find('.massadd-to-discogs');
+            $cb.prop('checked', !!on);
+            $row.find('.massadd-discogs-fields').toggle(!!on);
+            $row.css('background', on ? '#fff7e6' : '');
+            if (kallax !== undefined) $row.find('.massadd-discogs-kallax').val(String(kallax || '').toUpperCase());
+            const $loc = $row.find('.select2_business_locations');
+            if (on) {
+                const $opt = $loc.find('option').filter(function () { return /discogs/i.test($(this).text()); }).first();
+                if ($opt.length) {
+                    if ($row.data('preDiscogsLocs') === undefined) $row.data('preDiscogsLocs', $loc.val() || []);
+                    $loc.val([$opt.val()]).trigger('change');
+                }
+            } else if ($row.data('preDiscogsLocs') !== undefined) {
+                $loc.val($row.data('preDiscogsLocs')).trigger('change');
+                $row.removeData('preDiscogsLocs');
+            }
+            if (!on) $row.find('.massadd-discogs-kallax').removeClass('is-invalid').css('border-color', '');
+            $row.find('.massadd-kallax-error').remove();
+        };
+        $(document).on('change', '.massadd-to-discogs', function () {
+            const $row = $(this).closest('.product-row');
+            window.massAddSetDiscogs($row, this.checked);
+            if (this.checked) $row.find('.massadd-discogs-kallax').focus();
+        });
+        $(document).on('input', '.massadd-discogs-kallax', function () {
+            if ($.trim($(this).val())) {
+                $(this).removeClass('is-invalid').css('border-color', '');
+                $(this).closest('td').find('.massadd-kallax-error').remove();
+            }
+        });
+        $(document).on('click', '.massadd-discogs-copy-down', function () {
+            const $src = $(this).closest('.product-row');
+            const on = $src.find('.massadd-to-discogs').prop('checked');
+            const k = $.trim($src.find('.massadd-discogs-kallax').val() || '');
+            $src.nextAll('.product-row').each(function () { window.massAddSetDiscogs($(this), on, on ? k : ''); });
+        });
+
         // Remove row (also drops any attached sold-before sub-row beneath it).
         $(document).on('click', '.remove_row', function () {
             const $tr = $(this).closest('.tr');
@@ -1548,6 +1589,39 @@ a, b, c, d, e</textarea>
                 return false;
             }
 
+            // Discogs checkbox (Sarah 2026-12-11): every checked row needs a
+            // Kallax # and a Discogs release, or it can't be listed.
+            $('.massadd-kallax-error').remove();
+            const noKallax = [];
+            $('#product_rows_container .product-row').each(function () {
+                const $row = $(this);
+                if (!$row.find('.massadd-to-discogs').prop('checked')) return;
+                const $k = $row.find('.massadd-discogs-kallax');
+                const hasRelease = !!String($row.find('.discogs-release-id').val() || '').trim();
+                const isExisting = !!String($row.find('.product-id').val() || '').trim();
+                let why = '';
+                if (isExisting) why = 'already in the ERP: list it with the Discogs button on Products';
+                else if (!$.trim($k.val() || '')) why = 'type the Kallax #';
+                else if (!hasRelease) why = 'no Discogs release: add it through Bulk Discogs IDs';
+                if (!why) return;
+                const name = $row.find('.product-name-autocomplete').val() || ('Row ' + (parseInt($row.attr('data-row-index'), 10) + 1));
+                noKallax.push(name + ' (' + why + ')');
+                $k.addClass('is-invalid').css('border-color', '#dc3545');
+                $k.closest('td').append('<div class="massadd-kallax-error" style="color:#dc3545;font-size:12px;margin-top:3px;">' + $('<div>').text(why.charAt(0).toUpperCase() + why.slice(1)).html() + '</div>');
+            });
+            if (noKallax.length) {
+                const list = noKallax.slice(0, 8).map(function (n) { return '<li>' + $('<div>').text(n).html() + '</li>'; }).join('')
+                    + (noKallax.length > 8 ? '<li>&hellip;and ' + (noKallax.length - 8) + ' more</li>' : '');
+                swal({
+                    title: 'Discogs items need a Kallax #',
+                    content: $('<div style="text-align:left;font-size:14px;"><p>Every row with <b>Discogs</b> checked needs the <b>Kallax #</b> it is going into (like <code>FL214</code>). Fix these:</p><ul style="margin:6px 0 0 18px;">' + list + '</ul></div>')[0],
+                    icon: 'warning',
+                });
+                const $first = $('.massadd-discogs-kallax.is-invalid').first();
+                if ($first.length) $('html, body').animate({ scrollTop: $first.offset().top - 120 }, 400);
+                return false;
+            }
+
             // Underpricing guard (Sarah 2026-11-17): check every row against
             // Discogs / our sales / eBay before saving. Re-enters this handler
             // with __priceGuardOk set once staff fix prices or give a reason.
@@ -1664,6 +1738,16 @@ a, b, c, d, e</textarea>
                             );
                         });
 
+                        // Discogs checkbox rows: what got listed / what didn't.
+                        var dg = response.discogs || null;
+                        var dgFailed = (dg && dg.failed) || [];
+                        if (dg && dg.listed && dg.listed.length) {
+                            toastr.success(dg.listed.length + ' item' + (dg.listed.length > 1 ? 's' : '') + ' listed on Discogs (in Discogs Warehouse).', 'Discogs');
+                        }
+                        dgFailed.forEach(function (f) {
+                            toastr.error('"' + f.name + '" was saved to Discogs Warehouse but NOT listed on Discogs: ' + f.msg + '. List it with the Discogs button on Products.', 'Discogs', { timeOut: 0, extendedTimeOut: 0 });
+                        });
+
                         const product_ids = response.product_ids;
                         var fromPurchase = window !== window.top && /from_purchase=1/.test(window.location.search);
                         if (fromPurchase && product_ids && product_ids.length) {
@@ -1677,12 +1761,13 @@ a, b, c, d, e</textarea>
                             return;
                         }
                         setTimeout(() => {
-                            if (window.confirm("Do you want to print the labels?")) {
+                            var dgNote = dgFailed.length ? (dgFailed.length + ' Discogs item' + (dgFailed.length > 1 ? 's were' : ' was') + ' NOT listed on Discogs (saved to Discogs Warehouse). List ' + (dgFailed.length > 1 ? 'them' : 'it') + ' with the Discogs button on Products:\n' + dgFailed.map(function (f) { return '- ' + f.name + ': ' + f.msg; }).join('\n') + '\n\n') : '';
+                            if (window.confirm(dgNote + "Do you want to print the labels?")) {
                                 window.location.href = `/labels/show?product_ids=${product_ids.join(",")}`;
                             } else {
                                 window.location.href = `/products`;
                             }
-                        }, skippedDupes.length ? 2500 : 300);
+                        }, (skippedDupes.length || dgFailed.length) ? 2500 : 300);
                     } else {
                         toastr.error('Error: ' + (response.error || response.msg));
                         document.getElementById('error-audio').play();
@@ -1719,7 +1804,8 @@ a, b, c, d, e</textarea>
                             business_locations: 'Business location',
                             category_id: 'Category',
                             artist: 'Artist',
-                            stock: 'Stock quantity'
+                            stock: 'Stock quantity',
+                            discogs_kallax: 'Kallax #'
                         };
                         function humanizeField(fieldName) {
                             if (!fieldName) return 'Field';
