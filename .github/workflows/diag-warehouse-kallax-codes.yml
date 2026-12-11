@@ -69,8 +69,6 @@ jobs:
                 $tot = 0; foreach ($mm as $m) if (preg_match('/Sold ([\d,]+)/', $m[2], $q)) $tot += (int) str_replace(',', '', $q[1]);
                 echo "TILES " . count($mm) . " sold-total " . $tot . "\n"; foreach (array_slice($mm, 0, 8) as $m) echo "  " . html_entity_decode($m[1]) . " | " . html_entity_decode($m[2]) . "\n";
                 $soldBy = Cache::get('kallax_sold_by_loc_v1'); echo "RAWCODES " . (is_array($soldBy) ? count($soldBy) . ' units ' . array_sum($soldBy) : 'null') . "\n";
-            } catch (Throwable $e) { echo "QERR " . $e->getMessage() . "\n"; }
-                echo "BIZ " . json_encode(DB::table('transactions')->where('location_id', 15)->where('type', 'sell')->where('transaction_date', '>=', $y)->groupBy('business_id')->select('business_id', DB::raw('count(*) n'))->get()) . "\n";
             } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             PHP
             php "$F"
