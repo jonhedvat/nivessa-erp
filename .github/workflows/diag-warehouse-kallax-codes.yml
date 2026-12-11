@@ -62,8 +62,11 @@ jobs:
             $u = App\User::find(1); Auth::login($u);
             $mk = function ($url) use ($u) { $req = Illuminate\Http\Request::create($url, 'GET'); $req->setLaravelSession($s = app('session')->driver()); $s->start(); $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id); $req->setUserResolver(function () use ($u) { return $u; }); app()->instance('request', $req); return $req; };
             try {
-                $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($mk('/reports/shelf-count/kallax?location_id=15&code=LATIN'))->render();
-                echo "LATIN records=" . (preg_match('/(\d+) records? in the ERP here/', $html, $k2) ? $k2[1] : '?') . "\n";
+                foreach (['JAZZ', 'PICO8', 'LATIN'] as $cd) { $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($mk('/reports/shelf-count/kallax?location_id=15&code=' . $cd))->render();
+                echo $cd . " " . (preg_match('/Median[^\n]*last 12 months/', $html, $k2) ? strip_tags($k2[0]) : '?') . "\n"; }
+                $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($mk('/reports/shelf-count/kallax?location_id=15'))->render();
+                preg_match_all('/<b title="([^"]*)">.*?<span class="kx-stats">([^<]*)</s', $html, $mm, PREG_SET_ORDER);
+                echo "TILES " . count($mm) . "\n"; foreach (array_slice($mm, 0, 8) as $m) echo "  " . html_entity_decode($m[1]) . " | " . html_entity_decode($m[2]) . "\n";
             } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             PHP
             php "$F"

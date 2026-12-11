@@ -525,15 +525,20 @@ class ShelfCountController extends Controller
         $counted = $this->lastCounted($business_id, $loc);
         $cut = now()->subDays(self::DUE_DAYS)->toDateTimeString();
         $cubes = []; $raw = []; $noLocName = [];
+        $pidKey = [];
+        // No location (Jon 12/10): one group per ERP genre, e.g. "No location · Rock".
+        $keyOf = function (string $code, string $genre) use (&$noLocName) {
+            $k = self::kallaxKey($code);
+            if ($k !== '') return $k;
+            $gn = trim($genre);
+            $k = 'NOLOC' . substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($gn !== '' ? $gn : 'NOGENRE')), 0, 30);
+            $noLocName[$k] = $gn !== '' ? $gn : 'no genre';
+            return $k;
+        };
         foreach ($rows as $r) {
             $code = trim((string) ($r->listing_location ?: $r->bin_position));
-            $k = self::kallaxKey($code);
-            // No location (Jon 12/10): one group per ERP genre, e.g. "No location · Rock".
-            if ($k === '') {
-                $gn = trim((string) $r->genre);
-                $k = 'NOLOC' . substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($gn !== '' ? $gn : 'NOGENRE')), 0, 30);
-                $noLocName[$k] = $gn !== '' ? $gn : 'no genre';
-            }
+            $k = $keyOf($code, (string) $r->genre);
+            $pidKey[(int) $r->id] = $k;
             $c = &$cubes[$k];
             $c['key'] = $k; $c['ids'][] = (int) $r->id; $c['units'] = ($c['units'] ?? 0) + (float) $r->qty;
             $raw[$k][$code] = ($raw[$k][$code] ?? 0) + 1;
@@ -542,6 +547,38 @@ class ShelfCountController extends Controller
             if ($cnt && (!isset($c['last']) || $cnt['at'] > $c['last'])) { $c['last'] = $cnt['at']; $c['last_by'] = self::firstName($cnt['by'] ?? ''); }
             unset($c);
         }
+        // Per kallax (Jon 12/10): median + total shelf value of what's here, and units sold
+        // from this location in the last 12 months by records filed under that kallax.
+        $sp = self::skuPrice(array_map(function ($r) { return (int) $r->id; }, $rows->all()));
+        foreach ($rows as $r) {
+            $k = $pidKey[(int) $r->id] ?? null;
+            $pr = $sp[(int) $r->id]['price'] ?? null;
+            if ($k === null || $pr === null) continue;
+            $cubes[$k]['prices'][] = (float) $pr;
+            $cubes[$k]['value'] = ($cubes[$k]['value'] ?? 0) + (float) $pr * (float) $r->qty;
+        }
+        try {
+            $sold = \DB::table('transaction_sell_lines as l')
+                ->join('transactions as t', 't.id', '=', 'l.transaction_id')
+                ->join('products as p', 'p.id', '=', 'l.product_id')
+                ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
+                ->where('t.business_id', $business_id)->where('t.location_id', $loc)
+                ->where('t.type', 'sell')->where('t.status', 'final')
+                ->where('t.transaction_date', '>=', now()->subYear()->toDateTimeString())
+                ->groupBy('p.id', 'p.listing_location', 'p.bin_position', 'sc.name')
+                ->select('p.listing_location', 'p.bin_position', 'sc.name as genre', \DB::raw('SUM(l.quantity - COALESCE(l.quantity_returned, 0)) as n'))->get();
+            foreach ($sold as $r) {
+                $k = $keyOf(trim((string) ($r->listing_location ?: $r->bin_position)), (string) $r->genre);
+                if (isset($cubes[$k])) $cubes[$k]['sold'] = ($cubes[$k]['sold'] ?? 0) + max(0, (float) $r->n);
+            }
+        } catch (\Throwable $e) { \Log::warning('Kallax sold count failed: ' . $e->getMessage()); }
+        foreach ($cubes as $k => &$c) {
+            $pp = $c['prices'] ?? []; sort($pp); $n = count($pp);
+            $c['median'] = $n ? ($n % 2 ? $pp[intdiv($n, 2)] : ($pp[$n / 2 - 1] + $pp[$n / 2]) / 2) : null;
+            $c['value'] = round((float) ($c['value'] ?? 0), 2); $c['sold'] = (int) round($c['sold'] ?? 0);
+            unset($c['prices']);
+        }
+        unset($c);
         foreach ($cubes as $k => &$c) { arsort($raw[$k]); $c['label'] = $k === '' ? 'No kallax code' : (isset($noLocName[$k]) ? 'No location · ' . $noLocName[$k] : ($k === 'ROCK' || $k === 'LATIN' ? $k : ($k === 'NEWARRIVALS' ? 'NEW ARRIVALS' : ($k === 'JAZZ' ? 'JAZZ' : (preg_match('/^[A-Z]+\d+[A-Z]?$/', $k) || count($raw[$k]) > 3 ? $k : (string) array_key_first($raw[$k])))))); $c['titles'] = count($c['ids']); }
         unset($c);
         $order = self::kallaxSort(array_values(array_filter(array_keys($cubes), function ($k) { return $k !== ''; })));
@@ -586,7 +623,8 @@ class ShelfCountController extends Controller
             'label' => $cube['label'], 'key' => $key, 'byLast' => $byLast, 'binKey' => $binKey, 'items' => $out,
             'next' => $next ? ['key' => $next['key'], 'label' => $next['label'], 'titles' => $next['titles']] : null,
             'prev' => $prev ? ['key' => $prev['key'], 'label' => $prev['label']] : null,
-            'pos' => $pos === false ? null : $pos + 1, 'total' => count($order)]);
+            'pos' => $pos === false ? null : $pos + 1, 'total' => count($order),
+            'stats' => ['median' => $cube['median'] ?? null, 'value' => $cube['value'] ?? 0, 'sold' => $cube['sold'] ?? 0]]);
     }
 
     /** The photo nivessa.com shows for each title (Jon 12/8), loaded after the bin page. */
