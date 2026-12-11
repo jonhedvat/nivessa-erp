@@ -191,6 +191,7 @@ class ShelfCountController extends Controller
             self::addWeb($b, $web[$r->id] ?? null, $c);
             unset($b);
         }
+        self::addBinStats($bins, $rows, $business_id, $loc, function ($r) { return (int) $r->sub_category_id; }, function ($q) use ($kind) { $this->kindQuery($q, $kind); });
         $bins = self::markPriority(array_values($bins));
         $bins = self::sortBins($bins, (string) $request->input('sort', 'priority'));
         // Whole-type progress at the top (Sarah 11/12 "wheres the full sealed progress"):
@@ -219,6 +220,41 @@ class ShelfCountController extends Controller
     }
 
     /**
+     * Median price on hand and units sold at this store in the last 12 months
+     * per section (Jon 12/10, Hollywood + Pico). $keyOf(product row) -> bin key or null.
+     */
+    protected static function addBinStats(array &$bins, $rows, int $business_id, int $loc, callable $keyOf, ?callable $soldWhere = null): void
+    {
+        $sp = self::skuPrice($rows->pluck('id')->map(function ($x) { return (int) $x; })->all());
+        $prices = [];
+        foreach ($rows as $r) {
+            $k = $keyOf($r); $pr = $sp[(int) $r->id]['price'] ?? null;
+            if ($k !== null && $pr !== null && isset($bins[$k])) $prices[$k][] = (float) $pr;
+        }
+        foreach ($prices as $k => $pp) {
+            sort($pp); $n = count($pp);
+            $bins[$k]['median'] = $n % 2 ? $pp[intdiv($n, 2)] : ($pp[$n / 2 - 1] + $pp[$n / 2]) / 2;
+        }
+        try {
+            $q = \DB::table('transaction_sell_lines as l')
+                ->join('transactions as t', 't.id', '=', 'l.transaction_id')
+                ->join('products as p', 'p.id', '=', 'l.product_id')
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+                ->where('t.business_id', $business_id)->where('t.location_id', $loc)
+                ->where('t.type', 'sell')->where('t.status', 'final')
+                ->where('t.transaction_date', '>=', now()->subYear()->toDateTimeString());
+            if ($soldWhere) $q->where(function ($w) use ($soldWhere) { $soldWhere($w); });
+            $sold = $q->groupBy('p.id', 'p.category_id', 'p.sub_category_id', 'c.name')
+                ->select('p.id', 'p.category_id', 'p.sub_category_id', 'c.name as cat', \DB::raw('SUM(l.quantity - COALESCE(l.quantity_returned, 0)) as n'))->get();
+            foreach ($bins as $k => $b) $bins[$k]['sold'] = 0;
+            foreach ($sold as $r) {
+                $k = $keyOf($r);
+                if ($k !== null && isset($bins[$k])) $bins[$k]['sold'] += max(0, (int) round((float) $r->n));
+            }
+        } catch (\Throwable $e) { \Log::warning('Shelf count sold stats failed: ' . $e->getMessage()); }
+    }
+
+    /**
      * Every shelf at the store on one page (Sarah 10/14: "which shelves we
      * didn't count yet and the last date we counted it"). Never counted on
      * top, then oldest first.
@@ -235,13 +271,17 @@ class ShelfCountController extends Controller
             ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)
             ->select('p.id', 'p.category_id', 'p.sub_category_id', 'c.name as cat', 'sc.name as sub')->get();
         $bins = [];
-        foreach ($rows as $r) {
+        $kindOf = function ($r) use ($kinds) {
             $cat = (string) $r->cat;
             $isV = preg_match('/vinyl/i', $cat); $isC = preg_match('/\\bcds?\\b/i', $cat);
             $new = stripos($cat, 'sealed') !== false; $used = stripos($cat, 'used') !== false;
-            if (($isV || $isC) && ($new || $used)) { $kind = ($isV ? 'vinyl' : 'cd') . '-' . ($new ? 'new' : 'used'); }
-            elseif (isset($kinds['cat-' . (int) $r->category_id])) { $kind = 'cat-' . (int) $r->category_id; }
-            else continue;
+            if (($isV || $isC) && ($new || $used)) return ($isV ? 'vinyl' : 'cd') . '-' . ($new ? 'new' : 'used');
+            if (isset($kinds['cat-' . (int) $r->category_id])) return 'cat-' . (int) $r->category_id;
+            return null;
+        };
+        foreach ($rows as $r) {
+            $kind = $kindOf($r);
+            if ($kind === null) continue;
             $k = $kind . '|' . (int) $r->sub_category_id;
             $b = &$bins[$k];
             $b['kind'] = $kind; $b['sub'] = (int) $r->sub_category_id;
@@ -254,6 +294,7 @@ class ShelfCountController extends Controller
             self::addWeb($b, $web[$r->id] ?? null, $c);
             unset($b);
         }
+        if ($request->input('kind') === 'all') self::addBinStats($bins, $rows, $business_id, $loc, function ($r) use ($kindOf) { $kd = $kindOf($r); return $kd === null ? null : $kd . '|' . (int) $r->sub_category_id; });
         $bins = self::markPriority(array_values($bins));
         usort($bins, function ($a, $b) { return [isset($a['last']), $a['last'] ?? '', $a['name']] <=> [isset($b['last']), $b['last'] ?? '', $b['name']]; });
         if ($request->input('kind') === 'all') {

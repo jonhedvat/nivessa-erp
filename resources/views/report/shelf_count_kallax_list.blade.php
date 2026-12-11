@@ -35,7 +35,7 @@
     @endphp
     <p class="kx-sub">{{ number_format($checked) }} of {{ number_format($titles) }} records checked in the last {{ $dueDays }} days. {{ $doneCubes }} of {{ count($cubes) }} kallaxes done. Open a kallax, look at each photo and tap <b>Here</b> or <b>Not here</b>.</p>
     <div class="kx-row">
-        <form method="get" style="margin:0"><select name="location_id" onchange="this.form.submit()">@foreach ($locations as $id => $nm)<option value="{{ $id }}" {{ $id == $loc ? 'selected' : '' }}>{{ ucfirst($nm) }}</option>@endforeach</select></form>
+        <form method="get" style="margin:0"><select name="location_id" onchange="var w=/warehouse|discogs/i.test(this.options[this.selectedIndex].text);this.form.action=w?'/reports/shelf-count/kallax':'/reports/shelf-count';this.form.submit()">@foreach ($locations as $id => $nm)<option value="{{ $id }}" {{ $id == $loc ? 'selected' : '' }}>{{ ucfirst($nm) }}</option>@endforeach</select></form>
         <input class="kx-find" id="kxQ" type="search" placeholder="Go to kallax (like FL214)" autocomplete="off" enterkeyhint="go">
         @if ($firstOpen)<a class="kx-go" href="/reports/shelf-count/kallax?location_id={{ $loc }}&code={{ urlencode($firstOpen['key']) }}">Start at {{ $firstOpen['label'] }}</a>@endif
     </div>

@@ -62,13 +62,12 @@ jobs:
             $u = App\User::find(1); Auth::login($u);
             $mk = function ($url) use ($u) { $req = Illuminate\Http\Request::create($url, 'GET'); $req->setLaravelSession($s = app('session')->driver()); $s->start(); $s->put('user.business_id', $u->business_id); $s->put('user.id', $u->id); $req->setUserResolver(function () use ($u) { return $u; }); app()->instance('request', $req); return $req; };
             try {
-                foreach (['JAZZ', 'PICO8', 'FL2', 'NOLOCROCK'] as $cd) { $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($mk('/reports/shelf-count/kallax?location_id=15&code=' . $cd))->render();
-                echo $cd . " " . (preg_match('/Median.{0,300}?(all time[^<]*|not available here)/s', $html, $k2) ? preg_replace('/\s+/', ' ', strip_tags($k2[0])) : '?') . "\n"; }
-                $html = app(App\Http\Controllers\ShelfCountController::class)->kallax($mk('/reports/shelf-count/kallax?location_id=15'))->render();
-                preg_match_all('/<b title="([^"]*)">.*?<span class="kx-stats">([^<]*)</s', $html, $mm, PREG_SET_ORDER);
-                $tot = 0; foreach ($mm as $m) if (preg_match('/Sold ([\d,]+)/', $m[2], $q)) $tot += (int) str_replace(',', '', $q[1]);
-                echo "TILES " . count($mm) . " sold-total " . $tot . "\n"; foreach (array_slice($mm, 0, 8) as $m) echo "  " . html_entity_decode($m[1]) . " | " . html_entity_decode($m[2]) . "\n";
-                foreach ([365, 0] as $dd) { $sb = Cache::get('kallax_sold_by_loc_v2_' . $dd); echo "RAW{$dd} " . (is_array($sb) ? count($sb['data']) . ' codes units ' . array_sum($sb['data']) . ' since ' . json_encode($sb['since']) : 'null') . "\n"; }
+                foreach (['/reports/shelf-count?location_id=2&kind=vinyl-used', '/reports/shelf-count?location_id=1&kind=vinyl-new', '/reports/shelf-count?location_id=2&kind=all'] as $url) {
+                    $html = app(App\Http\Controllers\ShelfCountController::class)->index($mk($url))->render();
+                    preg_match_all('/<b>([^<]*)<\/b>\s*<div class="sc-bar">.*?counted<\/div>\s*(?:<div class="sc-line">(Median[^<]*)<\/div>)?/s', $html, $mm, PREG_SET_ORDER);
+                    echo "URL {$url} cards=" . count($mm) . " withStats=" . count(array_filter($mm, function ($m) { return !empty($m[2]); })) . "\n";
+                    foreach (array_slice($mm, 0, 6) as $m) echo "  " . html_entity_decode($m[1]) . " | " . html_entity_decode($m[2] ?? '') . "\n";
+                }
             } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             PHP
             php "$F"

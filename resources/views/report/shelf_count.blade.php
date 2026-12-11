@@ -168,6 +168,7 @@
             <b>{{ $b['name'] }}</b>
             <div class="sc-bar"><span style="width:{{ $scPct }}%"></span></div>
             <div class="sc-line">{{ number_format((int) ($b['recent'] ?? 0)) }} of {{ number_format($b['titles']) }} counted</div>
+            @if (array_key_exists('median', $b) || array_key_exists('sold', $b))<div class="sc-line">Median {{ isset($b['median']) ? '$' . number_format($b['median'], 2) : '—' }} · {{ isset($b['sold']) ? number_format($b['sold']) : '—' }} sold (12 mo)</div>@endif
             <div class="sc-line">{{ !empty($b['last']) ? 'Last count ' . \Carbon\Carbon::parse($b['last'])->format('m/d/y') . (!empty($b['last_by']) ? ' by ' . $b['last_by'] : '') . ($scRecent ? '' : ', due again') : 'Never counted' }}</div>
             @if (empty($b['sub']))<span class="sc-flag">Please assign these titles to their correct genre bins</span>@endif
             @if (!empty($b['priority']))<span class="sc-flag">High priority: {{ $b['web'] }} online {{ $b['web'] == 1 ? 'order' : 'orders' }}{{ !empty($b['web_bad']) ? ', ' . $b['web_bad'] . " cancelled or can't find" : '' }}</span>@endif
