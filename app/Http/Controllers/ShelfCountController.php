@@ -559,14 +559,24 @@ class ShelfCountController extends Controller
         }
         // The ERP books Discogs sales on one placeholder product, so sold counts come from the
         // website's Discogs orders, which keep the location each item was pulled from.
-        $soldBy = \Cache::remember('kallax_sold_by_loc_v1', 1800, function () {
-            $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/kallax-sold', ['days' => 365], 30);
-            return ($resp['success'] ?? false) === true ? (array) ($resp['data'] ?? []) : null;
-        });
-        if ($soldBy === null) \Cache::forget('kallax_sold_by_loc_v1');
-        foreach ((array) $soldBy as $code => $n) {
-            $k = self::kallaxKey((string) $code);
-            if ($k !== '' && isset($cubes[$k])) $cubes[$k]['sold'] = ($cubes[$k]['sold'] ?? 0) + max(0, (float) $n);
+        // 12 months and all time (Jon 12/10). 'since' = oldest order on file with a location.
+        $fetchSold = function (int $days) {
+            $ck = 'kallax_sold_by_loc_v2_' . $days;
+            $v = \Cache::remember($ck, 1800, function () use ($days) {
+                $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/kallax-sold', ['days' => $days], 30);
+                return ($resp['success'] ?? false) === true ? ['data' => (array) ($resp['data'] ?? []), 'since' => $resp['since'] ?? null] : null;
+            });
+            if ($v === null) \Cache::forget($ck);
+            return $v;
+        };
+        $soldYr = $fetchSold(365); $soldAll = $fetchSold(0);
+        $soldBy = $soldYr ? $soldYr['data'] : null;
+        $soldSince = $soldAll['since'] ?? null;
+        foreach (['sold' => $soldYr, 'sold_all' => $soldAll] as $field => $src) {
+            foreach ((array) ($src['data'] ?? []) as $code => $n) {
+                $k = self::kallaxKey((string) $code);
+                if ($k !== '' && isset($cubes[$k])) $cubes[$k][$field] = ($cubes[$k][$field] ?? 0) + max(0, (float) $n);
+            }
         }
         foreach ($cubes as $k => &$c) {
             $pp = $c['prices'] ?? []; sort($pp); $n = count($pp);
@@ -574,6 +584,7 @@ class ShelfCountController extends Controller
             $c['value'] = round((float) ($c['value'] ?? 0), 2);
             // No-location groups can't be matched to a Discogs location: no sold count.
             $c['sold'] = $soldBy === null || strpos($k, 'NOLOC') === 0 ? null : (int) round($c['sold'] ?? 0);
+            $c['sold_all'] = $soldAll === null || strpos($k, 'NOLOC') === 0 ? null : (int) round($c['sold_all'] ?? 0);
             unset($c['prices']);
         }
         unset($c);
@@ -622,7 +633,8 @@ class ShelfCountController extends Controller
             'next' => $next ? ['key' => $next['key'], 'label' => $next['label'], 'titles' => $next['titles']] : null,
             'prev' => $prev ? ['key' => $prev['key'], 'label' => $prev['label']] : null,
             'pos' => $pos === false ? null : $pos + 1, 'total' => count($order),
-            'stats' => ['median' => $cube['median'] ?? null, 'value' => $cube['value'] ?? 0, 'sold' => $cube['sold'] ?? null]]);
+            'stats' => ['median' => $cube['median'] ?? null, 'value' => $cube['value'] ?? 0, 'sold' => $cube['sold'] ?? null, 'sold_all' => $cube['sold_all'] ?? null,
+                'since' => $soldSince ? \Carbon\Carbon::parse($soldSince)->format('n/Y') : null]]);
     }
 
     /** The photo nivessa.com shows for each title (Jon 12/8), loaded after the bin page. */
