@@ -4411,6 +4411,20 @@ class ProductController extends Controller
 
     public function massStore(Request $request)
     {
+        // Sarah 2026-12-11: 8 rows on the page, 5 products saved (rows sharing a
+        // row number overwrote each other). If fewer rows arrive than the page
+        // had, save nothing and say so, instead of quietly dropping items.
+        $expectedRows = (int) $request->input('expected_rows', 0);
+        $gotRows = is_array($request->input('products')) ? count($request->input('products')) : 0;
+        if ($expectedRows > 0 && $gotRows < $expectedRows) {
+            \Log::warning("mass-add rows lost: page had $expectedRows, server got $gotRows (user " . auth()->id() . ')');
+            return response()->json([
+                'success' => false,
+                'rows_lost' => true,
+                'msg' => "The page has $expectedRows items but only $gotRows reached the server, so nothing was saved (no items were skipped). Refresh the page and try again, or save fewer items at a time.",
+            ]);
+        }
+
         // Sarah 2026-12-11: a row whose hidden category id came through blank
         // still sends the dropdown it shows ("12_34" = category_subcategory).
         $comboFix = $request->input('products');

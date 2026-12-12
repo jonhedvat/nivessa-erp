@@ -1695,6 +1695,9 @@ a, b, c, d, e</textarea>
 
             let form = $('#mass_create_form')[0];
             let formData = new FormData(form);  // Собираем все данные формы
+            // Sarah 2026-12-11: tell the server how many rows we're sending so a
+            // row that gets lost on the way stops the save instead of vanishing.
+            formData.append('expected_rows', $('#product_rows_container .product-row').length);
 
             // console.log('Submitting form data...');
             // for (let pair of formData.entries()) {
@@ -1770,6 +1773,9 @@ a, b, c, d, e</textarea>
                                 window.location.href = `/products`;
                             }
                         }, (skippedDupes.length || dgFailed.length) ? 2500 : 300);
+                    } else if (response.rows_lost) {
+                        swal({ title: 'Nothing was saved', text: response.msg, icon: 'error' });
+                        try { document.getElementById('error-audio').play(); } catch (e) {}
                     } else {
                         toastr.error('Error: ' + (response.error || response.msg));
                         document.getElementById('error-audio').play();
