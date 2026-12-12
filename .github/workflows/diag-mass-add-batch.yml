@@ -1,0 +1,52 @@
+# READ-ONLY diagnostic: products created in an id range (name, category, who, when, price).
+name: Diag mass add batch
+
+on:
+  workflow_dispatch:
+    inputs:
+      from_id: { description: 'first product id', required: true }
+      to_id: { description: 'last product id', required: true }
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Query (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          FROM_ID: ${{ inputs.from_id }}
+          TO_ID: ${{ inputs.to_id }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: FROM_ID,TO_ID
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/diag-mass-add-batch.php <<'PHP'
+            <?php
+            require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $a = (int) getenv('FROM_ID'); $b = (int) getenv('TO_ID');
+            $rows = DB::select("SELECT p.id, p.name, p.sku, c.name cat, sc.name sub, u.first_name who, p.created_at,
+                  (SELECT MAX(v.sell_price_inc_tax) FROM variations v WHERE v.product_id = p.id) price
+                FROM products p LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories sc ON sc.id = p.sub_category_id
+                LEFT JOIN users u ON u.id = p.created_by WHERE p.id BETWEEN ? AND ? ORDER BY p.id", [$a, $b]);
+            foreach ($rows as $r) echo implode(' | ', array_map('strval', (array) $r)), "\n";
+            echo "server now: ", now(), "\n";
+            $log = storage_path('logs/laravel-' . date('Y-m-d') . '.log');
+            if (is_file($log)) { echo "--- massStore log lines ---\n"; passthru("grep -i 'mass' " . escapeshellarg($log) . " | tail -20 | cut -c1-400"); }
+            PHP
+            php /tmp/diag-mass-add-batch.php; rm -f /tmp/diag-mass-add-batch.php
