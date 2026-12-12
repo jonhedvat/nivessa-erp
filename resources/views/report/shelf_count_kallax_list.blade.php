@@ -20,6 +20,11 @@
 .kx-bar span { display: block; height: 100%; background: #2E6B2E; }
 .kx-small { color: #2B2620; font-size: 12px; }
 .kx-stats { display: block; color: #5A4E40; font-size: 12px; margin-top: 2px; }
+.kx-cancel { display: block; color: #C0392B; font-size: 12px; font-weight: 700; margin-top: 2px; }
+.kx-done { display: block; color: #2E6B2E; font-size: 12px; font-weight: 700; margin-top: 2px; }
+.kx-sorts { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.kx-sorts a { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border: 1px solid #E1D7C4; border-radius: 17px; background: #fff; color: #1F1B16 !important; font-size: 14px; text-decoration: none !important; }
+.kx-sorts a.on { background: #1F1B16; border-color: #1F1B16; color: #fff !important; font-weight: 700; }
 .kx-h { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #2B2620; margin: 16px 0 6px; font-weight: 700; }
 </style>
 <div class="kx-wrap">
@@ -39,10 +44,18 @@
         <input class="kx-find" id="kxQ" type="search" placeholder="Go to kallax (like FL214)" autocomplete="off" enterkeyhint="go">
         @if ($firstOpen)<a class="kx-go" href="/reports/shelf-count/kallax?location_id={{ $loc }}&code={{ urlencode($firstOpen['key']) }}">Start at {{ $firstOpen['label'] }}</a>@endif
     </div>
+    @php
+        $sortNames = ['' => 'By kallax', 'cancel_most' => 'Most cancelled items', 'cancel_least' => 'Least cancelled items', 'active_most' => 'Most active kallax (most sold)', 'active_least' => 'Least active kallax (least sold)'];
+    @endphp
+    <div class="kx-sorts">
+        @foreach ($sortNames as $sk => $sn)
+            <a class="{{ $sort === $sk ? 'on' : '' }}" href="/reports/shelf-count/kallax?location_id={{ $loc }}{{ $sk !== '' ? '&sort=' . $sk : '' }}">{{ $sn }}</a>
+        @endforeach
+    </div>
     <div id="kxGrid">
     @php $group = null; @endphp
     @foreach ($cubes as $c)
-        @php $g = $c['key'] === '' ? 'No code' : (strpos($c['key'], 'NOLOC') === 0 ? 'No location (grouped by ERP genre)' : (preg_match('/^[A-Z]+/', $c['key'], $m) && in_array($m[0], ['FL', 'GL', 'HWA', 'PICO', 'HW'], true) ? $m[0] : 'Other')); @endphp
+        @php $g = $sort !== '' ? $sortNames[$sort] . (strpos($sort, 'active') === 0 ? ' · sold in the last 12 months' : ' · all time') : ($c['key'] === '' ? 'No code' : (strpos($c['key'], 'NOLOC') === 0 ? 'No location (grouped by ERP genre)' : (preg_match('/^[A-Z]+/', $c['key'], $m) && in_array($m[0], ['FL', 'GL', 'HWA', 'PICO', 'HW'], true) ? $m[0] : 'Other'))); @endphp
         @if ($g !== $group)
             @if ($group !== null)</div>@endif
             <div class="kx-h">{{ $g }}</div><div class="kx-grid">
@@ -53,6 +66,8 @@
             <b title="{{ $c['label'] }}">{{ strpos($c['key'], 'NOLOC') === 0 ? preg_replace('/^No location · /u', '', $c['label']) : $c['label'] }}</b>
             <div class="kx-bar"><span style="width:{{ $pc }}%"></span></div>
             <span class="kx-small">{{ $ck }}/{{ $c['titles'] }} checked{{ !empty($c['last']) ? ', ' . \Carbon\Carbon::parse($c['last'])->format('m/d') . ($c['last_by'] ? ' ' . $c['last_by'] : '') : '' }}</span>
+            @if (!empty($c['cancelled']))<span class="kx-cancel">{{ number_format($c['cancelled']) }} cancelled</span>@endif
+            @if ($ck >= $c['titles'] && !empty($c['last']))<span class="kx-done">Done · last checked {{ \Carbon\Carbon::parse($c['last'])->format('n/j/y') }}</span>@endif
             <span class="kx-stats">Median {{ isset($c['median']) ? '$' . number_format($c['median'], 2) : '—' }} · Total ${{ number_format($c['value'] ?? 0) }} · Sold {{ isset($c['sold']) ? number_format($c['sold']) : '—' }}{{ isset($c['sold_all']) ? ' (' . number_format($c['sold_all']) . ' all time)' : '' }}</span>
         </a>
     @endforeach

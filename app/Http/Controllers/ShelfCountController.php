@@ -561,10 +561,10 @@ class ShelfCountController extends Controller
         // website's Discogs orders, which keep the location each item was pulled from.
         // 12 months and all time (Jon 12/10). 'since' = oldest order on file with a location.
         $fetchSold = function (int $days) {
-            $ck = 'kallax_sold_by_loc_v2_' . $days;
+            $ck = 'kallax_sold_by_loc_v3_' . $days;
             $v = \Cache::remember($ck, 1800, function () use ($days) {
                 $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/kallax-sold', ['days' => $days], 30);
-                return ($resp['success'] ?? false) === true ? ['data' => (array) ($resp['data'] ?? []), 'since' => $resp['since'] ?? null] : null;
+                return ($resp['success'] ?? false) === true ? ['data' => (array) ($resp['data'] ?? []), 'cancelled' => (array) ($resp['cancelled'] ?? []), 'since' => $resp['since'] ?? null] : null;
             });
             if ($v === null) \Cache::forget($ck);
             return $v;
@@ -578,6 +578,11 @@ class ShelfCountController extends Controller
                 if ($k !== '' && isset($cubes[$k])) $cubes[$k][$field] = ($cubes[$k][$field] ?? 0) + max(0, (float) $n);
             }
         }
+        // Cancelled Discogs orders pulled from each kallax, all time (Jon 12/11, shown in red).
+        foreach ((array) ($soldAll['cancelled'] ?? []) as $code => $n) {
+            $k = self::kallaxKey((string) $code);
+            if ($k !== '' && isset($cubes[$k])) $cubes[$k]['cancelled'] = ($cubes[$k]['cancelled'] ?? 0) + max(0, (float) $n);
+        }
         foreach ($cubes as $k => &$c) {
             $pp = $c['prices'] ?? []; sort($pp); $n = count($pp);
             $c['median'] = $n ? ($n % 2 ? $pp[intdiv($n, 2)] : ($pp[$n / 2 - 1] + $pp[$n / 2]) / 2) : null;
@@ -585,6 +590,7 @@ class ShelfCountController extends Controller
             // No-location groups can't be matched to a Discogs location: no sold count.
             $c['sold'] = $soldBy === null || strpos($k, 'NOLOC') === 0 ? null : (int) round($c['sold'] ?? 0);
             $c['sold_all'] = $soldAll === null || strpos($k, 'NOLOC') === 0 ? null : (int) round($c['sold_all'] ?? 0);
+            $c['cancelled'] = $soldAll === null || strpos($k, 'NOLOC') === 0 ? null : (int) round($c['cancelled'] ?? 0);
             unset($c['prices']);
         }
         unset($c);
@@ -596,7 +602,21 @@ class ShelfCountController extends Controller
 
         if (!$request->has('code')) {
             $list = array_map(function ($k) use ($cubes) { $c = $cubes[$k]; unset($c['ids']); return $c; }, $order);
-            return view('report.shelf_count_kallax_list', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'cubes' => $list, 'dueDays' => self::DUE_DAYS]);
+            // Sort (Jon 12/11): most/least cancelled, most/least active (sold last 12 months).
+            // Kallaxes with no Discogs numbers (no-location groups) go last either way.
+            $sorts = ['cancel_most' => ['cancelled', -1], 'cancel_least' => ['cancelled', 1], 'active_most' => ['sold', -1], 'active_least' => ['sold', 1]];
+            $sort = (string) $request->input('sort', '');
+            if (isset($sorts[$sort])) {
+                [$f, $dir] = $sorts[$sort];
+                usort($list, function ($a, $b) use ($f, $dir) {
+                    $va = $a[$f] ?? null; $vb = $b[$f] ?? null;
+                    if ($va === null || $vb === null) return ($va === null) <=> ($vb === null);
+                    return $dir * ($va <=> $vb) ?: strnatcasecmp($a['key'], $b['key']);
+                });
+            } else {
+                $sort = '';
+            }
+            return view('report.shelf_count_kallax_list', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'cubes' => $list, 'dueDays' => self::DUE_DAYS, 'sort' => $sort]);
         }
 
         $codeIn = strtoupper(trim((string) $request->input('code')));
