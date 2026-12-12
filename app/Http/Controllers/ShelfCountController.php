@@ -616,7 +616,7 @@ class ShelfCountController extends Controller
             } else {
                 $sort = '';
             }
-            return view('report.shelf_count_kallax_list', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'cubes' => $list, 'dueDays' => self::DUE_DAYS, 'sort' => $sort]);
+            return view('report.shelf_count_kallax_list', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'cubes' => $list, 'dueDays' => self::DUE_DAYS, 'sort' => $sort, 'since' => $soldSince ? \Carbon\Carbon::parse($soldSince)->format('n/Y') : null]);
         }
 
         $codeIn = strtoupper(trim((string) $request->input('code')));
