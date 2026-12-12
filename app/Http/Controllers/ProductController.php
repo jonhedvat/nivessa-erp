@@ -4411,6 +4411,23 @@ class ProductController extends Controller
 
     public function massStore(Request $request)
     {
+        // Sarah 2026-12-11: a row whose hidden category id came through blank
+        // still sends the dropdown it shows ("12_34" = category_subcategory).
+        $comboFix = $request->input('products');
+        if (is_array($comboFix)) {
+            $changed = false;
+            foreach ($comboFix as $k => $pi) {
+                if (!is_array($pi)) continue;
+                $combo = (string) ($pi['category_combo'] ?? '');
+                if ((empty($pi['category_id']) || (int) $pi['category_id'] === 0) && preg_match('/^(\d+)_(\d+)$/', $combo, $m) && (int) $m[1] > 0) {
+                    $comboFix[$k]['category_id'] = $m[1];
+                    $comboFix[$k]['sub_category_id'] = (int) $m[2] > 0 ? $m[2] : ($pi['sub_category_id'] ?? null);
+                    $changed = true;
+                }
+            }
+            if ($changed) $request->merge(['products' => $comboFix]);
+        }
+
         // Sarah 2026-11-17: 7" / 45s never go out under $3. The page raises
         // them already; this makes it stick even if the page is bypassed.
         $floorInput = $request->input('products');

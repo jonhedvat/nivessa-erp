@@ -1003,6 +1003,7 @@ a, b, c, d, e</textarea>
         // attribute is robust to rows added via bulk paste, which would
         // otherwise collide with the local rowIndex counter.
         function nextRowIndex() {
+            if (typeof window.nextMassRowIndex === 'function') return window.nextMassRowIndex();
             const $last = $('#product_rows_container .product-row').last();
             const lastAttr = parseInt($last.attr('data-row-index'), 10);
             const fromDom = isNaN(lastAttr) ? 0 : lastAttr + 1;
@@ -1548,6 +1549,7 @@ a, b, c, d, e</textarea>
         // Обработка клика по кнопке "Save All Products" с отладкой
         $('#save_all_products').on('click', function(e){
             e.preventDefault();  // Предотвращаем стандартную отправку формы
+            if (typeof window.massAddFixDuplicateRowIndexes === 'function') window.massAddFixDuplicateRowIndexes();
 
             // Guard against double-submits: a save can take ~20s, and staff were
             // re-clicking thinking the page had hung.
@@ -2581,6 +2583,7 @@ a, b, c, d, e</textarea>
     // Runs before every save. Flagged rows → modal: take the suggested price
     // or keep yours with a reason. Then re-triggers the save.
     window.massAddPriceGuardThenSave = function () {
+        window.massAddFixDuplicateRowIndexes();
         const items = [];
         const rowsByIdx = {};
         $('#product_rows_container .product-row').each(function () {
@@ -3248,7 +3251,7 @@ a, b, c, d, e</textarea>
                 return;
             }
             
-            currentRowIndex++;
+            currentRowIndex = typeof window.nextMassRowIndex === 'function' ? window.nextMassRowIndex() : currentRowIndex + 1;
             const addedRowIndex = currentRowIndex;
             addProductFromParsedData(products[index], currentRowIndex)
                 .then(() => {
@@ -3546,14 +3549,60 @@ a, b, c, d, e</textarea>
         });
     }
 
+    // Every new row gets a row number nobody else has (Sarah 2026-12-11).
+    // Bulk Discogs IDs / buy-form rows ask for a number before the previous
+    // row is on the page, so reading the page alone handed two rows the same
+    // number: their fields overwrote each other on save ("Pick a category"),
+    // and the price pop-up let you pick only one of the pair. Reserve numbers.
     function nextMassRowIndex() {
         let max = -1;
-        $('#product_rows_container .product-row').each(function() {
+        $('#product_rows_container [data-row-index]').each(function() {
             const v = parseInt($(this).attr('data-row-index'), 10);
             if (!isNaN(v) && v > max) max = v;
         });
-        return max + 1;
+        const next = Math.max(max + 1, window.__massAddNextRowIdx || 0);
+        window.__massAddNextRowIdx = next + 1;
+        return next;
     }
+    window.nextMassRowIndex = nextMassRowIndex;
+
+    // Safety net before saving: renumber any row that still shares a number
+    // with an earlier row (names, ids and data-row-index inside it).
+    window.massAddFixDuplicateRowIndexes = function () {
+        const seen = {};
+        let fixed = 0;
+        $('#product_rows_container .product-row').each(function () {
+            const $row = $(this);
+            const old = String($row.attr('data-row-index'));
+            if (!seen[old]) { seen[old] = true; return; }
+            const nu = String(nextMassRowIndex());
+            seen[nu] = true;
+            fixed++;
+            const reName = new RegExp('^products\\[' + old + '\\]');
+            const reId1 = new RegExp('^products_' + old + '_');
+            const reId2 = new RegExp('^products\\[' + old + '\\]');
+            $row.add($row.find('*')).each(function () {
+                const el = this;
+                if (el.name && reName.test(el.name)) el.name = el.name.replace(reName, 'products[' + nu + ']');
+                if (el.id) {
+                    if (reId1.test(el.id)) el.id = el.id.replace(reId1, 'products_' + nu + '_');
+                    else if (reId2.test(el.id)) el.id = el.id.replace(reId2, 'products[' + nu + ']');
+                }
+                if (el.getAttribute && el.getAttribute('data-row-index') === old) el.setAttribute('data-row-index', nu);
+            });
+            const $sub = $row.next('tr.discogs-sold-before-row');
+            if ($sub.length && $sub.attr('data-row-index') === old) $sub.attr('data-row-index', nu);
+        });
+        // Hidden category ids follow the dropdown shown on screen, row by row.
+        $('#product_rows_container .product-row').each(function () {
+            const $row = $(this);
+            const $sel = $row.find('.category-combo-select option:selected');
+            if (!$sel.length || $sel.val() === '') return;
+            $row.find('input[name$="[category_id]"]').first().val($sel.data('category-id') || '');
+            $row.find('input[name$="[sub_category_id]"]').first().val($sel.data('sub-category-id') || 0);
+        });
+        return fixed;
+    };
 
     // Render the "sold before" + Discogs marketplace info as a full-width
     // sub-row beneath the product row, so we have the whole table width to
