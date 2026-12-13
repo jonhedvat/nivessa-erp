@@ -544,7 +544,8 @@ class ShelfCountController extends Controller
         $pidKey = [];
         // No location (Jon 12/10): one group per ERP genre, e.g. "No location · Rock".
         $keyOf = function (string $code, string $genre) use (&$noLocName) {
-            $k = self::kallaxKey($code);
+            // Old warehouse box names show under today's kallax (Jon 12/12: AV1 -> FL98).
+            $k = self::legacyKallax(self::kallaxKey($code));
             if ($k !== '') return $k;
             $gn = trim($genre);
             $k = 'NOLOC' . substr(preg_replace('/[^A-Z0-9]/', '', strtoupper($gn !== '' ? $gn : 'NOGENRE')), 0, 30);
@@ -636,7 +637,7 @@ class ShelfCountController extends Controller
         }
 
         $codeIn = strtoupper(trim((string) $request->input('code')));
-        $key = strpos($codeIn, 'NOLOC') === 0 ? preg_replace('/[^A-Z0-9]/', '', $codeIn) : self::kallaxKey($codeIn);
+        $key = strpos($codeIn, 'NOLOC') === 0 ? preg_replace('/[^A-Z0-9]/', '', $codeIn) : self::legacyKallax(self::kallaxKey($codeIn));
         $cube = $cubes[$key] ?? ['key' => $key, 'label' => (string) $request->input('code'), 'ids' => [], 'titles' => 0];
         $pos = array_search($key, $order, true);
         $next = $pos !== false && isset($order[$pos + 1]) ? $cubes[$order[$pos + 1]] : null;
