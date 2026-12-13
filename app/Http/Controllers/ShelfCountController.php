@@ -493,6 +493,22 @@ class ShelfCountController extends Controller
         return preg_replace('/[^A-Z0-9]/', '', $c);
     }
 
+    /**
+     * Old warehouse box names -> today's kallax (Jon 12/12, "Warehouse Organization
+     * Project" sheet: AV1 -> FL98, AC5/AC6 -> FL131...). Used for Discogs sold and
+     * cancelled history, which still carries the old names. Where one old box went
+     * to two kallaxes, the first one in the sheet wins.
+     */
+    protected static function legacyKallax(string $key): string
+    {
+        static $map = null;
+        if ($map === null) {
+            $f = base_path('resources/data/kallax_legacy_map.json');
+            $map = is_file($f) ? (array) json_decode((string) file_get_contents($f), true) : [];
+        }
+        return $map[$key] ?? $key;
+    }
+
     /** Kallax walk order (Sarah 12/10): FL, GL, HWA, PICO, HW, then the rest; numbers in order inside each. */
     protected static function kallaxSort(array $keys): array
     {
@@ -561,10 +577,10 @@ class ShelfCountController extends Controller
         // website's Discogs orders, which keep the location each item was pulled from.
         // 12 months and all time (Jon 12/10). 'since' = oldest order on file with a location.
         $fetchSold = function (int $days) {
-            $ck = 'kallax_sold_by_loc_v3_' . $days;
+            $ck = 'kallax_sold_by_loc_v4_' . $days;
             $v = \Cache::remember($ck, 1800, function () use ($days) {
                 $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/kallax-sold', ['days' => $days], 30);
-                return ($resp['success'] ?? false) === true ? ['data' => (array) ($resp['data'] ?? []), 'cancelled' => (array) ($resp['cancelled'] ?? []), 'since' => $resp['since'] ?? null] : null;
+                return ($resp['success'] ?? false) === true ? ['data' => (array) ($resp['data'] ?? []), 'cancelled' => (array) ($resp['cancelled'] ?? []), 'since' => $resp['since'] ?? null, 'cancelled_since' => $resp['cancelled_since'] ?? null] : null;
             });
             if ($v === null) \Cache::forget($ck);
             return $v;
@@ -574,13 +590,13 @@ class ShelfCountController extends Controller
         $soldSince = $soldAll['since'] ?? null;
         foreach (['sold' => $soldYr, 'sold_all' => $soldAll] as $field => $src) {
             foreach ((array) ($src['data'] ?? []) as $code => $n) {
-                $k = self::kallaxKey((string) $code);
+                $k = self::legacyKallax(self::kallaxKey((string) $code));
                 if ($k !== '' && isset($cubes[$k])) $cubes[$k][$field] = ($cubes[$k][$field] ?? 0) + max(0, (float) $n);
             }
         }
         // Cancelled Discogs orders pulled from each kallax, all time (Jon 12/11, shown in red).
         foreach ((array) ($soldAll['cancelled'] ?? []) as $code => $n) {
-            $k = self::kallaxKey((string) $code);
+            $k = self::legacyKallax(self::kallaxKey((string) $code));
             if ($k !== '' && isset($cubes[$k])) $cubes[$k]['cancelled'] = ($cubes[$k]['cancelled'] ?? 0) + max(0, (float) $n);
         }
         foreach ($cubes as $k => &$c) {
@@ -616,7 +632,7 @@ class ShelfCountController extends Controller
             } else {
                 $sort = '';
             }
-            return view('report.shelf_count_kallax_list', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'cubes' => $list, 'dueDays' => self::DUE_DAYS, 'sort' => $sort, 'since' => $soldSince ? \Carbon\Carbon::parse($soldSince)->format('n/Y') : null]);
+            return view('report.shelf_count_kallax_list', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'cubes' => $list, 'dueDays' => self::DUE_DAYS, 'sort' => $sort, 'since' => $soldSince ? \Carbon\Carbon::parse($soldSince)->format('n/Y') : null, 'cancelledSince' => !empty($soldAll['cancelled_since']) ? \Carbon\Carbon::parse($soldAll['cancelled_since'])->format('n/Y') : null]);
         }
 
         $codeIn = strtoupper(trim((string) $request->input('code')));
