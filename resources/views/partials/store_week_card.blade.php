@@ -28,6 +28,8 @@
 .ci-wk-head h2 { font-size: 17px; font-weight: 800; margin: 0; }
 .ci-wk .meta { font-size: 13px; color: #2B2620; font-weight: 600; }
 .ci-wk.md-box { background: #fff; border: 1px solid #edeae9; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; }
+.ci-wk .top-more { display: none; }
+.ci-wk .top-toggle { margin-top: 6px; background: none; border: 1px solid #dcd9d7; border-radius: 14px; padding: 3px 12px; font-size: 13px; cursor: pointer; }
 </style>
     @if($storeWeek || $orderMisses)
         @php
@@ -64,6 +66,20 @@
                         <div class="meta">website orders "Can't Find". Week before: {{ number_format($om['cant_find_prev']) }}</div></div>
                 @endif
             </div>
+
+            @if($wk && !empty($wk['top']))
+                <h3>Top sellers this week</h3>
+                <div class="ci-wk-tbl-wrap"><table>
+                    <tr><th>Title</th><th>Format</th><th>Sold</th><th>Sales $</th><th>Left here</th></tr>
+                    @foreach($wk['top'] as $ti => $tp)
+                        <tr class="{{ $ti >= 10 ? 'top-more' : '' }}"><td>{{ $tp['name'] }}</td><td>{{ $tp['format'] }}</td><td>{{ number_format($tp['sold']) }}</td><td>${{ number_format($tp['amt']) }}</td>
+                            <td class="{{ $tp['left'] <= 0 ? 'bad' : '' }}">{{ $tp['left'] <= 0 ? 'Sold out' : number_format($tp['left']) }}</td></tr>
+                    @endforeach
+                </table></div>
+                @if(count($wk['top']) > 10)
+                    <button type="button" class="top-toggle" onclick="var o=this.classList.toggle('open');this.closest('.ci-wk').querySelectorAll('.top-more').forEach(function(x){x.style.display=o?'table-row':'none';});this.textContent=o?'Show top 10':'Show top {{ count($wk['top']) }}';">Show top {{ count($wk['top']) }}</button>
+                @endif
+            @endif
 
             @if($wk && $wk['formats'])
                 <h3>What sold, by format <span class="meta" style="text-transform:none;letter-spacing:0;font-weight:600;">tap a format to see its genres</span></h3>

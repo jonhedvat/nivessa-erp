@@ -419,7 +419,7 @@ class StoreSections
         if (!$loc) {
             return null;
         }
-        return Cache::remember('store_sections:week2:' . $businessId . ':' . $loc . ':' . date('YmdH'), self::CACHE_SECONDS, function () use ($businessId, $loc, $store) {
+        return Cache::remember('store_sections:week3:' . $businessId . ':' . $loc . ':' . date('YmdH'), self::CACHE_SECONDS, function () use ($businessId, $loc, $store) {
             $today = Carbon::today();
             $d7 = $today->copy()->subDays(6)->toDateTimeString();
             $d14 = $today->copy()->subDays(13)->toDateTimeString();
@@ -536,6 +536,28 @@ class StoreSections
             }
             usort($sections, function ($a, $b) { return [$b['amt'], $b['added']] <=> [$a['amt'], $a['added']]; });
 
+            // What is selling (Sarah 2026-12-14): top titles this week at this
+            // store, with how many are left here.
+            $top = $sales()->where('t.transaction_date', '>=', $d7)
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+                ->groupBy('p.id', 'p.name', 'p.artist', 'c.name')
+                ->havingRaw("SUM($net) > 0")
+                ->orderByRaw("SUM($net) desc")->orderByRaw("SUM($amt) desc")
+                ->limit(25)
+                ->select('p.id', 'p.name', 'p.artist', 'c.name as format', DB::raw("SUM($net) as q"), DB::raw("SUM($amt) as a"),
+                    DB::raw('(SELECT COALESCE(SUM(x.qty_available), 0) FROM variation_location_details x WHERE x.product_id = p.id AND x.location_id = ' . (int) $loc . ') as left_here'))
+                ->get();
+            $topSellers = [];
+            foreach ($top as $r) {
+                $name = trim((string) $r->name);
+                $artist = trim((string) $r->artist);
+                if ($artist !== '' && stripos($name, $artist) === false) {
+                    $name = $artist . ' - ' . $name;
+                }
+                $topSellers[] = ['name' => $name, 'format' => (string) $r->format, 'sold' => (int) round((float) $r->q),
+                    'amt' => round((float) $r->a, 2), 'left' => (int) round((float) $r->left_here)];
+            }
+
             return [
                 'from' => $today->copy()->subDays(6)->format('D m/d'),
                 'to' => $today->format('D m/d'),
@@ -548,6 +570,7 @@ class StoreSections
                 'added' => (int) round((float) $added()->sum('pl.quantity')),
                 'added_sold' => (int) round((float) $fresh($sales())->sum(DB::raw($net))),
                 'formats' => $formats,
+                'top' => $topSellers,
                 'sections' => $sections,
             ];
         });
