@@ -1043,11 +1043,12 @@ class ShelfCountController extends Controller
             $svc = new \App\Services\DiscogsService($business_id);
             if (!$svc->isConfigured()) return response()->json(['ok' => false, 'msg' => 'Not moved: Discogs is not connected, so the listing would still point to ' . $from . '.'], 503);
             foreach ($lids as $lid) {
-                [$code, $listing] = $svc->getListing($lid);
+                // Discogs answers 429 when the shared account is busy (other syncs): wait and retry.
+                for ($try = 0; $try < 4; $try++) { [$code, $listing] = $svc->getListing($lid); if ($code !== 429) break; sleep(3); }
                 if ($code === 404) { $discogs[] = ['id' => $lid, 'result' => 'gone']; continue; }
-                if ($code !== 200 || !is_array($listing)) return response()->json(['ok' => false, 'msg' => 'Not moved: Discogs did not answer for listing ' . $lid . ' (' . $code . '). Try again.'], 502);
+                if ($code !== 200 || !is_array($listing)) return response()->json(['ok' => false, 'msg' => 'Not moved: Discogs did not answer for listing ' . $lid . ' (' . ($code === 429 ? 'busy' : $code) . '). Try again in a minute.'], 502);
                 if (!in_array((string) ($listing['status'] ?? ''), ['For Sale', 'Draft'], true)) { $discogs[] = ['id' => $lid, 'result' => 'skipped ' . ($listing['status'] ?? '')]; continue; }
-                [$ok, $c2, $body] = $svc->setListingLocation($lid, $listing, $to);
+                for ($try = 0; $try < 4; $try++) { [$ok, $c2, $body] = $svc->setListingLocation($lid, $listing, $to); if ($c2 !== 429) break; sleep(3); }
                 if (!$ok) {
                     \Log::warning('Kallax move: Discogs edit failed', ['product_id' => $pid, 'listing_id' => $lid, 'code' => $c2, 'body' => $body]);
                     return response()->json(['ok' => false, 'msg' => 'Not moved: Discogs refused the change for listing ' . $lid . ' (' . $c2 . ').' . (count($discogs) ? ' Other listings were already changed.' : '')], 502);
