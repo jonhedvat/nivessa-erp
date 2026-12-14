@@ -62,7 +62,7 @@
                             @foreach ($requests as $r)
                             @php
                                 $st = $r['status'] ?? 'pending';
-                                $badge = ['pending' => 'label-default', 'ordered' => 'label-warning', 'received' => 'label-success', 'declined' => 'label-danger'][$st] ?? 'label-default';
+                                $badge = ['pending' => 'label-default', 'ordered' => 'label-warning', 'received' => 'label-success', 'declined' => 'label-danger', 'duplicate' => 'label-default'][$st] ?? 'label-default';
                             @endphp
                             <tr>
                                 <td>

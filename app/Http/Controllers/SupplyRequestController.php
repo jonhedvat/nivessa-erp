@@ -24,6 +24,7 @@ class SupplyRequestController extends Controller
         'ordered'  => 'Ordered',
         'received' => 'Received',
         'declined' => 'Declined',
+        'duplicate' => 'Duplicate',
     ];
 
     /* ---------- storage helpers ---------- */
