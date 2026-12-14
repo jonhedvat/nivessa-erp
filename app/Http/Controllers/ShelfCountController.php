@@ -665,7 +665,18 @@ class ShelfCountController extends Controller
                 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'erp' => (float) $i->qty,
                 'state' => $state, 'cnt' => self::prevCount($c)];
         })->values();
+        // Discogs vs ERP for this kallax (Jon 12/14): listings Discogs had here at the last full
+        // nightly pass, next to what the ERP lists, so staff can see the sync is working.
+        $discogsCheck = null;
+        if (stripos($locName, 'discogs') !== false && ($lc = \App\Services\DiscogsInventorySyncService::lastCounts())) {
+            $n = 0;
+            foreach ((array) ($lc['counts'] ?? []) as $raw => $c) if (self::legacyKallax(self::kallaxKey((string) $raw)) === $key) $n += (int) $c;
+            $discogsCheck = ['discogs' => $n, 'at' => \Carbon\Carbon::parse($lc['at'])->format('n/j g:ia')];
+        }
+        $lastSync = \Cache::get('discogs_inventory_sync_last');
         return view('report.shelf_count_kallax', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName,
+            'discogsCheck' => $discogsCheck, 'isDiscogsLoc' => stripos($locName, 'discogs') !== false,
+            'lastSync' => $lastSync ? \Carbon\Carbon::parse($lastSync['at'])->format('n/j g:ia') : null,
             'label' => $cube['label'], 'key' => $key, 'byLast' => $byLast, 'binKey' => $binKey, 'items' => $out,
             'next' => $next ? ['key' => $next['key'], 'label' => $next['label'], 'titles' => $next['titles']] : null,
             'prev' => $prev ? ['key' => $prev['key'], 'label' => $prev['label']] : null,
@@ -1001,6 +1012,34 @@ class ShelfCountController extends Controller
         return response()->json(['ok' => true, 'existing' => $existing,
             'item' => ['id' => (int) $p->id, 'name' => $p->name, 'artist' => $p->artist, 'sku' => $p->sku] + (self::skuPrice([(int) $p->id])[(int) $p->id] ?? []),
             'edit_url' => action('ProductController@edit', [(int) $p->id])]);
+    }
+
+    /**
+     * Kallax page "Sync from Discogs" (Jon 12/14): pull the newest Discogs listings (where
+     * anything missing always is) and add whatever the ERP doesn't have, then say how
+     * many landed in this kallax. One at a time across the store.
+     */
+    public function kallaxSync(Request $request)
+    {
+        if (!auth()->user()->can('product.view')) abort(403);
+        @set_time_limit(150);
+        $business_id = (int) $request->session()->get('user.business_id');
+        $key = self::legacyKallax(self::kallaxKey((string) $request->input('code', '')));
+        $lock = \Cache::lock('discogs-kallax-sync', 150);
+        if (!$lock->get()) return response()->json(['ok' => false, 'msg' => 'A sync is already running. Try again in a minute.'], 429);
+        try {
+            $res = \App\Services\DiscogsInventorySyncService::run($business_id, (int) auth()->id(), [
+                'commit' => true, 'max_pages' => 5, 'retries' => 3, 'retry_sleep' => 8, 'page_sleep_us' => 600000,
+            ]);
+        } finally {
+            $lock->release();
+        }
+        $here = 0;
+        foreach ($res['created_locations'] as $raw => $c) if ($key !== '' && self::legacyKallax(self::kallaxKey((string) $raw)) === $key) $here += $c;
+        if ($res['error'] && !$res['seen']) return response()->json(['ok' => false, 'msg' => 'Discogs is busy right now (shared with the website syncs). Try again in a minute.'], 503);
+        return response()->json(['ok' => true, 'created' => $res['created'], 'created_here' => $here, 'checked' => $res['seen'],
+            'msg' => 'Checked the newest ' . number_format($res['seen']) . ' Discogs listings. '
+                . ($res['created'] ? 'Added ' . $res['created'] . ' missing record' . ($res['created'] == 1 ? '' : 's') . ($key !== '' ? ', ' . $here . ' in ' . $key : '') . '.' : 'Nothing was missing.')]);
     }
 
     /** Most "Keep it here" moves one person can make per day (Jon 12/13). */

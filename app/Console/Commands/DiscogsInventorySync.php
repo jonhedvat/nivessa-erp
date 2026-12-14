@@ -2,9 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Http\Controllers\DiscogsInventoryImportController;
-use App\Services\DiscogsReleaseImportMapper;
-use App\Services\DiscogsService;
 use Illuminate\Console\Command;
 
 /**
@@ -34,63 +31,17 @@ class DiscogsInventorySync extends Command
 
     public function handle()
     {
-        @ini_set('memory_limit', '1024M');
-        $businessId = (int) $this->option('business');
-        $userId = (int) $this->option('user');
-        $commit = (bool) $this->option('commit');
-        $maxPages = max(0, (int) $this->option('max-pages'));
-
-        $svc = new DiscogsService($businessId);
-        if (!$svc->isConfigured()) { $this->error('Discogs token not configured.'); return 1; }
-        // The identity call can be rate limited too: retry, then fall back to the store account.
-        $username = '';
-        for ($try = 0; $try < 4 && $username === ''; $try++) {
-            $username = $svc->identityUsername();
-            if ($username === '') sleep(20);
-        }
-        if ($username === '') $username = (string) $this->option('username');
-        if ($username === '') { $this->error('Could not read the Discogs username for this token.'); return 1; }
-
-        $ctl = app(DiscogsInventoryImportController::class);
-        $known = $ctl->loadImportedListingIdsFromDb();
-        $this->line('Discogs user ' . $username . '; ERP already has ' . count($known) . ' listings.');
-
-        $locationId = $commit ? $ctl->ensureLocationByName($businessId, 'Discogs Warehouse', $userId) : 0;
-        $mapper = new DiscogsReleaseImportMapper();
-        $page = 1; $pages = 1; $seen = 0; $missing = 0; $created = 0; $failed = 0; $samples = [];
-        do {
-            $resp = null;
-            // The Discogs account is shared with the website syncs: wait out a busy minute instead of stopping.
-            for ($try = 0; $try < 12; $try++) {
-                $resp = $svc->fetchInventoryPage($username, $page, 100, 'For Sale');
-                if (empty($resp['error'])) break;
-                if ($try === 0 || $try % 4 === 3) $this->warn("page {$page}: " . $resp['error'] . ' (waiting)');
-                sleep(!empty($resp['retry']) ? 65 : 10);
-            }
-            if (!empty($resp['error'])) { $this->error("Stopped at page {$page}: " . $resp['error']); break; }
-            $pages = (int) ($resp['pagination']['pages'] ?? $pages);
-            foreach ((array) ($resp['listings'] ?? []) as $row) {
-                $seen++;
-                $lid = (int) ($row['id'] ?? 0);
-                if ($lid <= 0 || isset($known[$lid])) continue;
-                $missing++;
-                if (count($samples) < 15) $samples[] = $lid . ' | ' . ($row['release']['description'] ?? '') . ' | ' . ($row['location'] ?? '') . ' | $' . ($row['price']['value'] ?? '');
-                if (!$commit) continue;
-                try {
-                    if ($ctl->createProductFromListing($businessId, $userId, $locationId, $row, $mapper, false)) { $created++; $known[$lid] = true; }
-                } catch (\Throwable $e) {
-                    $failed++;
-                    \Log::warning('Discogs inventory sync row failed', ['listing_id' => $lid, 'error' => $e->getMessage()]);
-                }
-            }
-            if ($page % 25 === 0) $this->line("page {$page}/{$pages}: seen {$seen}, missing {$missing}, created {$created}");
-            $page++;
-            usleep(2000000); // Discogs: ~60 requests a minute, shared with other syncs
-        } while ($page <= $pages && (!$maxPages || $page <= $maxPages));
-
+        $res = \App\Services\DiscogsInventorySyncService::run((int) $this->option('business'), (int) $this->option('user'), [
+            'commit' => (bool) $this->option('commit'),
+            'max_pages' => (int) $this->option('max-pages'),
+            'username' => (string) $this->option('username'),
+            'log' => function ($m) { $this->line($m); },
+        ]);
         $this->line('');
-        $this->info("Listings seen: {$seen}. Not in the ERP: {$missing}. Created: {$created}. Failed: {$failed}." . ($commit ? '' : ' (dry run, nothing written)'));
-        foreach ($samples as $s) $this->line('  ' . $s);
-        return 0;
+        $this->info("Listings seen: {$res['seen']}. Not in the ERP: {$res['missing']}. Created: {$res['created']}. Failed: {$res['failed']}."
+            . ($this->option('commit') ? '' : ' (dry run, nothing written)') . ($res['complete'] ? ' Full pass complete.' : ''));
+        if ($res['error']) $this->error($res['error']);
+        foreach ($res['samples'] as $s) $this->line('  ' . $s);
+        return $res['error'] && !$res['seen'] ? 1 : 0;
     }
 }

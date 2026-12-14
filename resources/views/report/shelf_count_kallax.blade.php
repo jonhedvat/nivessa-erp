@@ -38,6 +38,11 @@
 .kx-elsewhere .kx-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .kx-elsewhere button { flex: 1; min-width: 150px; height: 46px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; background: #fff; border: 2px solid #1F1B16; }
 .kx-elsewhere button.keep { background: #2E6B2E; border-color: #2E6B2E; color: #fff; }
+.kx-sync { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 0; }
+.kx-synccheck { font-size: 14px; font-weight: 700; padding: 4px 8px; border-radius: 6px; }
+.kx-synccheck.ok { background: #E6F4E6; color: #1E5A1E; }
+.kx-synccheck.off { background: #FFF6E0; color: #7A5200; }
+.kx-syncbtn { height: 38px; padding: 0 14px; border-radius: 10px; border: 2px solid #1F1B16; background: #fff; color: #1F1B16; font-weight: 800; font-size: 14px; cursor: pointer; }
 .kx-cambtn { flex: 0 0 auto; height: 46px; padding: 0 16px; border-radius: 10px; border: 2px solid #1F1B16; background: #1F1B16; color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; }
 .kx-cam { display: none; position: fixed; inset: 0; z-index: 3000; background: #000; flex-direction: column; }
 .kx-cam video { flex: 1; width: 100%; min-height: 0; object-fit: cover; }
@@ -68,6 +73,18 @@
     <div class="kx-how">Go through the photos. Tap <b>Here</b> if the record is in this kallax (saves right away). Tap <b>Not here</b> if it isn't: it turns orange and nothing is saved yet. When you finish the kallax, tap the red <b>Save not here</b> button and check the list. Only then do those records come off ERP stock, nivessa.com and Discogs. Tap Not here again to undo. Records you don't tap are left alone.</div>
     @if (!\App\Http\Controllers\ReorderController::canKallaxRemove())
     <div class="kx-how" style="border-color:#C58A00;background:#FFF6E0">Only admin, Fateen, Clarissa and Nick can mark records <b>Not here</b> (it takes them off Discogs). Tap <b>Here</b> on what you find, and tell one of them which records are missing.</div>
+    @endif
+    @if (!empty($isDiscogsLoc))
+    <div class="kx-sync">
+        @if (!empty($discogsCheck))
+            @php $kxMatch = (int) $discogsCheck['discogs'] === count($items); @endphp
+            <span class="kx-synccheck {{ $kxMatch ? 'ok' : 'off' }}">Discogs had {{ $discogsCheck['discogs'] }} here ({{ $discogsCheck['at'] }}) · ERP has {{ count($items) }} {{ $kxMatch ? '✓' : '' }}</span>
+        @else
+            <span class="kx-small">Discogs check appears after the first full nightly sync.</span>
+        @endif
+        <button type="button" id="kxSyncBtn" class="kx-syncbtn">Sync from Discogs</button>
+        <span class="kx-small" id="kxSyncMsg">@if (!empty($lastSync))Last sync {{ $lastSync }}@endif</span>
+    </div>
     @endif
     <div class="kx-add"><input id="kxAddQ" type="search" placeholder="Record here but not on the list? Scan or type SKU / title" autocomplete="off" enterkeyhint="search"><button type="button" class="kx-cambtn" id="kxCamBtn">Camera</button></div>
     <div id="kxAddRes"></div>
@@ -373,6 +390,17 @@
         }
     });
     document.getElementById('kxCamBtn').addEventListener('click', camOpen);
+    var syncBtn = document.getElementById('kxSyncBtn');
+    if (syncBtn) syncBtn.addEventListener('click', function () {
+        var m = document.getElementById('kxSyncMsg');
+        syncBtn.disabled = true; m.textContent = 'Checking the newest Discogs listings (about 20 seconds)...';
+        fetch('/reports/shelf-count/kallax/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+            body: JSON.stringify({ location_id: LOC, code: KEY }) })
+            .then(function (r) { return r.json(); }).then(function (j) {
+                syncBtn.disabled = false; m.textContent = (j && j.msg) || 'Did not work. Try again.';
+                if (j && j.ok && j.created_here > 0) { m.textContent += ' Reloading...'; setTimeout(function () { location.reload(); }, 1500); }
+            }, function () { syncBtn.disabled = false; m.textContent = 'No connection. Try again.'; });
+    });
     document.getElementById('kxCamClose').addEventListener('click', camClose);
     document.getElementById('kxSnap').addEventListener('click', snap);
     render();

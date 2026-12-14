@@ -1307,6 +1307,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/shelf-count/kallax', 'ShelfCountController@kallax');
     Route::post('/reports/shelf-count/kallax/move', 'ShelfCountController@kallaxMove');
     Route::post('/reports/shelf-count/kallax/photo', 'ShelfCountController@kallaxPhoto');
+    Route::post('/reports/shelf-count/kallax/sync', 'ShelfCountController@kallaxSync');
     Route::get('/reports/shelf-count/find', 'ShelfCountController@find');
     Route::post('/reports/shelf-count/wrong-photo', 'ShelfCountController@wrongPhoto');
     Route::get('/reports/shelf-count/poster-search', 'ShelfCountController@posterSearch');
