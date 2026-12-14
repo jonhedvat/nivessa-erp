@@ -1176,9 +1176,15 @@ class ShelfCountController extends Controller
         $rows = $this->enrichLookupRows($request, $business_id, $rows->values());
         $here = self::legacyKallax(self::kallaxKey((string) $request->input('code', '')));
         $artistHit = function ($r) use ($aw) { $h = mb_strtolower(($r->artist ?? '') . ' ' . ($r->name ?? '')); $n = 0; foreach ($aw as $w) if (mb_strpos($h, $w) !== false) $n++; return $n; };
-        $rows = $rows->sortByDesc(function ($r) use ($here, $artistHit) {
+        // Several copies: the nearest kallax first (same letters, closest number: FL85 before FL352 when counting FL84).
+        $hp = preg_match('/^([A-Z]+)(\d+)/', $here, $hm) ? [$hm[1], (int) $hm[2]] : null;
+        $near = function (string $k) use ($hp) {
+            if (!$hp || !preg_match('/^([A-Z]+)(\d+)/', $k, $km) || $km[1] !== $hp[0]) return 0;
+            return max(0, 400 - 4 * abs((int) $km[2] - $hp[1]));
+        };
+        $rows = $rows->sortByDesc(function ($r) use ($here, $artistHit, $near) {
             $k = (string) ($r->kallax_key ?? '');
-            return ($k !== '' && $k === $here ? 4000 : ($k !== '' ? 3000 : 0)) + ((float) ($r->erp ?? 0) > 0 ? 500 : 0) + 100 * $artistHit($r);
+            return ($k !== '' && $k === $here ? 4000 : ($k !== '' ? 3000 + $near($k) : 0)) + ((float) ($r->erp ?? 0) > 0 ? 500 : 0) + 100 * $artistHit($r);
         })->take(12)->values();
         return response()->json(['ok' => true, 'read' => $read, 'items' => $rows]);
     }
