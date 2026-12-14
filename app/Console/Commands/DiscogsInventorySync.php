@@ -26,6 +26,7 @@ class DiscogsInventorySync extends Command
     protected $signature = 'nivessa:discogs-inventory-sync
                             {--business=1 : business_id}
                             {--user=1 : user id recorded as creator}
+                            {--username=nivessa : Discogs seller account if the identity call fails}
                             {--max-pages=0 : stop after this many pages (0 = all)}
                             {--commit : actually create the products (default: dry run)}';
 
@@ -41,7 +42,13 @@ class DiscogsInventorySync extends Command
 
         $svc = new DiscogsService($businessId);
         if (!$svc->isConfigured()) { $this->error('Discogs token not configured.'); return 1; }
-        $username = $svc->identityUsername();
+        // The identity call can be rate limited too: retry, then fall back to the store account.
+        $username = '';
+        for ($try = 0; $try < 4 && $username === ''; $try++) {
+            $username = $svc->identityUsername();
+            if ($username === '') sleep(20);
+        }
+        if ($username === '') $username = (string) $this->option('username');
         if ($username === '') { $this->error('Could not read the Discogs username for this token.'); return 1; }
 
         $ctl = app(DiscogsInventoryImportController::class);
