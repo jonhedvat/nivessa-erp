@@ -1003,6 +1003,83 @@ class ShelfCountController extends Controller
             'edit_url' => action('ProductController@edit', [(int) $p->id])]);
     }
 
+    /** Most "Keep it here" moves one person can make per day (Jon 12/13). */
+    const KALLAX_MOVE_DAILY_CAP = 200;
+
+    /**
+     * Kallax count "Keep it here" (Jon 12/13): a record found in this kallax that the ERP
+     * has in another one stays where it is. Its location becomes this kallax in the ERP
+     * and on its Discogs listing(s) (location only, everything else sent back as it was),
+     * so the next order sends the picker here. Logged in kallax_moves for undo.
+     */
+    public function kallaxMove(Request $request)
+    {
+        if (!auth()->user()->can('product.update')) return response()->json(['ok' => false, 'msg' => 'No permission to change products.'], 403);
+        if (!ReorderController::canKallaxRemove()) return response()->json(['ok' => false, 'msg' => 'Only admin, Fateen, Clarissa and Nick can move records between kallaxes. Put it back for now and tell one of them.'], 403);
+        $business_id = (int) $request->session()->get('user.business_id');
+        $pid = (int) $request->input('product_id');
+        $to = strtoupper(trim((string) $request->input('to')));
+        if (!$pid || !preg_match('/^[A-Z0-9]{1,40}$/', $to) || strpos($to, 'NOLOC') === 0) return response()->json(['ok' => false, 'msg' => 'Bad request.'], 422);
+        $p = \DB::table('products')->where('id', $pid)->where('business_id', $business_id)->first(['id', 'name', 'listing_location', 'bin_position', 'discogs_listing_id']);
+        if (!$p) return response()->json(['ok' => false, 'msg' => 'Product not found.'], 404);
+        $from = trim((string) ($p->listing_location ?: $p->bin_position));
+        if ($from !== '' && self::legacyKallax(self::kallaxKey($from)) === $to) return response()->json(['ok' => true, 'msg' => 'Already in ' . $to . '.', 'discogs' => []]);
+        $capKey = 'kallax_move:' . auth()->id() . ':' . now()->format('Y-m-d');
+        if ((int) \Cache::get($capKey, 0) >= self::KALLAX_MOVE_DAILY_CAP) return response()->json(['ok' => false, 'msg' => 'Not saved: ' . self::KALLAX_MOVE_DAILY_CAP . ' moves today is the limit. Ask Jon or Sarah.'], 429);
+
+        // Discogs listings backing this product: DG-{id} SKU, the saved listing id, ERP-button listings.
+        $lids = [];
+        foreach (\DB::table('variations')->where('product_id', $pid)->whereNull('deleted_at')->pluck('sub_sku') as $s) {
+            if (preg_match('/^DG-(\d+)$/', (string) $s, $m)) $lids[] = $m[1];
+        }
+        if (preg_match('/^\d+$/', (string) $p->discogs_listing_id)) $lids[] = (string) $p->discogs_listing_id;
+        if (\Schema::hasTable('discogs_erp_listings')) {
+            foreach (\DB::table('discogs_erp_listings')->where('product_id', $pid)->where('status', 'live')->pluck('listing_id') as $l) $lids[] = (string) $l;
+        }
+        $lids = array_values(array_unique($lids));
+        $discogs = [];
+        if ($lids) {
+            $svc = new \App\Services\DiscogsService($business_id);
+            if (!$svc->isConfigured()) return response()->json(['ok' => false, 'msg' => 'Not moved: Discogs is not connected, so the listing would still point to ' . $from . '.'], 503);
+            foreach ($lids as $lid) {
+                [$code, $listing] = $svc->getListing($lid);
+                if ($code === 404) { $discogs[] = ['id' => $lid, 'result' => 'gone']; continue; }
+                if ($code !== 200 || !is_array($listing)) return response()->json(['ok' => false, 'msg' => 'Not moved: Discogs did not answer for listing ' . $lid . ' (' . $code . '). Try again.'], 502);
+                if (!in_array((string) ($listing['status'] ?? ''), ['For Sale', 'Draft'], true)) { $discogs[] = ['id' => $lid, 'result' => 'skipped ' . ($listing['status'] ?? '')]; continue; }
+                [$ok, $c2, $body] = $svc->setListingLocation($lid, $listing, $to);
+                if (!$ok) {
+                    \Log::warning('Kallax move: Discogs edit failed', ['product_id' => $pid, 'listing_id' => $lid, 'code' => $c2, 'body' => $body]);
+                    return response()->json(['ok' => false, 'msg' => 'Not moved: Discogs refused the change for listing ' . $lid . ' (' . $c2 . ').' . (count($discogs) ? ' Other listings were already changed.' : '')], 502);
+                }
+                $discogs[] = ['id' => $lid, 'result' => 'moved'];
+            }
+        }
+        \DB::table('products')->where('id', $pid)->update(['listing_location' => $to]);
+        \Cache::put($capKey, (int) \Cache::get($capKey, 0) + 1, now()->endOfDay());
+        try {
+            if (!\Schema::hasTable('kallax_moves')) {
+                \Schema::create('kallax_moves', function ($t) {
+                    $t->bigIncrements('id');
+                    $t->unsignedInteger('business_id');
+                    $t->unsignedInteger('product_id');
+                    $t->string('from_location', 255)->nullable();
+                    $t->string('to_location', 64);
+                    $t->text('discogs')->nullable();
+                    $t->unsignedInteger('user_id')->nullable();
+                    $t->timestamp('created_at')->nullable();
+                    $t->index('product_id');
+                });
+            }
+            \DB::table('kallax_moves')->insert(['business_id' => $business_id, 'product_id' => $pid, 'from_location' => $from !== '' ? $from : null,
+                'to_location' => $to, 'discogs' => json_encode($discogs), 'user_id' => auth()->id(), 'created_at' => now()]);
+        } catch (\Throwable $e) {
+            \Log::warning('Kallax move log failed: ' . $e->getMessage(), ['product_id' => $pid, 'from' => $from, 'to' => $to]);
+        }
+        $moved = count(array_filter($discogs, function ($d) { return $d['result'] === 'moved'; }));
+        return response()->json(['ok' => true, 'from' => $from, 'to' => $to, 'discogs' => $discogs,
+            'msg' => 'Moved to ' . $to . ' in the ERP' . ($moved ? ' and on Discogs' : ($lids ? ' (Discogs listing not for sale, left alone)' : ' (not on Discogs)')) . '.']);
+    }
+
     public function lookup(Request $request)
     {
         if (!auth()->user()->can('product.view')) abort(403);
@@ -1050,6 +1127,18 @@ class ShelfCountController extends Controller
             $rows = $rows->map(function ($r) use ($qty, $counted) {
                 $r->erp = (float) ($qty[$r->id] ?? 0);
                 $r->cnt = self::prevCount($counted[(int) $r->id] ?? null);
+                return $r;
+            });
+        }
+        // Which kallax the ERP has each match in (Jon 12/13): the kallax page offers
+        // "Put it back in X" or "Keep it here".
+        if ($rows->count()) {
+            $codes = \DB::table('products')->whereIn('id', $rows->pluck('id')->all())->get(['id', 'listing_location', 'bin_position'])->keyBy('id');
+            $rows = $rows->map(function ($r) use ($codes) {
+                $c = $codes[$r->id] ?? null;
+                $raw = $c ? trim((string) ($c->listing_location ?: $c->bin_position)) : '';
+                $r->kallax = $raw;
+                $r->kallax_key = $raw === '' ? '' : self::legacyKallax(self::kallaxKey($raw));
                 return $r;
             });
         }

@@ -1,0 +1,57 @@
+# READ-ONLY: kallax "Keep it here" (12/13): changed files compile, and the
+# columns/tables the move uses exist.
+name: Diag kallax move
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Check kallax move (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 60s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            for f in app/Http/Controllers/ShelfCountController.php app/Services/DiscogsService.php routes/web.php; do php -l "$f"; done
+            php artisan tinker --no-ansi <<'PHP'
+            echo "discogs_listing_id col: ".(Schema::hasColumn('products','discogs_listing_id')?'yes':'NO')."\n";
+            echo "discogs_erp_listings: ".(Schema::hasTable('discogs_erp_listings')?'yes':'no')."\n";
+            echo "kallax_moves: ".(Schema::hasTable('kallax_moves')?DB::table('kallax_moves')->count().' rows':'not yet')."\n";
+            echo "DG-sku products: ".DB::table('variations')->where('sub_sku','like','DG-%')->whereNull('deleted_at')->count()."\n";
+            foreach (['report/shelf_count_kallax.blade.php','report/shelf_count_kallax_list.blade.php'] as $v) { try { $c = Illuminate\Support\Facades\Blade::compileString(file_get_contents(resource_path('views/'.$v))); $tmp = tempnam(sys_get_temp_dir(),'bl').'.php'; file_put_contents($tmp,$c); exec('php -l '.escapeshellarg($tmp).' 2>&1', $o, $rc); echo "BLADE {$v}: ".($rc===0?'compiles OK':'ERROR '.implode(' ',$o))."\n"; $o=[]; } catch (\Throwable $e) { echo "BLADE {$v}: EXC ".$e->getMessage()."\n"; } }
+            PHP
+            echo "=== done ==="

@@ -1305,6 +1305,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/shelf-count/missing', 'ShelfCountController@missing');
     Route::get('/reports/shelf-count/photos', 'ShelfCountController@photos');
     Route::get('/reports/shelf-count/kallax', 'ShelfCountController@kallax');
+    Route::post('/reports/shelf-count/kallax/move', 'ShelfCountController@kallaxMove');
     Route::get('/reports/shelf-count/find', 'ShelfCountController@find');
     Route::post('/reports/shelf-count/wrong-photo', 'ShelfCountController@wrongPhoto');
     Route::get('/reports/shelf-count/poster-search', 'ShelfCountController@posterSearch');

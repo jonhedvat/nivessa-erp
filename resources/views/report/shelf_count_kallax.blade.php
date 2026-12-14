@@ -34,6 +34,10 @@
 #erp-help-launcher { bottom: 130px !important; }
 .kx-add { display: flex; gap: 8px; margin: 10px 0 4px; }
 .kx-add input { flex: 1; height: 46px; font-size: 17px; border: 2px solid #1F1B16; border-radius: 10px; padding: 0 12px; }
+.kx-elsewhere { background: #FFF6E0; border: 2px solid #C58A00; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 15px; }
+.kx-elsewhere .kx-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.kx-elsewhere button { flex: 1; min-width: 150px; height: 46px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; background: #fff; border: 2px solid #1F1B16; }
+.kx-elsewhere button.keep { background: #2E6B2E; border-color: #2E6B2E; color: #fff; }
 .kx-hit { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #E6DCCF; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; cursor: pointer; font-size: 15px; }
 @media (max-width: 480px) { .kx-ph, .kx-ph img, .kx-ph .kx-noph { width: 96px; height: 96px; } }
 </style>
@@ -67,7 +71,7 @@
     var csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     var ME = @json(auth()->user()->first_name ?? '');
     var CAN_REMOVE = {{ \App\Http\Controllers\ReorderController::canKallaxRemove() ? 'true' : 'false' }};
-    var KX = @json($label), LOC = {{ (int) $loc }}, BIN_KEY = @json($binKey), BIN_LABEL = @json('Kallax ' . $label);
+    var KEY = @json($key), KX = @json($label), LOC = {{ (int) $loc }}, BIN_KEY = @json($binKey), BIN_LABEL = @json('Kallax ' . $label);
     var items = @json($items), PH = {}, busy = {};
     function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
     function d8(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] : ''; }
@@ -175,13 +179,51 @@
                 res.innerHTML = list.map(function (x, n) { return '<button class="kx-hit" type="button" data-n="' + n + '"><b>' + esc(x.artist || '') + '</b> ' + esc(x.name) + ' <span class="kx-small">' + (x.nsku ? '#' + esc(x.nsku) + ' · ' : '') + 'ERP here ' + (x.erp || 0) + '</span></button>'; }).join('');
                 res.onclick = function (ev) {
                     var h = ev.target.closest('.kx-hit'); if (!h) return;
-                    var x = list[+h.getAttribute('data-n')], have = items.filter(function (y) { return y.id === x.id; })[0];
-                    res.innerHTML = ''; q.value = '';
-                    if (!have) { have = { id: x.id, name: x.name, artist: x.artist, sku: x.sku, nsku: x.nsku, price: x.price, cat: '', erp: x.erp || 0, added: true }; items.unshift(have); loadPhotos([have]); }
-                    save(have, true);
+                    var x = list[+h.getAttribute('data-n')];
+                    q.value = '';
+                    // ERP has it in another kallax (Jon 12/13): put it back there, or keep it here.
+                    if (x.kallax_key && x.kallax_key !== KEY && KEY.indexOf('NOLOC') !== 0) { elsewhere(x); return; }
+                    res.innerHTML = '';
+                    addHere(x);
                 };
             }, function () { res.innerHTML = '<div class="kx-st bad">Lookup failed. Try again.</div>'; });
     });
+    function addHere(x) {
+        var have = items.filter(function (y) { return y.id === x.id; })[0];
+        if (!have) { have = { id: x.id, name: x.name, artist: x.artist, sku: x.sku, nsku: x.nsku, price: x.price, cat: '', erp: x.erp || 0, added: true }; items.unshift(have); loadPhotos([have]); }
+        save(have, true);
+    }
+    function elsewhere(x) {
+        var there = x.kallax_key, nm = '<b>' + esc(x.artist || '') + '</b> ' + esc(x.name);
+        res.innerHTML = '<div class="kx-elsewhere">' + nm + '<div style="margin-top:4px">The ERP has this in <b>' + esc(there) + '</b>' + (x.kallax && x.kallax.toUpperCase().replace(/[^A-Z0-9]/g, '') !== there ? ' (filed as ' + esc(x.kallax) + ')' : '') + ', not ' + esc(KX) + '.</div>'
+            + '<div class="kx-btns"><button type="button" class="back">Put it back in ' + esc(there) + '</button>'
+            + (CAN_REMOVE ? '<button type="button" class="keep">Keep it here (move to ' + esc(KX) + ')</button>' : '') + '</div>'
+            + (CAN_REMOVE ? '' : '<div class="kx-small" style="margin-top:6px">Only admin, Fateen, Clarissa and Nick can move a record to another kallax. Put it back, or tell one of them.</div>')
+            + '<div class="kx-small" id="kxElseMsg" style="margin-top:6px"></div></div>';
+        var msg = document.getElementById('kxElseMsg');
+        res.querySelector('.back').onclick = function () {
+            // Found: counted in its own kallax, nothing else changes.
+            var qty = Math.max(1, Math.round(x.erp || 0));
+            msg.textContent = 'Saving...';
+            fetch('/reports/reorder/count', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                body: JSON.stringify({ product_id: x.id, qty: String(qty), location_id: LOC, bin_key: 'kallax|' + there, bin: 'Kallax ' + there, confirm_zero: 0 }) })
+                .then(function (r) { return r.json(); }).then(function (j) {
+                    if (j && j.ok) res.innerHTML = '<div class="kx-st">Saved as found. Put it back in ' + esc(there) + '.</div>';
+                    else msg.textContent = (j && j.msg) || 'Did not save. Tap again.';
+                }, function () { msg.textContent = 'Did not save (no connection). Tap again.'; });
+        };
+        var keep = res.querySelector('.keep');
+        if (keep) keep.onclick = function () {
+            if (!window.confirm('Move this record to ' + KX + '? Its location changes from ' + there + ' to ' + KX + ' in the ERP and on Discogs.')) return;
+            keep.disabled = true; msg.textContent = 'Moving...';
+            fetch('/reports/shelf-count/kallax/move', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                body: JSON.stringify({ product_id: x.id, to: KEY, location_id: LOC }) })
+                .then(function (r) { return r.json(); }).then(function (j) {
+                    if (j && j.ok) { res.innerHTML = '<div class="kx-st">' + esc(j.msg || ('Moved to ' + KX + '.')) + ' Leave it here.</div>'; addHere(x); }
+                    else { keep.disabled = false; msg.textContent = (j && j.msg) || 'Did not move. Tap again.'; }
+                }, function () { keep.disabled = false; msg.textContent = 'Did not move (no connection). Tap again.'; });
+        };
+    }
     render();
     loadPhotos(items);
 })();

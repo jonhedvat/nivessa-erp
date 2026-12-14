@@ -517,6 +517,32 @@ class DiscogsService
     }
 
     /**
+     * Change only a listing's location (Jon 12/13, kallax "Keep it here").
+     * Discogs edits need release_id, condition and price, and every other field
+     * is sent back as it was so nothing else on the listing changes. Pass the
+     * listing from getListing(). Returns [ok, http code, body].
+     */
+    public function setListingLocation($listingId, array $listing, string $location)
+    {
+        $body = [
+            'release_id' => (int) data_get($listing, 'release.id'),
+            'condition' => (string) data_get($listing, 'condition'),
+            'price' => (float) data_get($listing, 'price.value'),
+            'status' => (string) data_get($listing, 'status'),
+            'location' => $location,
+        ];
+        foreach (['sleeve_condition', 'comments', 'external_id', 'format_quantity'] as $f) {
+            $v = data_get($listing, $f);
+            if ($v !== null && $v !== '') $body[$f] = $v;
+        }
+        if (data_get($listing, 'allow_offers') !== null) $body['allow_offers'] = (bool) data_get($listing, 'allow_offers');
+        $w = data_get($listing, 'weight');
+        if (is_numeric($w) && (float) $w > 0) $body['weight'] = (float) $w;
+        [$code, $data] = $this->listingRequest('POST', $listingId, $body);
+        return [$code >= 200 && $code < 300, $code, $data];
+    }
+
+    /**
      * Pull a page of the configured seller's marketplace inventory.
      *
      * Sarah 2026-05-15: the 55k-listing nivessa store inventory dump goes
