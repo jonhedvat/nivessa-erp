@@ -3,7 +3,12 @@
 name: Diag kallax move
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      listing:
+        description: 'Discogs listing id to show (read-only)'
+        required: false
+        default: ''
 
 concurrency:
   group: production-diag
@@ -36,12 +41,15 @@ jobs:
 
       - name: Check kallax move (read-only)
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          LISTING: ${{ inputs.listing }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ steps.flags.outputs.ssh_port }}
           script_stop: false
+          envs: LISTING
           command_timeout: 60s
           script: |
             set +e
@@ -53,5 +61,9 @@ jobs:
             echo "kallax_moves: ".(Schema::hasTable('kallax_moves')?DB::table('kallax_moves')->count().' rows':'not yet')."\n";
             echo "DG-sku products: ".DB::table('variations')->where('sub_sku','like','DG-%')->whereNull('deleted_at')->count()."\n";
             foreach (['report/shelf_count_kallax.blade.php','report/shelf_count_kallax_list.blade.php'] as $v) { try { $c = Illuminate\Support\Facades\Blade::compileString(file_get_contents(resource_path('views/'.$v))); $tmp = tempnam(sys_get_temp_dir(),'bl').'.php'; file_put_contents($tmp,$c); exec('php -l '.escapeshellarg($tmp).' 2>&1', $o, $rc); echo "BLADE {$v}: ".($rc===0?'compiles OK':'ERROR '.implode(' ',$o))."\n"; $o=[]; } catch (\Throwable $e) { echo "BLADE {$v}: EXC ".$e->getMessage()."\n"; } }
+            $lid = getenv('LISTING');
+            if ($lid) { [$code, $l] = (new App\Services\DiscogsService(1))->getListing($lid); echo "LISTING {$lid} http {$code}: ".json_encode(['status'=>$l['status']??null,'location'=>$l['location']??null,'price'=>$l['price']['value']??null,'condition'=>$l['condition']??null,'sleeve'=>$l['sleeve_condition']??null,'allow_offers'=>$l['allow_offers']??null,'weight'=>$l['weight']??null,'format_quantity'=>$l['format_quantity']??null,'external_id'=>$l['external_id']??null,'comments_md5'=>md5((string)($l['comments']??'')),'comments_len'=>strlen((string)($l['comments']??''))])."\n";
+              $p = DB::table('variations as v')->join('products as p','p.id','=','v.product_id')->where('v.sub_sku','DG-'.$lid)->first(['p.id','p.listing_location','p.bin_position']); echo "ERP: ".json_encode($p)."\n"; }
+            if (Schema::hasTable('kallax_moves')) foreach (DB::table('kallax_moves')->orderBy('id','desc')->limit(5)->get() as $m) echo "MOVE ".json_encode($m)."\n";
             PHP
             echo "=== done ==="
