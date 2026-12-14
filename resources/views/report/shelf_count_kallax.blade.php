@@ -56,6 +56,9 @@
 .kx-popmatch { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; font-size: 15px; }
 .kx-popimg { flex: 0 0 84px; height: 84px; border-radius: 8px; background: #F1EADF; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .kx-popimg img { width: 100%; height: 100%; object-fit: cover; }
+/* Next record always visible at the bottom of the popup; the floating help/bug buttons hide while the camera is open. */
+.kx-popfoot { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); background: #FFFDF8; padding: 8px 0 calc(16px + env(safe-area-inset-bottom)); margin-bottom: calc(-16px - env(safe-area-inset-bottom)); }
+body.kx-cam-open #erp-help-launcher, body.kx-cam-open #erp-bug-launcher { display: none !important; }
 .kx-popbtns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .kx-popbtns button { flex: 1; min-width: 130px; height: 50px; border-radius: 10px; font-size: 16px; font-weight: 800; cursor: pointer; background: #fff; border: 2px solid #1F1B16; color: #1F1B16; }
 .kx-popbtns button.go { background: #2E6B2E; border-color: #2E6B2E; color: #fff; }
@@ -282,14 +285,14 @@
     var cam = document.getElementById('kxCam'), vid = document.getElementById('kxVid'), camSt = document.getElementById('kxCamSt'),
         pop = document.getElementById('kxPop'), popBody = document.getElementById('kxPopBody'), camFile = document.getElementById('kxCamFile'), stream = null, reading = false;
     function camOpen() {
-        cam.style.display = 'flex'; pop.style.display = 'none'; camSt.textContent = 'Point at the cover or label, then tap Snap.';
+        cam.style.display = 'flex'; pop.style.display = 'none'; document.body.classList.add('kx-cam-open'); camSt.textContent = 'Point at the cover or label, then tap Snap.';
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camSt.textContent = 'Live camera not available here: tap Snap to take a photo.'; return; }
         if (stream) return;
         navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
             .then(function (s) { stream = s; vid.srcObject = s; vid.play(); }, function () { camSt.textContent = 'Camera blocked. Tap Snap to take a photo instead.'; });
     }
     function camClose() {
-        cam.style.display = 'none'; pop.style.display = 'none';
+        cam.style.display = 'none'; pop.style.display = 'none'; document.body.classList.remove('kx-cam-open');
         if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; vid.srcObject = null; }
     }
     function shrink(src, w, h) {
@@ -347,8 +350,13 @@
             var y = list.filter(function (z) { return String(z.id) === b.getAttribute('data-pick'); })[0]; if (y) suggest(y, list, rd);
         };
     }
+    // Saved (Jon 12/14): back to the camera on its own, ready for the next record.
+    function popDone(msg) {
+        if (msg) { var act = document.getElementById('kxPopAct'); if (act) act.innerHTML = '<div class="kx-st" style="color:#2E6B2E;font-size:18px">' + esc(msg) + '</div>'; }
+        setTimeout(function () { pop.style.display = 'none'; popBody.innerHTML = ''; camSt.textContent = 'Saved ✓  Next record: point and tap Snap.'; }, 1200);
+    }
     function popBtns(retry, rd) {
-        return '<div class="kx-popbtns"><button type="button" data-a="type">Type it instead</button>'
+        return '<div class="kx-popbtns kx-popfoot"><button type="button" data-a="type">Type it instead</button>'
             + '<button type="button" data-a="next" class="go">' + (retry ? 'Try again' : 'Next record') + '</button></div>';
     }
     function suggest(x, list, rd) {
@@ -366,13 +374,13 @@
                 + '<div class="kx-popbtns"><button type="button" class="go" data-a="here">Here ✓</button></div><div id="kxPopAct"></div>' + more + popBtns(false, rd);
         } else {
             popBody.innerHTML = head + warn + '<div id="kxPopAct"></div>' + more + popBtns(false, rd);
-            elsewhere(x, document.getElementById('kxPopAct'));
+            elsewhere(x, document.getElementById('kxPopAct'), function () { popDone(null); });
         }
         popBody.onclick = function (e) {
             var b = e.target.closest('button'); if (!b) return;
             if (b.getAttribute('data-pick')) { var y = list.filter(function (z) { return String(z.id) === b.getAttribute('data-pick'); })[0]; if (y) suggest(y, list, rd); return; }
             var a = b.getAttribute('data-a');
-            if (a === 'here') { addHere(x); document.getElementById('kxPopAct').innerHTML = '<div class="kx-st" style="color:#2E6B2E">Saved: Here ✓</div>'; b.disabled = true; }
+            if (a === 'here') { addHere(x); b.disabled = true; popDone('Saved: Here ✓'); }
         };
         fetch('/reports/shelf-count/photos?ids=' + x.id, { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (pj) {
             var p = pj && pj.ok ? (pj.data || {})[x.id] : null, el = popBody.querySelector('.kx-popimg[data-id="' + x.id + '"]');
