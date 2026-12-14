@@ -59,7 +59,7 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ steps.flags.outputs.ssh_port }}
           script_stop: true
-          command_timeout: 60m
+          command_timeout: 120m
           envs: RUN_COMMIT
           script: |
             set -e

@@ -53,11 +53,12 @@ class DiscogsInventorySync extends Command
         $page = 1; $pages = 1; $seen = 0; $missing = 0; $created = 0; $failed = 0; $samples = [];
         do {
             $resp = null;
-            for ($try = 0; $try < 6; $try++) {
+            // The Discogs account is shared with the website syncs: wait out a busy minute instead of stopping.
+            for ($try = 0; $try < 12; $try++) {
                 $resp = $svc->fetchInventoryPage($username, $page, 100, 'For Sale');
                 if (empty($resp['error'])) break;
-                $this->warn("page {$page}: " . $resp['error'] . ' (retrying)');
-                sleep(!empty($resp['retry']) ? 30 : 5);
+                if ($try === 0 || $try % 4 === 3) $this->warn("page {$page}: " . $resp['error'] . ' (waiting)');
+                sleep(!empty($resp['retry']) ? 65 : 10);
             }
             if (!empty($resp['error'])) { $this->error("Stopped at page {$page}: " . $resp['error']); break; }
             $pages = (int) ($resp['pagination']['pages'] ?? $pages);
@@ -77,7 +78,7 @@ class DiscogsInventorySync extends Command
             }
             if ($page % 25 === 0) $this->line("page {$page}/{$pages}: seen {$seen}, missing {$missing}, created {$created}");
             $page++;
-            usleep(1100000); // Discogs: ~60 requests a minute
+            usleep(2000000); // Discogs: ~60 requests a minute, shared with other syncs
         } while ($page <= $pages && (!$maxPages || $page <= $maxPages));
 
         $this->line('');
