@@ -54,7 +54,7 @@ jobs:
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
-            for f in app/Http/Controllers/ShelfCountController.php app/Services/DiscogsService.php routes/web.php; do php -l "$f"; done
+            for f in app/Http/Controllers/ShelfCountController.php app/Services/DiscogsService.php app/Services/DiscogsInventorySyncService.php app/Console/Commands/DiscogsInventorySync.php app/Http/Controllers/DiscogsInventoryImportController.php routes/web.php; do php -l "$f"; done
             php artisan tinker --no-ansi <<'PHP'
             echo "discogs_listing_id col: ".(Schema::hasColumn('products','discogs_listing_id')?'yes':'NO')."\n";
             echo "discogs_erp_listings: ".(Schema::hasTable('discogs_erp_listings')?'yes':'no')."\n";
