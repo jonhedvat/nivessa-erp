@@ -1025,14 +1025,14 @@ class ShelfCountController extends Controller
         @set_time_limit(150);
         $business_id = (int) $request->session()->get('user.business_id');
         $key = self::legacyKallax(self::kallaxKey((string) $request->input('code', '')));
-        $lock = \Cache::lock('discogs-kallax-sync', 150);
-        if (!$lock->get()) return response()->json(['ok' => false, 'msg' => 'A sync is already running. Try again in a minute.'], 429);
+        // Laravel 5.8's file cache has no locks: add() only succeeds when the key isn't there.
+        if (!\Cache::add('discogs-kallax-sync-running', 1, now()->addSeconds(150))) return response()->json(['ok' => false, 'msg' => 'A sync is already running. Try again in a minute.'], 429);
         try {
             $res = \App\Services\DiscogsInventorySyncService::run($business_id, (int) auth()->id(), [
                 'commit' => true, 'max_pages' => 5, 'retries' => 3, 'retry_sleep' => 8, 'page_sleep_us' => 600000,
             ]);
         } finally {
-            $lock->release();
+            \Cache::forget('discogs-kallax-sync-running');
         }
         $here = 0;
         foreach ($res['created_locations'] as $raw => $c) if ($key !== '' && self::legacyKallax(self::kallaxKey((string) $raw)) === $key) $here += $c;
