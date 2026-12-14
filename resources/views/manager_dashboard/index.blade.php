@@ -198,6 +198,8 @@
         </div>
     </div>
 
+    @include('partials.store_week_card', ['storeWeek' => $storeWeek, 'orderMisses' => $orderMisses, 'storeLabel' => $storeLabel, 'wkCardClass' => 'md-box'])
+
     {{-- The manager's own tasks + projects --}}
     @if($mine)
     <div class="md-box">

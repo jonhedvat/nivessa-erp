@@ -449,7 +449,18 @@ class StoreManagerDashboardController extends Controller
             return [$b['shifts'] > 0, $b['priced'], $a['name']] <=> [$a['shifts'] > 0, $a['priced'], $b['name']];
         });
 
+        // Store's week card, same as Manager Check-ins (Sarah 2026-12-14).
+        $storeWeek = null;
+        try {
+            $storeWeek = \App\Utils\StoreSections::storeWeek($business_id, $store);
+        } catch (\Throwable $e) {
+            \Log::warning('Dashboard store week failed: ' . $e->getMessage());
+        }
+        $orderMisses = ManagerCheckinController::orderMisses($store);
+
         return view('manager_dashboard.index', [
+            'storeWeek' => $storeWeek,
+            'orderMisses' => $orderMisses,
             'store' => $store,
             'storeLabel' => self::STORES[$store],
             'stores' => self::STORES,

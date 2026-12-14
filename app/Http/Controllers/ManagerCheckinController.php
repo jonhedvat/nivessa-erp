@@ -656,6 +656,35 @@ class ManagerCheckinController extends Controller
         return $out;
     }
 
+    /**
+     * Discogs orders cancelled + website orders with a Can't Find line, last 7
+     * days vs the 7 before, for one store ('pico' / 'hw' / 'hollywood'), from
+     * the website's /erp/order-misses. Cached 15 min; a failed call 2 min.
+     */
+    public static function orderMisses($store)
+    {
+        try {
+            $all = \Cache::get('checkin_order_misses');
+            if ($all === null) {
+                $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/order-misses', [], 8);
+                $ok = ($resp['success'] ?? false) === true;
+                $all = $ok ? (array) ($resp['data'] ?? []) : false;
+                \Cache::put('checkin_order_misses', $all, $ok ? 900 : 120);
+            }
+            if (!is_array($all)) {
+                return null;
+            }
+            $out = ($all[StoreSections::storeKey($store)] ?? []) + [
+                'discogs_cancelled' => 0, 'discogs_cancelled_prev' => 0, 'cant_find' => 0, 'cant_find_prev' => 0,
+                'discogs_reasons' => [], 'discogs_list' => [], 'cant_find_list' => []];
+            $out['other'] = $all['other'] ?? null;
+            return $out;
+        } catch (\Throwable $e) {
+            \Log::warning('Order misses failed: ' . $e->getMessage());
+            return null;
+        }
+    }
+
     public function index(Request $request)
     {
         $this->guard();
@@ -741,27 +770,7 @@ class ManagerCheckinController extends Controller
             \Log::warning('Check-in store week failed: ' . $e->getMessage());
         }
 
-        // Discogs orders cancelled + website orders with a Can't Find line,
-        // last 7 days vs the 7 before, for this store (from the website).
-        $orderMisses = null;
-        try {
-            $all = \Cache::get('checkin_order_misses');
-            if ($all === null) {
-                $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/order-misses', [], 8);
-                $ok = ($resp['success'] ?? false) === true;
-                $all = $ok ? (array) ($resp['data'] ?? []) : false;
-                // A failed call is remembered 2 min so the page doesn't wait on it every load.
-                \Cache::put('checkin_order_misses', $all, $ok ? 900 : 120);
-            }
-            if (is_array($all)) {
-                $orderMisses = ($all[$store === 'pico' ? 'pico' : 'hollywood'] ?? []) + [
-                    'discogs_cancelled' => 0, 'discogs_cancelled_prev' => 0, 'cant_find' => 0, 'cant_find_prev' => 0,
-                    'discogs_reasons' => [], 'discogs_list' => [], 'cant_find_list' => []];
-                $orderMisses['other'] = $all['other'] ?? null;
-            }
-        } catch (\Throwable $e) {
-            \Log::warning('Check-in order misses failed: ' . $e->getMessage());
-        }
+        $orderMisses = self::orderMisses($store);
 
         return view('manager_checkin.index', [
             'employees'      => $employees,
