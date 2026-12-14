@@ -314,10 +314,24 @@
             popBody.innerHTML = readLine(j.read) + '<div class="kx-st bad">' + esc(j.msg || 'Not found in the ERP.') + '</div>' + popBtns(true, j.read);
             return;
         }
+        if (!j.matched) { notFound(list, j.read); return; }
         suggest(list[0], list, j.read);
     }
+    // Nothing matches both artist and title: say so, offer the closest records to pick from.
+    function notFound(list, rd) {
+        popBody.innerHTML = readLine(rd) + '<div class="kx-st bad" style="font-size:16px">Not in the ERP as read.</div>'
+            + '<div class="kx-small">If it is one of these, tap it. Otherwise type it in, or set it aside for a manager to add.</div>'
+            + list.slice(0, 6).map(function (y) {
+                return '<button type="button" class="kx-hit" data-pick="' + y.id + '"><b>' + esc(y.artist || '') + '</b> ' + esc(y.name) + ' <span class="kx-small">'
+                    + (y.nsku ? '#' + esc(y.nsku) + ' · ' : '') + (y.kallax_key ? (y.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(y.kallax_key)) : 'no kallax') + '</span></button>'; }).join('')
+            + popBtns(false, rd);
+        popBody.onclick = function (e) {
+            var b = e.target.closest('button[data-pick]'); if (!b) return;
+            var y = list.filter(function (z) { return String(z.id) === b.getAttribute('data-pick'); })[0]; if (y) suggest(y, list, rd);
+        };
+    }
     function popBtns(retry, rd) {
-        return '<div class="kx-popbtns">' + (rd && (rd.artist || rd.title) ? '<button type="button" data-a="type">Type it instead</button>' : '')
+        return '<div class="kx-popbtns"><button type="button" data-a="type">Type it instead</button>'
             + '<button type="button" data-a="next" class="go">' + (retry ? 'Try again' : 'Next record') + '</button></div>';
     }
     function suggest(x, list, rd) {
@@ -326,14 +340,15 @@
         var head = readLine(rd) + (x.exact ? '<div class="kx-exact">Exact pressing: catalog # ' + esc(rd && rd.catno || '') + ' matches this listing</div>' : '') + '<div class="kx-popmatch">' + thumb + '<div><b>' + esc(x.artist || '') + '</b><br>' + esc(x.name)
             + '<div class="kx-small">' + (x.nsku ? '#' + esc(x.nsku) + ' · ' : '') + (x.price != null ? '$' + Number(x.price).toFixed(2) + ' · ' : '') + 'ERP here ' + (x.erp || 0) + '</div></div></div>';
         var others = list.filter(function (y) { return y.id !== x.id; }).slice(0, 4);
+        var warn = x.strong === false ? '<div class="kx-st bad">Not a sure match: check it is the same record before you tap.</div>' : '';
         var more = others.length ? '<div class="kx-small" style="margin-top:8px">Not this one?</div>' + others.map(function (y) {
             return '<button type="button" class="kx-hit" data-pick="' + y.id + '"><b>' + esc(y.artist || '') + '</b> ' + esc(y.name) + ' <span class="kx-small">'
                 + (y.exact ? '<b style="color:#2E6B2E">exact pressing</b> · ' : '') + (y.nsku ? '#' + esc(y.nsku) + ' · ' : '') + (y.kallax_key ? (y.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(y.kallax_key)) : 'no kallax') + '</span></button>'; }).join('') : '';
         if (onList || k === KEY) {
-            popBody.innerHTML = head + '<div class="kx-st" style="color:#2E6B2E;font-size:16px">Belongs in this kallax. Tap Here.</div>'
-                + '<div class="kx-popbtns"><button type="button" class="go" data-a="here">Here ✓</button></div><div id="kxPopAct"></div>' + more + popBtns(false);
+            popBody.innerHTML = head + warn + '<div class="kx-st" style="color:#2E6B2E;font-size:16px">Belongs in this kallax. Tap Here.</div>'
+                + '<div class="kx-popbtns"><button type="button" class="go" data-a="here">Here ✓</button></div><div id="kxPopAct"></div>' + more + popBtns(false, rd);
         } else {
-            popBody.innerHTML = head + '<div id="kxPopAct"></div>' + more + popBtns(false);
+            popBody.innerHTML = head + warn + '<div id="kxPopAct"></div>' + more + popBtns(false, rd);
             elsewhere(x, document.getElementById('kxPopAct'));
         }
         popBody.onclick = function (e) {
@@ -351,7 +366,11 @@
         var b = e.target.closest('button[data-a]'); if (!b) return;
         var a = b.getAttribute('data-a');
         if (a === 'next') { pop.style.display = 'none'; popBody.innerHTML = ''; }
-        if (a === 'type') { var t = (popBody.querySelector('.kx-small b') || {}).textContent || ''; camClose(); q.value = t.replace(' – ', ' '); q.focus(); }
+        if (a === 'type') {
+            var t = (popBody.querySelector('.kx-small b') || {}).textContent || '';
+            camClose(); q.value = t === '?' ? '' : t.replace(' – ', ' '); q.scrollIntoView({ block: 'center' }); q.focus();
+            if (q.value) q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        }
     });
     document.getElementById('kxCamBtn').addEventListener('click', camOpen);
     document.getElementById('kxCamClose').addEventListener('click', camClose);

@@ -1159,15 +1159,18 @@ class ShelfCountController extends Controller
         // Match: every title word (2+ letters) in name/artist, artist words optional but ranked.
         $norm = function ($t) { return array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower((string) $t)), function ($w) { return mb_strlen($w) >= 2 && !in_array($w, ['the', 'and', 'of', 'lp', 'vol'], true); })); };
         $tw = array_slice($norm($read['title'] ?? ''), 0, 6);
-        $aw = array_slice($norm($read['artist'] ?? ''), 0, 4);
+        $artistRead = mb_strtolower(trim((string) ($read['artist'] ?? '')));
+        // "Various" / "No Artist" isn't a name to match on.
+        $aw = preg_match('/^(various|no artist|unknown)/', $artistRead) ? [] : array_slice($norm($artistRead), 0, 4);
         $find = function (array $must) use ($business_id) {
             if (!$must) return collect();
             $x = \DB::table('products as p')->where('p.business_id', $business_id)->where('p.is_inactive', 0);
             foreach ($must as $w) $x->where(function ($y) use ($w) { $y->whereRaw('LOWER(p.name) LIKE ?', ['%' . $w . '%'])->orWhereRaw('LOWER(p.artist) LIKE ?', ['%' . $w . '%']); });
             return $x->select('p.id', 'p.name', 'p.artist', 'p.sku')->limit(60)->get();
         };
-        $rows = $find(array_merge($tw, $aw));
-        if ($rows->isEmpty()) $rows = $find($tw ?: $aw);
+        // Candidates: artist + title, title alone, artist alone (Jon 12/14: "French Record" by the
+        // McGarrigles isn't in the ERP; title-only used to pick a French language course instead).
+        $rows = $find(array_merge($tw, $aw))->merge($find($tw))->merge($find($aw))->unique('id')->values();
         $catno = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($read['catno'] ?? '')));
         if ($catno !== '' && strlen($catno) >= 4) {
             $rows = $rows->merge(\DB::table('products as p')->where('p.business_id', $business_id)->where('p.is_inactive', 0)
@@ -1210,18 +1213,26 @@ class ShelfCountController extends Controller
         $rows = $this->enrichLookupRows($request, $business_id, $rows->values());
         $rows = $rows->map(function ($r) use ($exactIds) { $r->exact = in_array((int) $r->id, $exactIds, true); return $r; });
         $here = self::legacyKallax(self::kallaxKey((string) $request->input('code', '')));
-        $artistHit = function ($r) use ($aw) { $h = mb_strtolower(($r->artist ?? '') . ' ' . ($r->name ?? '')); $n = 0; foreach ($aw as $w) if (mb_strpos($h, $w) !== false) $n++; return $n; };
+        $share = function ($r, array $words, $empty) { if (!$words) return $empty; $h = mb_strtolower(($r->artist ?? '') . ' ' . ($r->name ?? '')); $n = 0; foreach ($words as $w) if (mb_strpos($h, $w) !== false) $n++; return $n / count($words); };
+        // Strong = the same record: exact pressing, or the artist AND the title both match.
+        $rows = $rows->map(function ($r) use ($share, $aw, $tw) {
+            $r->a_share = round($share($r, $aw, 1.0), 2); $r->t_share = round($share($r, $tw, 0.5), 2);
+            $r->strong = !empty($r->exact) || ($r->a_share >= 0.6 && $r->t_share >= 0.6);
+            return $r;
+        });
         // Several copies: the nearest kallax first (same letters, closest number: FL85 before FL352 when counting FL84).
         $hp = preg_match('/^([A-Z]+)(\d+)/', $here, $hm) ? [$hm[1], (int) $hm[2]] : null;
         $near = function (string $k) use ($hp) {
             if (!$hp || !preg_match('/^([A-Z]+)(\d+)/', $k, $km) || $km[1] !== $hp[0]) return 0;
             return max(0, 400 - 4 * abs((int) $km[2] - $hp[1]));
         };
-        $rows = $rows->sortByDesc(function ($r) use ($here, $artistHit, $near) {
+        // What it is beats where it is: exact pressing, then artist + title, then kallax (this one, then nearest).
+        $rows = $rows->sortByDesc(function ($r) use ($here, $near) {
             $k = (string) ($r->kallax_key ?? '');
-            return (!empty($r->exact) ? 5000 : 0) + ($k !== '' && $k === $here ? 4000 : ($k !== '' ? 3000 + $near($k) : 0)) + ((float) ($r->erp ?? 0) > 0 ? 500 : 0) + 100 * $artistHit($r);
+            return (!empty($r->exact) ? 5000 : 0) + 3000 * $r->a_share + 2000 * $r->t_share + ($r->strong ? 1000 : 0)
+                + ($k !== '' && $k === $here ? 800 : ($k !== '' ? 300 + $near($k) : 0)) + ((float) ($r->erp ?? 0) > 0 ? 100 : 0);
         })->take(12)->values();
-        return response()->json(['ok' => true, 'read' => $read, 'items' => $rows, 'exact' => count($exactIds)]);
+        return response()->json(['ok' => true, 'read' => $read, 'items' => $rows, 'exact' => count($exactIds), 'matched' => $rows->contains(function ($r) { return $r->strong; })]);
     }
 
     /**
