@@ -1018,7 +1018,8 @@ class ShelfCountController extends Controller
         if (!ReorderController::canKallaxRemove()) return response()->json(['ok' => false, 'msg' => 'Only admin, Fateen, Clarissa and Nick can move records between kallaxes. Put it back for now and tell one of them.'], 403);
         $business_id = (int) $request->session()->get('user.business_id');
         $pid = (int) $request->input('product_id');
-        $to = strtoupper(trim((string) $request->input('to')));
+        // Any kallax the person picks (Jon 12/13), spelled however: "fl 85" / old box "AV1" -> FL85 / FL98.
+        $to = self::legacyKallax(self::kallaxKey((string) $request->input('to')));
         if (!$pid || !preg_match('/^[A-Z0-9]{1,40}$/', $to) || strpos($to, 'NOLOC') === 0) return response()->json(['ok' => false, 'msg' => 'Bad request.'], 422);
         $p = \DB::table('products')->where('id', $pid)->where('business_id', $business_id)->first(['id', 'name', 'listing_location', 'bin_position', 'discogs_listing_id']);
         if (!$p) return response()->json(['ok' => false, 'msg' => 'Product not found.'], 404);

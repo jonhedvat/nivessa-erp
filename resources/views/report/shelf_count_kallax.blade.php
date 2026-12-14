@@ -176,7 +176,7 @@
             .then(function (r) { return r.json(); }).then(function (j) {
                 var list = (j.items || []);
                 if (!list.length) { res.innerHTML = '<div class="kx-st bad">Not found in the ERP.</div>'; return; }
-                res.innerHTML = list.map(function (x, n) { return '<button class="kx-hit" type="button" data-n="' + n + '"><b>' + esc(x.artist || '') + '</b> ' + esc(x.name) + ' <span class="kx-small">' + (x.nsku ? '#' + esc(x.nsku) + ' · ' : '') + 'ERP here ' + (x.erp || 0) + '</span></button>'; }).join('');
+                res.innerHTML = list.map(function (x, n) { return '<button class="kx-hit" type="button" data-n="' + n + '"><b>' + esc(x.artist || '') + '</b> ' + esc(x.name) + ' <span class="kx-small">' + (x.nsku ? '#' + esc(x.nsku) + ' · ' : '') + 'ERP here ' + (x.erp || 0) + '</span>' + (x.kallax_key ? ' <span class="kx-small" style="font-weight:700;color:' + (x.kallax_key === KEY ? '#2E6B2E' : '#8A5A00') + '">' + (x.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(x.kallax_key)) + '</span>' : '') + '</button>'; }).join('');
                 res.onclick = function (ev) {
                     var h = ev.target.closest('.kx-hit'); if (!h) return;
                     var x = list[+h.getAttribute('data-n')];
@@ -198,6 +198,7 @@
         res.innerHTML = '<div class="kx-elsewhere">' + nm + '<div style="margin-top:4px">The ERP has this in <b>' + esc(there) + '</b>' + (x.kallax && x.kallax.toUpperCase().replace(/[^A-Z0-9]/g, '') !== there ? ' (filed as ' + esc(x.kallax) + ')' : '') + ', not ' + esc(KX) + '.</div>'
             + '<div class="kx-btns"><button type="button" class="back">Put it back in ' + esc(there) + '</button>'
             + (CAN_REMOVE ? '<button type="button" class="keep">Keep it here (move to ' + esc(KX) + ')</button>' : '') + '</div>'
+            + (CAN_REMOVE ? '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input class="kx-other" type="text" placeholder="Or keep it in another kallax (like FL86)" autocomplete="off" style="flex:1;min-width:180px;height:44px;font-size:16px;border:2px solid #1F1B16;border-radius:10px;padding:0 10px"><button type="button" class="other" style="flex:0 0 auto;min-width:110px">Move there</button></div>' : '')
             + (CAN_REMOVE ? '' : '<div class="kx-small" style="margin-top:6px">Only admin, Fateen, Clarissa and Nick can move a record to another kallax. Put it back, or tell one of them.</div>')
             + '<div class="kx-small" id="kxElseMsg" style="margin-top:6px"></div></div>';
         var msg = document.getElementById('kxElseMsg');
@@ -212,17 +213,28 @@
                     else msg.textContent = (j && j.msg) || 'Did not save. Tap again.';
                 }, function () { msg.textContent = 'Did not save (no connection). Tap again.'; });
         };
-        var keep = res.querySelector('.keep');
-        if (keep) keep.onclick = function () {
-            if (!window.confirm('Move this record to ' + KX + '? Its location changes from ' + there + ' to ' + KX + ' in the ERP and on Discogs.')) return;
-            keep.disabled = true; msg.textContent = 'Moving...';
+        function moveTo(dest, btn) {
+            var d = String(dest || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (!d) { msg.textContent = 'Type a kallax, like FL86.'; return; }
+            var here = d === KEY;
+            if (!window.confirm('Move this record to ' + (here ? KX : d) + '? Its location changes from ' + there + ' to ' + (here ? KX : d) + ' in the ERP and on Discogs.')) return;
+            btn.disabled = true; msg.textContent = 'Moving...';
             fetch('/reports/shelf-count/kallax/move', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-                body: JSON.stringify({ product_id: x.id, to: KEY, location_id: LOC }) })
+                body: JSON.stringify({ product_id: x.id, to: d, location_id: LOC }) })
                 .then(function (r) { return r.json(); }).then(function (j) {
-                    if (j && j.ok) { res.innerHTML = '<div class="kx-st">' + esc(j.msg || ('Moved to ' + KX + '.')) + ' Leave it here.</div>'; addHere(x); }
-                    else { keep.disabled = false; msg.textContent = (j && j.msg) || 'Did not move. Tap again.'; }
-                }, function () { keep.disabled = false; msg.textContent = 'Did not move (no connection). Tap again.'; });
-        };
+                    if (!(j && j.ok)) { btn.disabled = false; msg.textContent = (j && j.msg) || 'Did not move. Tap again.'; return; }
+                    var to = j.to || d;
+                    if (to === KEY) { res.innerHTML = '<div class="kx-st">' + esc(j.msg) + ' Leave it here.</div>'; addHere(x); return; }
+                    // Moved to a different kallax: count it there, and take it over.
+                    res.innerHTML = '<div class="kx-st">' + esc(j.msg) + ' Put it in ' + esc(to) + '.</div>';
+                    fetch('/reports/reorder/count', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+                        body: JSON.stringify({ product_id: x.id, qty: String(Math.max(1, Math.round(x.erp || 0))), location_id: LOC, bin_key: 'kallax|' + to, bin: 'Kallax ' + to, confirm_zero: 0 }) });
+                }, function () { btn.disabled = false; msg.textContent = 'Did not move (no connection). Tap again.'; });
+        }
+        var keep = res.querySelector('.keep'), other = res.querySelector('.other'), otherIn = res.querySelector('.kx-other');
+        if (keep) keep.onclick = function () { moveTo(KEY, keep); };
+        if (other) other.onclick = function () { moveTo(otherIn.value, other); };
+        if (otherIn) otherIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') moveTo(otherIn.value, other); });
     }
     render();
     loadPhotos(items);
