@@ -419,7 +419,7 @@ class StoreSections
         if (!$loc) {
             return null;
         }
-        return Cache::remember('store_sections:week:' . $businessId . ':' . $loc . ':' . date('YmdH'), self::CACHE_SECONDS, function () use ($businessId, $loc, $store) {
+        return Cache::remember('store_sections:week2:' . $businessId . ':' . $loc . ':' . date('YmdH'), self::CACHE_SECONDS, function () use ($businessId, $loc, $store) {
             $today = Carbon::today();
             $d7 = $today->copy()->subDays(6)->toDateTimeString();
             $d14 = $today->copy()->subDays(13)->toDateTimeString();
@@ -462,29 +462,57 @@ class StoreSections
             $tot = $sales()->select($cols)->first();
             $names = DB::table('categories')->where('business_id', $businessId)->pluck('name', 'id')->all();
 
-            // By format (top-level category).
-            $fmt = [];
+            // By format (top-level category), each with its genres (sub
+            // categories). Conversion (Sarah 2026-12-14): of the items
+            // barcoded this week, the share that already sold.
             $blank = ['sold' => 0, 'amt' => 0.0, 'sold_prev' => 0, 'amt_prev' => 0.0, 'added' => 0, 'added_sold' => 0];
-            foreach ($sales()->groupBy('p.category_id')->select(array_merge(['p.category_id'], $cols))->get() as $r) {
-                $k = (int) $r->category_id;
-                $fmt[$k] = array_merge($blank, ['sold' => (int) round($r->u7), 'amt' => round((float) $r->a7, 2),
-                    'sold_prev' => (int) round($r->up), 'amt_prev' => round((float) $r->ap, 2)]);
+            $cells = [];
+            $cell = function ($r) use (&$cells, $blank) {
+                $k = (int) $r->category_id . '|' . (int) $r->sub_category_id;
+                if (!isset($cells[$k])) {
+                    $cells[$k] = $blank + ['cat' => (int) $r->category_id, 'sub' => (int) $r->sub_category_id];
+                }
+                return $k;
+            };
+            foreach ($sales()->groupBy('p.category_id', 'p.sub_category_id')->select(array_merge(['p.category_id', 'p.sub_category_id'], $cols))->get() as $r) {
+                $k = $cell($r);
+                $cells[$k]['sold'] = (int) round($r->u7);
+                $cells[$k]['amt'] = round((float) $r->a7, 2);
+                $cells[$k]['sold_prev'] = (int) round($r->up);
+                $cells[$k]['amt_prev'] = round((float) $r->ap, 2);
             }
-            foreach ($added()->groupBy('p.category_id')->select('p.category_id', DB::raw('SUM(pl.quantity) as q'))->get() as $r) {
-                $k = (int) $r->category_id;
-                $fmt[$k] = $fmt[$k] ?? $blank;
-                $fmt[$k]['added'] = (int) round((float) $r->q);
+            foreach ($added()->groupBy('p.category_id', 'p.sub_category_id')->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(pl.quantity) as q'))->get() as $r) {
+                $cells[$cell($r)]['added'] = (int) round((float) $r->q);
             }
-            foreach ($fresh($sales())->groupBy('p.category_id')->select('p.category_id', DB::raw("SUM($net) as q"))->get() as $r) {
-                $k = (int) $r->category_id;
-                $fmt[$k] = $fmt[$k] ?? $blank;
-                $fmt[$k]['added_sold'] = (int) round((float) $r->q);
+            foreach ($fresh($sales())->groupBy('p.category_id', 'p.sub_category_id')->select('p.category_id', 'p.sub_category_id', DB::raw("SUM($net) as q"))->get() as $r) {
+                $cells[$cell($r)]['added_sold'] = (int) round((float) $r->q);
+            }
+            $conv = function (array $x) {
+                return $x['added'] > 0 ? (int) round(min($x['added_sold'], $x['added']) / $x['added'] * 100) : null;
+            };
+            $sortRows = function (array &$rows) {
+                usort($rows, function ($a, $b) { return [$b['amt'], $b['added']] <=> [$a['amt'], $a['added']]; });
+            };
+            $fmt = [];
+            foreach ($cells as $c) {
+                if (!$c['sold'] && !$c['sold_prev'] && !$c['added']) {
+                    continue;
+                }
+                $k = $c['cat'];
+                if (!isset($fmt[$k])) {
+                    $fmt[$k] = ['label' => $k ? ($names[$k] ?? 'Uncategorized') : 'Uncategorized'] + $blank + ['subs' => []];
+                }
+                foreach (array_keys($blank) as $f) {
+                    $fmt[$k][$f] += $c[$f];
+                }
+                $fmt[$k]['subs'][] = ['label' => $c['sub'] ? ($names[$c['sub']] ?? 'No genre') : 'No genre'] + array_intersect_key($c, $blank)
+                    + ['conv' => $conv($c)];
             }
             $formats = [];
-            foreach ($fmt as $k => $f) {
-                if ($f['sold'] || $f['sold_prev'] || $f['added']) {
-                    $formats[] = ['label' => $k ? ($names[$k] ?? 'Uncategorized') : 'Uncategorized'] + $f;
-                }
+            foreach ($fmt as $f) {
+                $f['conv'] = $conv($f);
+                $sortRows($f['subs']);
+                $formats[] = $f;
             }
             usort($formats, function ($a, $b) { return [$b['amt'], $b['added']] <=> [$a['amt'], $a['added']]; });
 
@@ -504,6 +532,7 @@ class StoreSections
                     'added' => (int) round((float) self::scope($added(), $rules)->sum('pl.quantity')),
                     'added_sold' => (int) round((float) $fresh(self::scope($sales(), $rules))->sum(DB::raw($net))),
                 ];
+                $sections[count($sections) - 1]['conv'] = $conv($sections[count($sections) - 1]);
             }
             usort($sections, function ($a, $b) { return [$b['amt'], $b['added']] <=> [$a['amt'], $a['added']]; });
 

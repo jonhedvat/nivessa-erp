@@ -212,6 +212,11 @@
 .open-shell .ci-wk td .up { color: #2E7D32; font-weight: 700; }
 .open-shell .ci-wk td .down { color: #B3261E; font-weight: 700; }
 .open-shell .ci-wk .bad { color: #B3261E; font-weight: 800; }
+.open-shell .ci-wk .fmt-row { cursor: pointer; font-weight: 700; }
+.open-shell .ci-wk .fmt-row .tw { display: inline-block; width: 12px; color: #8E8273; transition: transform .15s; }
+.open-shell .ci-wk .fmt-row.open .tw { transform: rotate(90deg); }
+.open-shell .ci-wk .sub-row { display: none; background: #FBF8F1; font-size: 13.5px; }
+.open-shell .ci-wk .sub-row td:first-child { padding-left: 26px; }
 .open-shell .ci-wk ul.miss { margin: 4px 0 0 18px; padding: 0; font-size: 13.5px; }
 .open-shell .ci-added b { font-size: 30px; line-height: 1; }
 .open-shell .ci-added .up { color: #2E7D32; font-weight: 800; margin-left: 6px; }
@@ -283,7 +288,7 @@
                     <div><b>{{ number_format($wk['units']) }}</b>{!! $chg($wk['units'], $wk['units_prev']) !!}
                         <div class="meta">items sold in {{ number_format($wk['sales']) }} sales. Week before: {{ number_format($wk['units_prev']) }}</div></div>
                     <div><b>{{ number_format($wk['added']) }}</b>
-                        <div class="meta">barcoded this week, {{ number_format($wk['added_sold']) }} of them already sold</div></div>
+                        <div class="meta">barcoded this week, {{ number_format($wk['added_sold']) }} of them already sold{{ $wk['added'] > 0 ? ' (' . round(min($wk['added_sold'], $wk['added']) / $wk['added'] * 100) . '% conversion)' : '' }}</div></div>
                 @endif
                 @if($om)
                     <div><b class="{{ $om['discogs_cancelled'] ? 'bad' : '' }}">{{ number_format($om['discogs_cancelled']) }}</b>{!! $chgBad($om['discogs_cancelled'], $om['discogs_cancelled_prev']) !!}
@@ -294,25 +299,38 @@
             </div>
 
             @if($wk && $wk['formats'])
-                <h3>What sold, by format</h3>
+                <h3>What sold, by format <span class="meta" style="text-transform:none;letter-spacing:0;font-weight:600;">tap a format to see its genres</span></h3>
                 <div class="ci-wk-tbl-wrap"><table>
-                    <tr><th>Format</th><th>Sold</th><th>Sales $</th><th>vs week before</th><th>Barcoded this week</th><th>Of those, sold</th></tr>
-                    @foreach($wk['formats'] as $f)
-                        <tr><td>{{ $f['label'] }}</td><td>{{ number_format($f['sold']) }}</td><td>${{ number_format($f['amt']) }}</td>
+                    <tr><th>Format</th><th>Sold</th><th>Sales $</th><th>vs week before</th><th>Barcoded this week</th><th>Of those, sold</th><th>Conversion</th></tr>
+                    @foreach($wk['formats'] as $fi => $f)
+                        <tr class="fmt-row" data-fmt="{{ $fi }}"><td><span class="tw">&#9656;</span> {{ $f['label'] }}</td><td>{{ number_format($f['sold']) }}</td><td>${{ number_format($f['amt']) }}</td>
                             <td>{!! $chg($f['amt'], $f['amt_prev'], true) ?: '&ndash;' !!}</td>
-                            <td>{{ number_format($f['added']) }}</td><td>{{ number_format($f['added_sold']) }}</td></tr>
+                            <td>{{ number_format($f['added']) }}</td><td>{{ number_format($f['added_sold']) }}</td><td>{{ isset($f['conv']) && $f['conv'] !== null ? $f['conv'] . '%' : '–' }}</td></tr>
+                        @foreach(($f['subs'] ?? []) as $g)
+                            <tr class="sub-row" data-sub="{{ $fi }}"><td>{{ $g['label'] }}</td><td>{{ number_format($g['sold']) }}</td><td>${{ number_format($g['amt']) }}</td>
+                                <td>{!! $chg($g['amt'], $g['amt_prev'], true) ?: '&ndash;' !!}</td>
+                                <td>{{ number_format($g['added']) }}</td><td>{{ number_format($g['added_sold']) }}</td><td>{{ $g['conv'] !== null ? $g['conv'] . '%' : '–' }}</td></tr>
+                        @endforeach
                     @endforeach
                 </table></div>
+                <script>
+                document.querySelectorAll('.ci-wk .fmt-row').forEach(function (r) {
+                    r.addEventListener('click', function () {
+                        var open = r.classList.toggle('open');
+                        document.querySelectorAll('.ci-wk .sub-row[data-sub="' + r.dataset.fmt + '"]').forEach(function (x) { x.style.display = open ? 'table-row' : 'none'; });
+                    });
+                });
+                </script>
             @endif
 
             @if($wk && $wk['sections'])
                 <h3>By section</h3>
                 <div class="ci-wk-tbl-wrap"><table>
-                    <tr><th>Section</th><th>Sold</th><th>Sales $</th><th>vs week before</th><th>Barcoded this week</th><th>Of those, sold</th></tr>
+                    <tr><th>Section</th><th>Sold</th><th>Sales $</th><th>vs week before</th><th>Barcoded this week</th><th>Of those, sold</th><th>Conversion</th></tr>
                     @foreach($wk['sections'] as $sx)
                         <tr><td>{{ $sx['name'] }}</td><td>{{ number_format($sx['sold']) }}</td><td>${{ number_format($sx['amt']) }}</td>
                             <td>{!! $chg($sx['sold'], $sx['sold_prev']) ?: '&ndash;' !!}</td>
-                            <td>{{ number_format($sx['added']) }}</td><td>{{ number_format($sx['added_sold']) }}</td></tr>
+                            <td>{{ number_format($sx['added']) }}</td><td>{{ number_format($sx['added_sold']) }}</td><td>{{ isset($sx['conv']) && $sx['conv'] !== null ? $sx['conv'] . '%' : '–' }}</td></tr>
                     @endforeach
                 </table></div>
             @elseif($wk)
@@ -337,7 +355,7 @@
                     </ul>
                 @endif
             @endif
-            <p class="meta" style="margin-top:10px;">Sales = this store's register, returns taken off. Barcoded = items added to the ERP at this store. Cancelled and Can't Find count orders placed in each week, by the store the item pulls from.</p>
+            <p class="meta" style="margin-top:10px;">Sales = this store's register, returns taken off. Barcoded = items added to the ERP at this store. Conversion = of the items barcoded this week, the share that already sold. Cancelled and Can't Find count orders placed in each week, by the store the item pulls from.</p>
         </div>
     @endif
 
