@@ -51,8 +51,11 @@ jobs:
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
             function tryCompile($label, $src) { try { $compiled = app('blade.compiler')->compileString($src); $tmp = tempnam(sys_get_temp_dir(), 'blade_test_') . '.php'; file_put_contents($tmp, $compiled); $out = []; $ret = 0; exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $out, $ret); echo "[$label] php -l exit=$ret : " . implode(' | ', $out) . "\n"; unlink($tmp); } catch (\Throwable $e) { echo "[$label] COMPILE THREW: " . $e->getMessage() . "\n"; } }
-            $files = ['manager_dashboard/index.blade.php'];
-            $o = []; $r = 0; exec('php -l ' . escapeshellarg(app_path('Http/Controllers/StoreManagerDashboardController.php')) . ' 2>&1', $o, $r); echo "[controller] php -l exit=$r : " . implode(' | ', $o) . "\n"; $o = []; exec('php -l ' . escapeshellarg(app_path('Http/Controllers/WebsiteOrdersController.php')) . ' 2>&1', $o, $r); echo "[website-orders] php -l exit=$r : " . implode(' | ', $o) . "\n";
+            $files = ['home/partials/_my_sections.blade.php', 'partials/store_week_card.blade.php', 'manager_dashboard/index.blade.php', 'manager_checkin/index.blade.php'];
+            $o = []; $r = 0; exec('php -l ' . escapeshellarg(app_path('Utils/StoreSections.php')) . ' 2>&1', $o, $r); echo "[controller] php -l exit=$r : " . implode(' | ', $o) . "\n"; $o = []; exec('php -l ' . escapeshellarg(app_path('Http/Controllers/ManagerCheckinController.php')) . ' 2>&1', $o, $r); echo "[website-orders] php -l exit=$r : " . implode(' | ', $o) . "\n";
             foreach ($files as $f) { $p = resource_path('views/' . $f); if (!file_exists($p)) { echo "[$f] FILE NOT FOUND\n"; continue; } tryCompile($f, file_get_contents($p)); }
             PHP
+            php artisan tinker --no-ansi <<'PHP2'
+            $bid = (int) DB::table('business')->value('id'); $n = 0; foreach (\App\Utils\StoreSections::all() as $sec) { if ($n++ >= 2) break; try { $w = \App\Utils\StoreSections::sectionWeek($bid, $sec); echo '[secweek] ' . $sec['name'] . ': sold=' . ($w['sold'] ?? 'null') . ' amt=' . ($w['amt'] ?? '') . ' added=' . ($w['added'] ?? '') . ' conv=' . ($w['conv'] ?? '-') . ' genres=' . count($w['genres'] ?? []) . ' top=' . count($w['top'] ?? []) . "\n"; } catch (\Throwable $e) { echo '[secweek] THREW ' . $e->getMessage() . "\n"; } }
+            PHP2
             echo "=== done ==="
