@@ -1082,6 +1082,145 @@ class ShelfCountController extends Controller
             'msg' => 'Moved to ' . $to . ' in the ERP' . ($moved ? ' and on Discogs' : ($lids ? ' (Discogs listing not for sale, left alone)' : ' (not on Discogs)')) . '.']);
     }
 
+    /** Most camera reads one person can make per day (Jon 12/14). */
+    const KALLAX_PHOTO_DAILY_CAP = 600;
+
+    /**
+     * Kallax count camera (Jon 12/14): staff snap a record's cover, Claude reads the
+     * artist / title / label / catalog number, and we return ERP matches in the same
+     * shape as the typed lookup, this kallax first, then other kallaxes. The page shows
+     * a popup with what to do (Here / put it back / keep it here).
+     */
+    public function kallaxPhoto(Request $request)
+    {
+        if (!auth()->user()->can('product.view')) abort(403);
+        $business_id = (int) $request->session()->get('user.business_id');
+        $img = (string) $request->input('image', '');
+        $comma = strpos($img, ',');
+        $m = [];
+        if ($comma !== false && preg_match('#^data:image/(jpeg|png|webp);base64$#', substr($img, 0, $comma), $mm)) $m = [null, $mm[1], substr($img, $comma + 1)];
+        if (!$m || $m[2] === '' || strlen($m[2]) > 6000000) {
+            return response()->json(['ok' => false, 'msg' => 'No photo came through. Try again.'], 422);
+        }
+        $capKey = 'kallax_photo:' . auth()->id() . ':' . now()->format('Y-m-d');
+        if ((int) \Cache::get($capKey, 0) >= self::KALLAX_PHOTO_DAILY_CAP) return response()->json(['ok' => false, 'msg' => self::KALLAX_PHOTO_DAILY_CAP . ' camera reads today is the limit. Type it instead.'], 429);
+        \Cache::put($capKey, (int) \Cache::get($capKey, 0) + 1, now()->endOfDay());
+
+        $cfg = HelpAssistantSettingsController::readConfig();
+        $apiKey = ($cfg['api_key'] ?? null) ?: config('services.anthropic.api_key') ?: env('ANTHROPIC_API_KEY');
+        if (empty($apiKey)) return response()->json(['ok' => false, 'msg' => 'The AI key is not set up. A manager can add it at /admin/help-assistant.'], 503);
+
+        $schema = ['type' => 'object', 'additionalProperties' => false,
+            'required' => ['readable', 'artist', 'title', 'label', 'catno', 'format'],
+            'properties' => [
+                'readable' => ['type' => 'boolean', 'description' => 'false if no record or no readable text is in the photo'],
+                'artist' => ['type' => 'string'], 'title' => ['type' => 'string'],
+                'label' => ['type' => 'string'], 'catno' => ['type' => 'string', 'description' => 'catalog number as printed, or empty'],
+                'format' => ['type' => 'string', 'description' => 'LP, 12", 7", CD, cassette, or empty'],
+            ]];
+        try {
+            $client = new \GuzzleHttp\Client(['timeout' => 45]);
+            $resp = $client->post('https://api.anthropic.com/v1/messages', [
+                'headers' => ['x-api-key' => $apiKey, 'anthropic-version' => '2023-06-01', 'content-type' => 'application/json',
+                    'anthropic-beta' => 'server-side-fallback-2026-07-01'],
+                'json' => [
+                    'model' => 'claude-opus-5-5',
+                    'max_tokens' => 4000,
+                    'fallbacks' => 'default',
+                    'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]],
+                    'system' => 'You identify vinyl records, CDs and cassettes from a phone photo of the cover, back or label, taken in a record store warehouse. '
+                        . 'Return the artist and title as printed (for a various-artists compilation, artist is "Various"). Copy the label and catalog number exactly if visible. '
+                        . 'Leave a field empty rather than guess. Set readable to false if you cannot read the record.',
+                    'messages' => [['role' => 'user', 'content' => [
+                        ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => 'image/' . $m[1], 'data' => $m[2]]],
+                        ['type' => 'text', 'text' => 'Which record is this?'],
+                    ]]],
+                ],
+                'http_errors' => false,
+            ]);
+            $data = json_decode((string) $resp->getBody(), true) ?: [];
+        } catch (\Throwable $e) {
+            \Log::warning('Kallax photo: AI call failed: ' . $e->getMessage());
+            return response()->json(['ok' => false, 'msg' => 'Could not reach the AI. Type it instead.'], 502);
+        }
+        if ($resp->getStatusCode() !== 200) {
+            \Log::warning('Kallax photo: AI error', ['status' => $resp->getStatusCode(), 'body' => mb_substr(json_encode($data), 0, 500)]);
+            return response()->json(['ok' => false, 'msg' => 'The AI could not read it (' . $resp->getStatusCode() . '). Try again or type it.'], 502);
+        }
+        if (($data['stop_reason'] ?? '') === 'refusal') return response()->json(['ok' => false, 'msg' => 'The AI would not read this photo. Type it instead.'], 422);
+        $text = '';
+        foreach ((array) ($data['content'] ?? []) as $b) if (($b['type'] ?? '') === 'text') $text .= $b['text'];
+        $read = json_decode($text, true);
+        \Log::info('Kallax photo read', ['user_id' => auth()->id(), 'usage' => $data['usage'] ?? null, 'read' => $read]);
+        if (!is_array($read) || empty($read['readable']) || (trim((string) ($read['title'] ?? '')) === '' && trim((string) ($read['artist'] ?? '')) === '')) {
+            return response()->json(['ok' => true, 'read' => $read, 'items' => [], 'msg' => 'Could not read the record. Try the front cover or the label, or type it.']);
+        }
+
+        // Match: every title word (2+ letters) in name/artist, artist words optional but ranked.
+        $norm = function ($t) { return array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower((string) $t)), function ($w) { return mb_strlen($w) >= 2 && !in_array($w, ['the', 'and', 'of', 'lp', 'vol'], true); })); };
+        $tw = array_slice($norm($read['title'] ?? ''), 0, 6);
+        $aw = array_slice($norm($read['artist'] ?? ''), 0, 4);
+        $find = function (array $must) use ($business_id) {
+            if (!$must) return collect();
+            $x = \DB::table('products as p')->where('p.business_id', $business_id)->where('p.is_inactive', 0);
+            foreach ($must as $w) $x->where(function ($y) use ($w) { $y->whereRaw('LOWER(p.name) LIKE ?', ['%' . $w . '%'])->orWhereRaw('LOWER(p.artist) LIKE ?', ['%' . $w . '%']); });
+            return $x->select('p.id', 'p.name', 'p.artist', 'p.sku')->limit(60)->get();
+        };
+        $rows = $find(array_merge($tw, $aw));
+        if ($rows->isEmpty()) $rows = $find($tw ?: $aw);
+        $catno = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($read['catno'] ?? '')));
+        if ($catno !== '' && strlen($catno) >= 4) {
+            $rows = $rows->merge(\DB::table('products as p')->where('p.business_id', $business_id)->where('p.is_inactive', 0)
+                ->whereRaw("UPPER(REPLACE(REPLACE(p.sku,' ',''),'-','')) = ?", [$catno])->select('p.id', 'p.name', 'p.artist', 'p.sku')->limit(10)->get())->unique('id');
+        }
+        $rows = $this->enrichLookupRows($request, $business_id, $rows->values());
+        $here = self::legacyKallax(self::kallaxKey((string) $request->input('code', '')));
+        $artistHit = function ($r) use ($aw) { $h = mb_strtolower(($r->artist ?? '') . ' ' . ($r->name ?? '')); $n = 0; foreach ($aw as $w) if (mb_strpos($h, $w) !== false) $n++; return $n; };
+        $rows = $rows->sortByDesc(function ($r) use ($here, $artistHit) {
+            $k = (string) ($r->kallax_key ?? '');
+            return ($k !== '' && $k === $here ? 4000 : ($k !== '' ? 3000 : 0)) + ((float) ($r->erp ?? 0) > 0 ? 500 : 0) + 100 * $artistHit($r);
+        })->take(12)->values();
+        return response()->json(['ok' => true, 'read' => $read, 'items' => $rows]);
+    }
+
+    /**
+     * SKU, price, ERP stock here, last count and ERP kallax for lookup matches
+     * (shared by the typed lookup and the camera lookup, Jon 12/14).
+     */
+    protected function enrichLookupRows(Request $request, int $business_id, $rows)
+    {
+        if ($rows->count()) {
+            $sp = self::skuPrice($rows->pluck('id')->map(function ($x) { return (int) $x; })->all());
+            $rows = $rows->map(function ($r) use ($sp) { $r->nsku = $sp[(int) $r->id]['nsku'] ?? ''; $r->price = $sp[(int) $r->id]['price'] ?? null; return $r; });
+        }
+        // ERP stock at this store + last count, so the bin page can ask "are you sure?"
+        // when a scan goes over the ERP or the title was just counted in another bin (Jon 11/8).
+        if ($rows->count() && $request->filled('location_id')) {
+            [, , $loc] = $this->location($request);
+            $qty = \DB::table('variation_location_details')->where('location_id', $loc)->whereIn('product_id', $rows->pluck('id')->all())
+                ->groupBy('product_id')->select('product_id', \DB::raw('SUM(qty_available) as q'))->pluck('q', 'product_id');
+            $counted = $this->lastCounted($business_id, $loc);
+            $rows = $rows->map(function ($r) use ($qty, $counted) {
+                $r->erp = (float) ($qty[$r->id] ?? 0);
+                $r->cnt = self::prevCount($counted[(int) $r->id] ?? null);
+                return $r;
+            });
+        }
+        // Which kallax the ERP has each match in (Jon 12/13): the kallax page offers
+        // "Put it back in X" or "Keep it here".
+        if ($rows->count()) {
+            $codes = \DB::table('products')->whereIn('id', $rows->pluck('id')->all())->get(['id', 'listing_location', 'bin_position'])->keyBy('id');
+            $rows = $rows->map(function ($r) use ($codes) {
+                $c = $codes[$r->id] ?? null;
+                $raw = $c ? trim((string) ($c->listing_location ?: $c->bin_position)) : '';
+                $r->kallax = $raw;
+                $r->kallax_key = $raw === '' ? '' : self::legacyKallax(self::kallaxKey($raw));
+                return $r;
+            });
+        }
+        return $rows;
+    }
+
     public function lookup(Request $request)
     {
         if (!auth()->user()->can('product.view')) abort(403);
@@ -1115,35 +1254,7 @@ class ShelfCountController extends Controller
             foreach ($words as $w) $x->where(function ($y) use ($w) { $y->whereRaw('LOWER(p.name) LIKE ?', ['%' . $w . '%'])->orWhereRaw('LOWER(p.artist) LIKE ?', ['%' . $w . '%']); });
             $rows = $x->select('p.id', 'p.name', 'p.artist', 'p.sku')->limit(10)->get();
         }
-        if ($rows->count()) {
-            $sp = self::skuPrice($rows->pluck('id')->map(function ($x) { return (int) $x; })->all());
-            $rows = $rows->map(function ($r) use ($sp) { $r->nsku = $sp[(int) $r->id]['nsku'] ?? ''; $r->price = $sp[(int) $r->id]['price'] ?? null; return $r; });
-        }
-        // ERP stock at this store + last count, so the bin page can ask "are you sure?"
-        // when a scan goes over the ERP or the title was just counted in another bin (Jon 11/8).
-        if ($rows->count() && $request->filled('location_id')) {
-            [, , $loc] = $this->location($request);
-            $qty = \DB::table('variation_location_details')->where('location_id', $loc)->whereIn('product_id', $rows->pluck('id')->all())
-                ->groupBy('product_id')->select('product_id', \DB::raw('SUM(qty_available) as q'))->pluck('q', 'product_id');
-            $counted = $this->lastCounted($business_id, $loc);
-            $rows = $rows->map(function ($r) use ($qty, $counted) {
-                $r->erp = (float) ($qty[$r->id] ?? 0);
-                $r->cnt = self::prevCount($counted[(int) $r->id] ?? null);
-                return $r;
-            });
-        }
-        // Which kallax the ERP has each match in (Jon 12/13): the kallax page offers
-        // "Put it back in X" or "Keep it here".
-        if ($rows->count()) {
-            $codes = \DB::table('products')->whereIn('id', $rows->pluck('id')->all())->get(['id', 'listing_location', 'bin_position'])->keyBy('id');
-            $rows = $rows->map(function ($r) use ($codes) {
-                $c = $codes[$r->id] ?? null;
-                $raw = $c ? trim((string) ($c->listing_location ?: $c->bin_position)) : '';
-                $r->kallax = $raw;
-                $r->kallax_key = $raw === '' ? '' : self::legacyKallax(self::kallaxKey($raw));
-                return $r;
-            });
-        }
+        $rows = $this->enrichLookupRows($request, $business_id, $rows);
         return response()->json(['items' => $rows->values()]);
     }
 

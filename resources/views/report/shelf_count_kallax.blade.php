@@ -38,6 +38,21 @@
 .kx-elsewhere .kx-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .kx-elsewhere button { flex: 1; min-width: 150px; height: 46px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; background: #fff; border: 2px solid #1F1B16; }
 .kx-elsewhere button.keep { background: #2E6B2E; border-color: #2E6B2E; color: #fff; }
+.kx-cambtn { flex: 0 0 auto; height: 46px; padding: 0 16px; border-radius: 10px; border: 2px solid #1F1B16; background: #1F1B16; color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; }
+.kx-cam { display: none; position: fixed; inset: 0; z-index: 3000; background: #000; flex-direction: column; }
+.kx-cam video { flex: 1; width: 100%; min-height: 0; object-fit: cover; }
+.kx-camst { position: absolute; top: 12px; left: 12px; right: 12px; color: #fff; font-size: 15px; font-weight: 700; text-shadow: 0 1px 3px #000; text-align: center; }
+.kx-cambar { display: flex; gap: 12px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: #000; }
+.kx-cambar button { height: 56px; border-radius: 12px; font-size: 18px; font-weight: 800; cursor: pointer; border: 0; }
+.kx-camx { flex: 0 0 96px; background: #444; color: #fff; }
+.kx-snap { flex: 1; background: #fff; color: #000; }
+.kx-pop { display: none; position: absolute; left: 0; right: 0; bottom: 0; max-height: 78%; overflow-y: auto; background: #FFFDF8; color: #1F1B16; border-radius: 16px 16px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 24px rgba(0,0,0,.4); }
+.kx-popmatch { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; font-size: 15px; }
+.kx-popimg { flex: 0 0 84px; height: 84px; border-radius: 8px; background: #F1EADF; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.kx-popimg img { width: 100%; height: 100%; object-fit: cover; }
+.kx-popbtns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.kx-popbtns button { flex: 1; min-width: 130px; height: 50px; border-radius: 10px; font-size: 16px; font-weight: 800; cursor: pointer; background: #fff; border: 2px solid #1F1B16; color: #1F1B16; }
+.kx-popbtns button.go { background: #2E6B2E; border-color: #2E6B2E; color: #fff; }
 .kx-hit { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #E6DCCF; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; cursor: pointer; font-size: 15px; }
 @media (max-width: 480px) { .kx-ph, .kx-ph img, .kx-ph .kx-noph { width: 96px; height: 96px; } }
 </style>
@@ -53,9 +68,16 @@
     @if (!\App\Http\Controllers\ReorderController::canKallaxRemove())
     <div class="kx-how" style="border-color:#C58A00;background:#FFF6E0">Only admin, Fateen, Clarissa and Nick can mark records <b>Not here</b> (it takes them off Discogs). Tap <b>Here</b> on what you find, and tell one of them which records are missing.</div>
     @endif
-    <div class="kx-add"><input id="kxAddQ" type="search" placeholder="Record here but not on the list? Scan or type SKU / title" autocomplete="off" enterkeyhint="search"></div>
+    <div class="kx-add"><input id="kxAddQ" type="search" placeholder="Record here but not on the list? Scan or type SKU / title" autocomplete="off" enterkeyhint="search"><button type="button" class="kx-cambtn" id="kxCamBtn">Camera</button></div>
     <div id="kxAddRes"></div>
     <div id="kxList"></div>
+</div>
+<div class="kx-cam" id="kxCam">
+    <video id="kxVid" playsinline muted autoplay></video>
+    <div class="kx-camst" id="kxCamSt"></div>
+    <div class="kx-cambar"><button type="button" id="kxCamClose" class="kx-camx">Done</button><button type="button" id="kxSnap" class="kx-snap">Snap</button></div>
+    <input type="file" id="kxCamFile" accept="image/*" capture="environment" style="display:none">
+    <div class="kx-pop" id="kxPop"><div id="kxPopBody"></div></div>
 </div>
 <div class="kx-bottom">
     <span class="kx-small" id="kxProg"></span>
@@ -193,23 +215,25 @@
         if (!have) { have = { id: x.id, name: x.name, artist: x.artist, sku: x.sku, nsku: x.nsku, price: x.price, cat: '', erp: x.erp || 0, added: true }; items.unshift(have); loadPhotos([have]); }
         save(have, true);
     }
-    function elsewhere(x) {
+    function elsewhere(x, box, after) {
+        box = box || res;
         var there = x.kallax_key, nm = '<b>' + esc(x.artist || '') + '</b> ' + esc(x.name);
-        res.innerHTML = '<div class="kx-elsewhere">' + nm + '<div style="margin-top:4px">The ERP has this in <b>' + esc(there) + '</b>' + (x.kallax && x.kallax.toUpperCase().replace(/[^A-Z0-9]/g, '') !== there ? ' (filed as ' + esc(x.kallax) + ')' : '') + ', not ' + esc(KX) + '.</div>'
-            + '<div class="kx-btns"><button type="button" class="back">Put it back in ' + esc(there) + '</button>'
+        box.innerHTML = '<div class="kx-elsewhere">' + nm + '<div style="margin-top:4px">' + (there ? 'The ERP has this in <b>' + esc(there) + '</b>' : '<b>Not filed in any kallax</b> in the ERP') + '' + (x.kallax && x.kallax.toUpperCase().replace(/[^A-Z0-9]/g, '') !== there ? ' (filed as ' + esc(x.kallax) + ')' : '') + ', not ' + esc(KX) + '.</div>'
+            + '<div class="kx-btns">' + (there ? '<button type="button" class="back">Put it back in ' + esc(there) + '</button>' : '<button type="button" class="back">Here, count only</button>')
             + (CAN_REMOVE ? '<button type="button" class="keep">Keep it here (move to ' + esc(KX) + ')</button>' : '') + '</div>'
             + (CAN_REMOVE ? '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input class="kx-other" type="text" placeholder="Or keep it in another kallax (like FL86)" autocomplete="off" style="flex:1;min-width:180px;height:44px;font-size:16px;border:2px solid #1F1B16;border-radius:10px;padding:0 10px"><button type="button" class="other" style="flex:0 0 auto;min-width:110px">Move there</button></div>' : '')
             + (CAN_REMOVE ? '' : '<div class="kx-small" style="margin-top:6px">Only admin, Fateen, Clarissa and Nick can move a record to another kallax. Put it back, or tell one of them.</div>')
             + '<div class="kx-small" id="kxElseMsg" style="margin-top:6px"></div></div>';
-        var msg = document.getElementById('kxElseMsg');
-        res.querySelector('.back').onclick = function () {
+        var msg = box.querySelector('#kxElseMsg');
+        box.querySelector('.back').onclick = function () {
+            if (!there) { box.innerHTML = '<div class="kx-st">Counted here.</div>'; addHere(x); if (after) after(); return; }
             // Found: counted in its own kallax, nothing else changes.
             var qty = Math.max(1, Math.round(x.erp || 0));
             msg.textContent = 'Saving...';
             fetch('/reports/reorder/count', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
                 body: JSON.stringify({ product_id: x.id, qty: String(qty), location_id: LOC, bin_key: 'kallax|' + there, bin: 'Kallax ' + there, confirm_zero: 0 }) })
                 .then(function (r) { return r.json(); }).then(function (j) {
-                    if (j && j.ok) res.innerHTML = '<div class="kx-st">Saved as found. Put it back in ' + esc(there) + '.</div>';
+                    if (j && j.ok) { box.innerHTML = '<div class="kx-st">Saved as found. Put it back in ' + esc(there) + '.</div>'; if (after) after(); }
                     else msg.textContent = (j && j.msg) || 'Did not save. Tap again.';
                 }, function () { msg.textContent = 'Did not save (no connection). Tap again.'; });
         };
@@ -217,25 +241,120 @@
             var d = String(dest || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
             if (!d) { msg.textContent = 'Type a kallax, like FL86.'; return; }
             var here = d === KEY;
-            if (!window.confirm('Move this record to ' + (here ? KX : d) + '? Its location changes from ' + there + ' to ' + (here ? KX : d) + ' in the ERP and on Discogs.')) return;
+            if (!window.confirm('Move this record to ' + (here ? KX : d) + '? Its location changes from ' + (there || 'no kallax') + ' to ' + (here ? KX : d) + ' in the ERP and on Discogs.')) return;
             btn.disabled = true; msg.textContent = 'Moving...';
             fetch('/reports/shelf-count/kallax/move', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
                 body: JSON.stringify({ product_id: x.id, to: d, location_id: LOC }) })
                 .then(function (r) { return r.json(); }).then(function (j) {
                     if (!(j && j.ok)) { btn.disabled = false; msg.textContent = (j && j.msg) || 'Did not move. Tap again.'; return; }
                     var to = j.to || d;
-                    if (to === KEY) { res.innerHTML = '<div class="kx-st">' + esc(j.msg) + ' Leave it here.</div>'; addHere(x); return; }
+                    if (to === KEY) { box.innerHTML = '<div class="kx-st">' + esc(j.msg) + ' Leave it here.</div>'; addHere(x); if (after) after(); return; }
                     // Moved to a different kallax: count it there, and take it over.
-                    res.innerHTML = '<div class="kx-st">' + esc(j.msg) + ' Put it in ' + esc(to) + '.</div>';
+                    box.innerHTML = '<div class="kx-st">' + esc(j.msg) + ' Put it in ' + esc(to) + '.</div>';
                     fetch('/reports/reorder/count', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
                         body: JSON.stringify({ product_id: x.id, qty: String(Math.max(1, Math.round(x.erp || 0))), location_id: LOC, bin_key: 'kallax|' + to, bin: 'Kallax ' + to, confirm_zero: 0 }) });
                 }, function () { btn.disabled = false; msg.textContent = 'Did not move (no connection). Tap again.'; });
         }
-        var keep = res.querySelector('.keep'), other = res.querySelector('.other'), otherIn = res.querySelector('.kx-other');
+        var keep = box.querySelector('.keep'), other = box.querySelector('.other'), otherIn = box.querySelector('.kx-other');
         if (keep) keep.onclick = function () { moveTo(KEY, keep); };
         if (other) other.onclick = function () { moveTo(otherIn.value, other); };
         if (otherIn) otherIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') moveTo(otherIn.value, other); });
     }
+    // Camera (Jon 12/14): snap a record, the AI reads it, a popup says what to do with it.
+    var cam = document.getElementById('kxCam'), vid = document.getElementById('kxVid'), camSt = document.getElementById('kxCamSt'),
+        pop = document.getElementById('kxPop'), popBody = document.getElementById('kxPopBody'), camFile = document.getElementById('kxCamFile'), stream = null, reading = false;
+    function camOpen() {
+        cam.style.display = 'flex'; pop.style.display = 'none'; camSt.textContent = 'Point at the cover or label, then tap Snap.';
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camSt.textContent = 'Live camera not available here: tap Snap to take a photo.'; return; }
+        if (stream) return;
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+            .then(function (s) { stream = s; vid.srcObject = s; vid.play(); }, function () { camSt.textContent = 'Camera blocked. Tap Snap to take a photo instead.'; });
+    }
+    function camClose() {
+        cam.style.display = 'none'; pop.style.display = 'none';
+        if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; vid.srcObject = null; }
+    }
+    function shrink(src, w, h) {
+        var k = Math.min(1, 1280 / Math.max(w, h)), c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.82);
+    }
+    function snap() {
+        if (reading) return;
+        if (stream && vid.videoWidth) { send(shrink(vid, vid.videoWidth, vid.videoHeight)); return; }
+        camFile.click();
+    }
+    camFile.addEventListener('change', function () {
+        var f = camFile.files && camFile.files[0]; if (!f) return;
+        var im = new Image(), u = URL.createObjectURL(f);
+        im.onload = function () { var d = shrink(im, im.naturalWidth, im.naturalHeight); URL.revokeObjectURL(u); camFile.value = ''; send(d); };
+        im.src = u;
+    });
+    function send(dataUrl) {
+        reading = true; camSt.textContent = 'Reading the record...';
+        fetch('/reports/shelf-count/kallax/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+            body: JSON.stringify({ image: dataUrl, location_id: LOC, code: KEY }) })
+            .then(function (r) { return r.json(); }).then(function (j) {
+                reading = false; camSt.textContent = 'Point at the cover or label, then tap Snap.';
+                showPop(j);
+            }, function () { reading = false; camSt.textContent = 'No connection. Tap Snap again.'; });
+    }
+    function readLine(rd) {
+        if (!rd) return '';
+        var t = [rd.artist, rd.title].filter(function (v) { return v; }).join(' – '), x = [rd.label, rd.catno, rd.format].filter(function (v) { return v; }).join(' · ');
+        return '<div class="kx-small">Read: <b>' + esc(t || '?') + '</b>' + (x ? ' (' + esc(x) + ')' : '') + '</div>';
+    }
+    function showPop(j) {
+        pop.style.display = 'block';
+        if (!j || !j.ok) { popBody.innerHTML = '<div class="kx-st bad">' + esc((j && j.msg) || 'Did not work. Try again.') + '</div>' + popBtns(true); return; }
+        var list = j.items || [];
+        if (!list.length) {
+            popBody.innerHTML = readLine(j.read) + '<div class="kx-st bad">' + esc(j.msg || 'Not found in the ERP.') + '</div>' + popBtns(true, j.read);
+            return;
+        }
+        suggest(list[0], list, j.read);
+    }
+    function popBtns(retry, rd) {
+        return '<div class="kx-popbtns">' + (rd && (rd.artist || rd.title) ? '<button type="button" data-a="type">Type it instead</button>' : '')
+            + '<button type="button" data-a="next" class="go">' + (retry ? 'Try again' : 'Next record') + '</button></div>';
+    }
+    function suggest(x, list, rd) {
+        var onList = items.filter(function (y) { return y.id === x.id; })[0], k = x.kallax_key || '';
+        var thumb = '<div class="kx-popimg" data-id="' + x.id + '"></div>';
+        var head = readLine(rd) + '<div class="kx-popmatch">' + thumb + '<div><b>' + esc(x.artist || '') + '</b><br>' + esc(x.name)
+            + '<div class="kx-small">' + (x.nsku ? '#' + esc(x.nsku) + ' · ' : '') + (x.price != null ? '$' + Number(x.price).toFixed(2) + ' · ' : '') + 'ERP here ' + (x.erp || 0) + '</div></div></div>';
+        var others = list.filter(function (y) { return y.id !== x.id; }).slice(0, 4);
+        var more = others.length ? '<div class="kx-small" style="margin-top:8px">Not this one?</div>' + others.map(function (y) {
+            return '<button type="button" class="kx-hit" data-pick="' + y.id + '"><b>' + esc(y.artist || '') + '</b> ' + esc(y.name) + ' <span class="kx-small">'
+                + (y.nsku ? '#' + esc(y.nsku) + ' · ' : '') + (y.kallax_key ? (y.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(y.kallax_key)) : 'no kallax') + '</span></button>'; }).join('') : '';
+        if (onList || k === KEY) {
+            popBody.innerHTML = head + '<div class="kx-st" style="color:#2E6B2E;font-size:16px">Belongs in this kallax. Tap Here.</div>'
+                + '<div class="kx-popbtns"><button type="button" class="go" data-a="here">Here ✓</button></div><div id="kxPopAct"></div>' + more + popBtns(false);
+        } else {
+            popBody.innerHTML = head + '<div id="kxPopAct"></div>' + more + popBtns(false);
+            elsewhere(x, document.getElementById('kxPopAct'));
+        }
+        popBody.onclick = function (e) {
+            var b = e.target.closest('button'); if (!b) return;
+            if (b.getAttribute('data-pick')) { var y = list.filter(function (z) { return String(z.id) === b.getAttribute('data-pick'); })[0]; if (y) suggest(y, list, rd); return; }
+            var a = b.getAttribute('data-a');
+            if (a === 'here') { addHere(x); document.getElementById('kxPopAct').innerHTML = '<div class="kx-st" style="color:#2E6B2E">Saved: Here ✓</div>'; b.disabled = true; }
+        };
+        fetch('/reports/shelf-count/photos?ids=' + x.id, { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (pj) {
+            var p = pj && pj.ok ? (pj.data || {})[x.id] : null, el = popBody.querySelector('.kx-popimg[data-id="' + x.id + '"]');
+            if (el) el.innerHTML = p && p.img ? '<img src="' + esc(p.img) + '" alt="">' : '<span class="kx-small">No photo</span>';
+        }, function () {});
+    }
+    pop.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-a]'); if (!b) return;
+        var a = b.getAttribute('data-a');
+        if (a === 'next') { pop.style.display = 'none'; popBody.innerHTML = ''; }
+        if (a === 'type') { var t = (popBody.querySelector('.kx-small b') || {}).textContent || ''; camClose(); q.value = t.replace(' – ', ' '); q.focus(); }
+    });
+    document.getElementById('kxCamBtn').addEventListener('click', camOpen);
+    document.getElementById('kxCamClose').addEventListener('click', camClose);
+    document.getElementById('kxSnap').addEventListener('click', snap);
     render();
     loadPhotos(items);
 })();
