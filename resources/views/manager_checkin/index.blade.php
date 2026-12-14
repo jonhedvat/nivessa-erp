@@ -197,6 +197,22 @@
 .open-shell .shared-list { margin-top: 10px; font-size: 14px; }
 .open-shell .shared-list b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #2B2620; margin-bottom: 2px; }
 .open-shell .ci-added { display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap; }
+.open-shell .ci-wk-tiles { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 14px; }
+.open-shell .ci-wk-tiles > div { min-width: 140px; }
+.open-shell .ci-wk-tiles b { font-size: 26px; line-height: 1; }
+.open-shell .ci-wk-tiles .up { color: #2E7D32; font-weight: 800; margin-left: 6px; font-size: 13px; }
+.open-shell .ci-wk-tiles .down { color: #B3261E; font-weight: 800; margin-left: 6px; font-size: 13px; }
+.open-shell .ci-wk-tiles .meta { font-size: 13px; color: #2B2620; margin-top: 4px; }
+.open-shell .ci-wk h3 { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #2B2620; margin: 16px 0 6px; }
+.open-shell .ci-wk-tbl-wrap { overflow-x: auto; }
+.open-shell .ci-wk table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.open-shell .ci-wk th { text-align: right; font-size: 12px; font-weight: 800; color: #2B2620; padding: 5px 8px; border-bottom: 1px solid var(--d-line); white-space: nowrap; }
+.open-shell .ci-wk td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--d-line); white-space: nowrap; }
+.open-shell .ci-wk th:first-child, .open-shell .ci-wk td:first-child { text-align: left; white-space: normal; }
+.open-shell .ci-wk td .up { color: #2E7D32; font-weight: 700; }
+.open-shell .ci-wk td .down { color: #B3261E; font-weight: 700; }
+.open-shell .ci-wk .bad { color: #B3261E; font-weight: 800; }
+.open-shell .ci-wk ul.miss { margin: 4px 0 0 18px; padding: 0; font-size: 13.5px; }
 .open-shell .ci-added b { font-size: 30px; line-height: 1; }
 .open-shell .ci-added .up { color: #2E7D32; font-weight: 800; margin-left: 6px; }
 .open-shell .ci-added .down { color: #B3261E; font-weight: 800; margin-left: 6px; }
@@ -240,6 +256,90 @@
             <a href="{{ url('/manager-checkins') . '?store=' . $key }}" class="{{ $store === $key ? 'on' : '' }}">{{ $label }}</a>
         @endforeach
     </div>
+
+    @if($storeWeek || $orderMisses)
+        @php
+            $wk = $storeWeek;
+            $chg = function ($now, $prev, $money = false) {
+                $d = $now - $prev;
+                if (!$prev && !$now) return '';
+                $txt = ($money ? '$' . number_format(abs($d)) : number_format(abs($d))) . ($prev > 0 ? ' (' . number_format(abs($d) / $prev * 100) . '%)' : '');
+                return '<span class="' . ($d >= 0 ? 'up' : 'down') . '">' . ($d >= 0 ? '&#9650; ' : '&#9660; ') . $txt . '</span>';
+            };
+            // Fewer misses = good, so the arrow color flips.
+            $chgBad = function ($now, $prev) {
+                $d = $now - $prev;
+                if (!$d) return '';
+                return '<span class="' . ($d > 0 ? 'down' : 'up') . '">' . ($d > 0 ? '&#9650; ' : '&#9660; ') . number_format(abs($d)) . '</span>';
+            };
+            $om = $orderMisses;
+        @endphp
+        <div class="card ci-sec ci-wk">
+            <div class="ci-sec-head"><h2>{{ $stores[$store] }} this week</h2>@if($wk)<span class="meta">{{ $wk['from'] }} to {{ $wk['to'] }}, vs the 7 days before</span>@endif</div>
+            <div class="ci-wk-tiles">
+                @if($wk)
+                    <div><b>${{ number_format($wk['amt']) }}</b>{!! $chg($wk['amt'], $wk['amt_prev'], true) !!}
+                        <div class="meta">store sales. Week before: ${{ number_format($wk['amt_prev']) }}</div></div>
+                    <div><b>{{ number_format($wk['units']) }}</b>{!! $chg($wk['units'], $wk['units_prev']) !!}
+                        <div class="meta">items sold in {{ number_format($wk['sales']) }} sales. Week before: {{ number_format($wk['units_prev']) }}</div></div>
+                    <div><b>{{ number_format($wk['added']) }}</b>
+                        <div class="meta">barcoded this week, {{ number_format($wk['added_sold']) }} of them already sold</div></div>
+                @endif
+                @if($om)
+                    <div><b class="{{ $om['discogs_cancelled'] ? 'bad' : '' }}">{{ number_format($om['discogs_cancelled']) }}</b>{!! $chgBad($om['discogs_cancelled'], $om['discogs_cancelled_prev']) !!}
+                        <div class="meta">Discogs orders cancelled. Week before: {{ number_format($om['discogs_cancelled_prev']) }}</div></div>
+                    <div><b class="{{ $om['cant_find'] ? 'bad' : '' }}">{{ number_format($om['cant_find']) }}</b>{!! $chgBad($om['cant_find'], $om['cant_find_prev']) !!}
+                        <div class="meta">website orders "Can't Find". Week before: {{ number_format($om['cant_find_prev']) }}</div></div>
+                @endif
+            </div>
+
+            @if($wk && $wk['formats'])
+                <h3>What sold, by format</h3>
+                <div class="ci-wk-tbl-wrap"><table>
+                    <tr><th>Format</th><th>Sold</th><th>Sales $</th><th>vs week before</th><th>Barcoded this week</th><th>Of those, sold</th></tr>
+                    @foreach($wk['formats'] as $f)
+                        <tr><td>{{ $f['label'] }}</td><td>{{ number_format($f['sold']) }}</td><td>${{ number_format($f['amt']) }}</td>
+                            <td>{!! $chg($f['amt'], $f['amt_prev'], true) ?: '&ndash;' !!}</td>
+                            <td>{{ number_format($f['added']) }}</td><td>{{ number_format($f['added_sold']) }}</td></tr>
+                    @endforeach
+                </table></div>
+            @endif
+
+            @if($wk && $wk['sections'])
+                <h3>By section</h3>
+                <div class="ci-wk-tbl-wrap"><table>
+                    <tr><th>Section</th><th>Sold</th><th>Sales $</th><th>vs week before</th><th>Barcoded this week</th><th>Of those, sold</th></tr>
+                    @foreach($wk['sections'] as $sx)
+                        <tr><td>{{ $sx['name'] }}</td><td>{{ number_format($sx['sold']) }}</td><td>${{ number_format($sx['amt']) }}</td>
+                            <td>{!! $chg($sx['sold'], $sx['sold_prev']) ?: '&ndash;' !!}</td>
+                            <td>{{ number_format($sx['added']) }}</td><td>{{ number_format($sx['added_sold']) }}</td></tr>
+                    @endforeach
+                </table></div>
+            @elseif($wk)
+                <p class="meta" style="margin-top:10px;">No sections set up for {{ $stores[$store] }} yet. Add them on the Manager Dashboard to see each section here.</p>
+            @endif
+
+            @if($om && ($om['discogs_list'] || $om['cant_find_list']))
+                @if($om['discogs_list'])
+                    <h3>Discogs cancelled ({{ implode(', ', array_map(function ($k, $v) { return $k . ' ' . $v; }, array_keys($om['discogs_reasons']), $om['discogs_reasons'])) }})</h3>
+                    <ul class="miss">
+                        @foreach($om['discogs_list'] as $m)
+                            <li>{{ date('m/d', strtotime($m['date'])) }} #{{ $m['order'] }}: {{ implode(', ', array_filter($m['items'])) ?: 'item' }} <span class="meta">({{ $m['reason'] }})</span></li>
+                        @endforeach
+                    </ul>
+                @endif
+                @if($om['cant_find_list'])
+                    <h3>Website "Can't Find"</h3>
+                    <ul class="miss">
+                        @foreach($om['cant_find_list'] as $m)
+                            <li>{{ date('m/d', strtotime($m['date'])) }} #{{ $m['order'] }}: {{ implode(', ', array_filter($m['items'])) ?: 'item' }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+            @endif
+            <p class="meta" style="margin-top:10px;">Sales = this store's register, returns taken off. Barcoded = items added to the ERP at this store. Cancelled and Can't Find count orders placed in each week, by the store the item pulls from.</p>
+        </div>
+    @endif
 
     @if($storeAdded)
         @php

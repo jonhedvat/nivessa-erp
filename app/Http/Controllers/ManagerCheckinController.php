@@ -732,6 +732,37 @@ class ManagerCheckinController extends Controller
             \Log::warning('Check-in store added failed: ' . $e->getMessage());
         }
 
+        // Store sales this week vs last, by format, and per-section barcoded
+        // vs sold (Sarah 2026-12-14).
+        $storeWeek = null;
+        try {
+            $storeWeek = StoreSections::storeWeek($businessId, $store);
+        } catch (\Throwable $e) {
+            \Log::warning('Check-in store week failed: ' . $e->getMessage());
+        }
+
+        // Discogs orders cancelled + website orders with a Can't Find line,
+        // last 7 days vs the 7 before, for this store (from the website).
+        $orderMisses = null;
+        try {
+            $all = \Cache::get('checkin_order_misses');
+            if ($all === null) {
+                $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/order-misses', [], 8);
+                $ok = ($resp['success'] ?? false) === true;
+                $all = $ok ? (array) ($resp['data'] ?? []) : false;
+                // A failed call is remembered 2 min so the page doesn't wait on it every load.
+                \Cache::put('checkin_order_misses', $all, $ok ? 900 : 120);
+            }
+            if (is_array($all)) {
+                $orderMisses = ($all[$store === 'pico' ? 'pico' : 'hollywood'] ?? []) + [
+                    'discogs_cancelled' => 0, 'discogs_cancelled_prev' => 0, 'cant_find' => 0, 'cant_find_prev' => 0,
+                    'discogs_reasons' => [], 'discogs_list' => [], 'cant_find_list' => []];
+                $orderMisses['other'] = $all['other'] ?? null;
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('Check-in order misses failed: ' . $e->getMessage());
+        }
+
         return view('manager_checkin.index', [
             'employees'      => $employees,
             'work'           => $this->workFor($businessId, $employees->pluck('id')->all()),
@@ -752,6 +783,8 @@ class ManagerCheckinController extends Controller
             'openUpdates'    => $openUpdates,
             'sharedByCheckin' => $sharedByCheckin,
             'storeAdded'     => $storeAdded,
+            'storeWeek'      => $storeWeek,
+            'orderMisses'    => $orderMisses,
         ]);
     }
 
