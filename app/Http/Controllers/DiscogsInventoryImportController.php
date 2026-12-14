@@ -1305,7 +1305,7 @@ AND v2.sub_sku = v.sub_sku
         ]);
     }
 
-    private function createProductFromListing(int $businessId, int $userId, int $locationId, array $row, DiscogsReleaseImportMapper $mapper, bool $hideFromPos = true): ?int
+    public function createProductFromListing(int $businessId, int $userId, int $locationId, array $row, DiscogsReleaseImportMapper $mapper, bool $hideFromPos = true): ?int
     {
         $listingId = (int) ($row['id'] ?? 0);
         $releaseId = (int) ($row['release']['id'] ?? 0);
@@ -1440,7 +1440,7 @@ AND v2.sub_sku = v.sub_sku
      * Find the seller's BusinessLocation by name, creating it if missing.
      * Sarah's preferred default is "Discogs Warehouse".
      */
-    private function ensureLocationByName(int $businessId, string $name, int $userId): int
+    public function ensureLocationByName(int $businessId, string $name, int $userId): int
     {
         $name = $name !== '' ? $name : self::DEFAULT_LOCATION_NAME;
         $existing = BusinessLocation::where('business_id', $businessId)
@@ -1550,9 +1550,23 @@ AND v2.sub_sku = v.sub_sku
      * batch so concurrent fixes/retries can't get out of sync. With an
      * index on variations.sub_sku this is fast even at 50k rows.
      */
-    private function loadImportedListingIdsFromDb(): array
+    public function loadImportedListingIdsFromDb(): array
     {
         $set = [];
+        // Also listings made with the ERP's Discogs button (Jon 12/14): those back an existing
+        // store product, so importing them again would double the stock.
+        if (\Illuminate\Support\Facades\Schema::hasTable('discogs_erp_listings')) {
+            foreach (DB::table('discogs_erp_listings')->pluck('listing_id') as $l) {
+                if (preg_match('/^\d+$/', (string) $l)) $set[(int) $l] = true;
+            }
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('products', 'discogs_listing_id')) {
+            DB::table('products')->whereNotNull('discogs_listing_id')->where('discogs_listing_id', '!=', '')
+                ->orderBy('id')->select('id', 'discogs_listing_id')
+                ->chunk(5000, function ($rows) use (&$set) {
+                    foreach ($rows as $r) if (preg_match('/^\d+$/', (string) $r->discogs_listing_id)) $set[(int) $r->discogs_listing_id] = true;
+                });
+        }
         DB::table('variations')
             ->where('sub_sku', 'like', 'DG-%')
             ->orderBy('id')

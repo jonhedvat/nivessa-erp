@@ -1,0 +1,71 @@
+# Discogs -> ERP inventory sync (Jon 12/14). Creates ERP products for Discogs
+# For Sale listings the ERP doesn't have (listed straight on Discogs). Nightly,
+# plus manual runs. Only adds products; never edits or deletes.
+name: Discogs inventory sync
+
+on:
+  schedule:
+    - cron: '20 10 * * *'   # 2:20am Pacific
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Actually create products (false = dry run)
+        required: true
+        default: 'false'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+concurrency:
+  group: discogs-inventory-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            echo "ssh-keyscan attempt $attempt"
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              echo "ssh-keyscan succeeded"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "ssh-keyscan failed after 3 tries — continuing anyway, appleboy/ssh-action will handle host keys"
+          exit 0
+
+      - name: Run nivessa:discogs-inventory-sync
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          RUN_COMMIT: ${{ github.event.inputs.commit || 'true' }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          command_timeout: 60m
+          envs: RUN_COMMIT
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            COMMIT_FLAG=""
+            if [ "$RUN_COMMIT" = "true" ]; then COMMIT_FLAG="--commit"; fi
+            php -l app/Console/Commands/DiscogsInventorySync.php
+            php -l app/Http/Controllers/DiscogsInventoryImportController.php
+            php artisan nivessa:discogs-inventory-sync $COMMIT_FLAG
