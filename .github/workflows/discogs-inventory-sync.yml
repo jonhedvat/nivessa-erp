@@ -6,6 +6,7 @@ name: Discogs inventory sync
 on:
   schedule:
     - cron: '20 10 * * *'   # 2:20am Pacific
+    - cron: '20 15 * * *'   # 7:20am Pacific: finishes a full pass the rate limit cut short
   workflow_dispatch:
     inputs:
       commit:
