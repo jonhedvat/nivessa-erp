@@ -200,6 +200,15 @@ class DiscogsService
         return $this->callApi($url);
     }
 
+    /** Release search by catalog number, optionally narrowed by artist (Jon 12/14, kallax camera). */
+    public function searchByCatno($catno, $artist = null)
+    {
+        $url = $this->baseUrl . $this->databaseSearchUrl . '?token=' . $this->token
+            . '&type=release&per_page=50&catno=' . urlencode((string) $catno)
+            . ($artist ? '&artist=' . urlencode((string) $artist) : '');
+        return $this->callApi($url);
+    }
+
     public function getReleaseApiUrl($filter)
     {
         $query = $filter['query'] ?? '';

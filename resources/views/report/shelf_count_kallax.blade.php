@@ -47,6 +47,7 @@
 .kx-camx { flex: 0 0 96px; background: #444; color: #fff; }
 .kx-snap { flex: 1; background: #fff; color: #000; }
 .kx-pop { display: none; position: absolute; left: 0; right: 0; bottom: 0; max-height: 78%; overflow-y: auto; background: #FFFDF8; color: #1F1B16; border-radius: 16px 16px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 24px rgba(0,0,0,.4); }
+.kx-exact { display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 6px; background: #E6F4E6; color: #1E5A1E; font-weight: 800; font-size: 13px; }
 .kx-popmatch { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; font-size: 15px; }
 .kx-popimg { flex: 0 0 84px; height: 84px; border-radius: 8px; background: #F1EADF; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .kx-popimg img { width: 100%; height: 100%; object-fit: cover; }
@@ -322,12 +323,12 @@
     function suggest(x, list, rd) {
         var onList = items.filter(function (y) { return y.id === x.id; })[0], k = x.kallax_key || '';
         var thumb = '<div class="kx-popimg" data-id="' + x.id + '"></div>';
-        var head = readLine(rd) + '<div class="kx-popmatch">' + thumb + '<div><b>' + esc(x.artist || '') + '</b><br>' + esc(x.name)
+        var head = readLine(rd) + (x.exact ? '<div class="kx-exact">Exact pressing: catalog # ' + esc(rd && rd.catno || '') + ' matches this listing</div>' : '') + '<div class="kx-popmatch">' + thumb + '<div><b>' + esc(x.artist || '') + '</b><br>' + esc(x.name)
             + '<div class="kx-small">' + (x.nsku ? '#' + esc(x.nsku) + ' · ' : '') + (x.price != null ? '$' + Number(x.price).toFixed(2) + ' · ' : '') + 'ERP here ' + (x.erp || 0) + '</div></div></div>';
         var others = list.filter(function (y) { return y.id !== x.id; }).slice(0, 4);
         var more = others.length ? '<div class="kx-small" style="margin-top:8px">Not this one?</div>' + others.map(function (y) {
             return '<button type="button" class="kx-hit" data-pick="' + y.id + '"><b>' + esc(y.artist || '') + '</b> ' + esc(y.name) + ' <span class="kx-small">'
-                + (y.nsku ? '#' + esc(y.nsku) + ' · ' : '') + (y.kallax_key ? (y.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(y.kallax_key)) : 'no kallax') + '</span></button>'; }).join('') : '';
+                + (y.exact ? '<b style="color:#2E6B2E">exact pressing</b> · ' : '') + (y.nsku ? '#' + esc(y.nsku) + ' · ' : '') + (y.kallax_key ? (y.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(y.kallax_key)) : 'no kallax') + '</span></button>'; }).join('') : '';
         if (onList || k === KEY) {
             popBody.innerHTML = head + '<div class="kx-st" style="color:#2E6B2E;font-size:16px">Belongs in this kallax. Tap Here.</div>'
                 + '<div class="kx-popbtns"><button type="button" class="go" data-a="here">Here ✓</button></div><div id="kxPopAct"></div>' + more + popBtns(false);

@@ -1173,7 +1173,42 @@ class ShelfCountController extends Controller
             $rows = $rows->merge(\DB::table('products as p')->where('p.business_id', $business_id)->where('p.is_inactive', 0)
                 ->whereRaw("UPPER(REPLACE(REPLACE(p.sku,' ',''),'-','')) = ?", [$catno])->select('p.id', 'p.name', 'p.artist', 'p.sku')->limit(10)->get())->unique('id');
         }
+        // Catalog number from the label (Jon 12/14): Discogs releases with that catalog number,
+        // then our products saved with one of those release ids = the exact pressing,
+        // even in a generic sleeve or when the listing photo is wrong.
+        $exactIds = [];
+        $catRaw = trim((string) ($read['catno'] ?? ''));
+        $catKey = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $catRaw));
+        if (strlen($catKey) >= 3 && \Schema::hasColumn('products', 'discogs_release_id')) {
+            $artist = trim((string) ($read['artist'] ?? ''));
+            $releaseIds = \Cache::remember('kx_catno_rel:' . md5($catKey . '|' . mb_strtolower($artist)), 86400, function () use ($business_id, $catRaw, $catKey, $artist) {
+                $svc = new \App\Services\DiscogsService($business_id);
+                if (!$svc->isConfigured()) return null;
+                $ids = [];
+                foreach ([$artist !== '' && stripos($artist, 'various') === false ? $artist : null, null] as $a) {
+                    $res = $svc->searchByCatno($catRaw, $a);
+                    if (!empty($res['error'])) return null; // busy / down: don't cache, fall back to title words
+                    foreach ((array) ($res['data']->results ?? []) as $r) {
+                        // Discogs catno search is loose: keep only the same catalog number.
+                        foreach (preg_split('/\s*,\s*/', (string) ($r->catno ?? '')) as $c) {
+                            if (strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $c)) === $catKey) { $ids[] = (int) $r->id; break; }
+                        }
+                    }
+                    if ($ids) break;
+                }
+                return array_values(array_unique($ids));
+            });
+            if ($releaseIds === null) \Cache::forget('kx_catno_rel:' . md5($catKey . '|' . mb_strtolower($artist)));
+            if ($releaseIds) {
+                $ex = \DB::table('products as p')->where('p.business_id', $business_id)->where('p.is_inactive', 0)
+                    ->whereIn('p.discogs_release_id', array_slice($releaseIds, 0, 100))
+                    ->select('p.id', 'p.name', 'p.artist', 'p.sku')->limit(40)->get();
+                $exactIds = $ex->pluck('id')->map(function ($x) { return (int) $x; })->all();
+                $rows = $ex->merge($rows)->unique('id');
+            }
+        }
         $rows = $this->enrichLookupRows($request, $business_id, $rows->values());
+        $rows = $rows->map(function ($r) use ($exactIds) { $r->exact = in_array((int) $r->id, $exactIds, true); return $r; });
         $here = self::legacyKallax(self::kallaxKey((string) $request->input('code', '')));
         $artistHit = function ($r) use ($aw) { $h = mb_strtolower(($r->artist ?? '') . ' ' . ($r->name ?? '')); $n = 0; foreach ($aw as $w) if (mb_strpos($h, $w) !== false) $n++; return $n; };
         // Several copies: the nearest kallax first (same letters, closest number: FL85 before FL352 when counting FL84).
@@ -1184,9 +1219,9 @@ class ShelfCountController extends Controller
         };
         $rows = $rows->sortByDesc(function ($r) use ($here, $artistHit, $near) {
             $k = (string) ($r->kallax_key ?? '');
-            return ($k !== '' && $k === $here ? 4000 : ($k !== '' ? 3000 + $near($k) : 0)) + ((float) ($r->erp ?? 0) > 0 ? 500 : 0) + 100 * $artistHit($r);
+            return (!empty($r->exact) ? 5000 : 0) + ($k !== '' && $k === $here ? 4000 : ($k !== '' ? 3000 + $near($k) : 0)) + ((float) ($r->erp ?? 0) > 0 ? 500 : 0) + 100 * $artistHit($r);
         })->take(12)->values();
-        return response()->json(['ok' => true, 'read' => $read, 'items' => $rows]);
+        return response()->json(['ok' => true, 'read' => $read, 'items' => $rows, 'exact' => count($exactIds)]);
     }
 
     /**
