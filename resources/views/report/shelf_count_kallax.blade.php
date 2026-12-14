@@ -58,7 +58,9 @@
 .kx-popimg img { width: 100%; height: 100%; object-fit: cover; }
 /* Next record always visible at the bottom of the popup; the floating help/bug buttons hide while the camera is open. */
 .kx-popfoot { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); background: #FFFDF8; padding: 8px 0 calc(16px + env(safe-area-inset-bottom)); margin-bottom: calc(-16px - env(safe-area-inset-bottom)); }
-body.kx-cam-open #erp-help-launcher, body.kx-cam-open #erp-bug-launcher { display: none !important; }
+/* No Ask the ERP on kallax pages (Jon 12/14); the bug button hides only while the camera is open. */
+#erp-help-launcher { display: none !important; }
+body.kx-cam-open #erp-bug-launcher { display: none !important; }
 .kx-popbtns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .kx-popbtns button { flex: 1; min-width: 130px; height: 50px; border-radius: 10px; font-size: 16px; font-weight: 800; cursor: pointer; background: #fff; border: 2px solid #1F1B16; color: #1F1B16; }
 .kx-popbtns button.go { background: #2E6B2E; border-color: #2E6B2E; color: #fff; }
