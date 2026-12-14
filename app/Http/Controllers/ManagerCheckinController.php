@@ -646,8 +646,15 @@ class ManagerCheckinController extends Controller
                 \Log::warning('Check-in section stats failed: ' . $e->getMessage());
                 $stats = null;
             }
+            try {
+                $week = StoreSections::sectionWeek($businessId, $sec);
+            } catch (\Throwable $e) {
+                \Log::warning('Section week failed: ' . $e->getMessage());
+                $week = null;
+            }
             $out[] = [
                 'name'  => $sec['name'],
+                'week'  => $week,
                 'store' => StoreSections::storeKey($sec['store'] ?? '') === 'pico' ? 'Pico' : 'Hollywood',
                 'what'  => StoreSections::rulesLabel((array) $sec['rules'], $options),
                 'stats' => $stats,

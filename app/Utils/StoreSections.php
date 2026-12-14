@@ -576,6 +576,113 @@ class StoreSections
         });
     }
 
+    /**
+     * One section's week (Sarah 2026-12-14, for each employee's home): sales
+     * last 7 days vs the 7 before, barcoded this week and how many of those
+     * sold (conversion), by genre, and its top sellers with how many are left
+     * at the store. Same rules as storeWeek. Cached 10 min.
+     */
+    public static function sectionWeek($businessId, array $section)
+    {
+        $rules = (array) ($section['rules'] ?? []);
+        $loc = self::locationId($businessId, $section['store'] ?? 'pico');
+        if (!$rules || !$loc) {
+            return null;
+        }
+        $key = 'store_sections:secweek:' . $businessId . ':' . $loc . ':' . md5(json_encode($rules)) . ':' . date('YmdH');
+        return Cache::remember($key, self::CACHE_SECONDS, function () use ($businessId, $loc, $rules) {
+            $today = Carbon::today();
+            $d7 = $today->copy()->subDays(6)->toDateTimeString();
+            $d14 = $today->copy()->subDays(13)->toDateTimeString();
+            $end = $today->copy()->addDay()->toDateTimeString();
+            $net = 'tsl.quantity - COALESCE(tsl.quantity_returned, 0)';
+            $amt = "($net) * COALESCE(tsl.unit_price_inc_tax, 0)";
+            $q7 = DB::getPdo()->quote($d7);
+            $at = 'COALESCE(pl.created_at, t.created_at)';
+            $sales = function () use ($businessId, $loc, $d14, $end, $rules) {
+                return self::scope(DB::table('transaction_sell_lines as tsl')
+                    ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
+                    ->join('products as p', 'p.id', '=', 'tsl.product_id')
+                    ->where('t.business_id', $businessId)->where('t.type', 'sell')->where('t.status', 'final')
+                    ->where('t.location_id', $loc)->where('t.transaction_date', '>=', $d14)->where('t.transaction_date', '<', $end), $rules);
+            };
+            $added = function () use ($businessId, $loc, $d7, $at, $rules) {
+                return self::scope(DB::table('purchase_lines as pl')
+                    ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+                    ->join('products as p', 'p.id', '=', 'pl.product_id')
+                    ->where('t.business_id', $businessId)->whereIn('t.type', ['purchase', 'opening_stock'])
+                    ->where('t.location_id', $loc)->whereRaw("$at >= ?", [$d7]), $rules);
+            };
+            $freshSql = 'EXISTS (SELECT 1 FROM purchase_lines fpl JOIN transactions ft ON ft.id = fpl.transaction_id'
+                . " WHERE fpl.product_id = p.id AND ft.location_id = ? AND ft.type IN ('purchase','opening_stock')"
+                . ' AND COALESCE(fpl.created_at, ft.created_at) >= ?)';
+            $cols = [
+                DB::raw("SUM(CASE WHEN t.transaction_date >= $q7 THEN $net ELSE 0 END) as u7"),
+                DB::raw("SUM(CASE WHEN t.transaction_date >= $q7 THEN $amt ELSE 0 END) as a7"),
+                DB::raw("SUM(CASE WHEN t.transaction_date < $q7 THEN $net ELSE 0 END) as up"),
+                DB::raw("SUM(CASE WHEN t.transaction_date < $q7 THEN $amt ELSE 0 END) as ap"),
+            ];
+            $names = DB::table('categories')->where('business_id', $businessId)->pluck('name', 'id')->all();
+            $blank = ['sold' => 0, 'amt' => 0.0, 'sold_prev' => 0, 'amt_prev' => 0.0, 'added' => 0, 'added_sold' => 0];
+            $g = [];
+            $key = function ($r) use (&$g, $blank, $names) {
+                $k = (int) $r->category_id . '|' . (int) $r->sub_category_id;
+                if (!isset($g[$k])) {
+                    $g[$k] = ['label' => $r->sub_category_id ? ($names[(int) $r->sub_category_id] ?? 'No genre') : 'No genre',
+                        'format' => $names[(int) $r->category_id] ?? 'Uncategorized'] + $blank;
+                }
+                return $k;
+            };
+            foreach ($sales()->groupBy('p.category_id', 'p.sub_category_id')->select(array_merge(['p.category_id', 'p.sub_category_id'], $cols))->get() as $r) {
+                $k = $key($r);
+                $g[$k]['sold'] = (int) round($r->u7);
+                $g[$k]['amt'] = round((float) $r->a7, 2);
+                $g[$k]['sold_prev'] = (int) round($r->up);
+                $g[$k]['amt_prev'] = round((float) $r->ap, 2);
+            }
+            foreach ($added()->groupBy('p.category_id', 'p.sub_category_id')->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(pl.quantity) as q'))->get() as $r) {
+                $g[$key($r)]['added'] = (int) round((float) $r->q);
+            }
+            foreach ($sales()->where('t.transaction_date', '>=', $d7)->whereRaw($freshSql, [$loc, $d7])
+                ->groupBy('p.category_id', 'p.sub_category_id')->select('p.category_id', 'p.sub_category_id', DB::raw("SUM($net) as q"))->get() as $r) {
+                $g[$key($r)]['added_sold'] = (int) round((float) $r->q);
+            }
+            $conv = function (array $x) {
+                return $x['added'] > 0 ? (int) round(min($x['added_sold'], $x['added']) / $x['added'] * 100) : null;
+            };
+            $tot = $blank;
+            $multiFormat = count(array_unique(array_column($g, 'format'))) > 1;
+            $genres = [];
+            foreach ($g as $x) {
+                foreach (array_keys($blank) as $f) {
+                    $tot[$f] += $x[$f];
+                }
+                if ($x['sold'] || $x['sold_prev'] || $x['added']) {
+                    $x['label'] = $multiFormat ? $x['format'] . ' > ' . $x['label'] : $x['label'];
+                    $x['conv'] = $conv($x);
+                    $genres[] = $x;
+                }
+            }
+            usort($genres, function ($a, $b) { return [$b['amt'], $b['added']] <=> [$a['amt'], $a['added']]; });
+
+            $top = [];
+            foreach ($sales()->where('t.transaction_date', '>=', $d7)
+                ->groupBy('p.id', 'p.name', 'p.artist')->havingRaw("SUM($net) > 0")
+                ->orderByRaw("SUM($net) desc")->orderByRaw("SUM($amt) desc")->limit(8)
+                ->select('p.name', 'p.artist', DB::raw("SUM($net) as q"), DB::raw("SUM($amt) as a"),
+                    DB::raw('(SELECT COALESCE(SUM(x.qty_available), 0) FROM variation_location_details x WHERE x.product_id = p.id AND x.location_id = ' . (int) $loc . ') as left_here'))
+                ->get() as $r) {
+                $name = trim((string) $r->name);
+                $artist = trim((string) $r->artist);
+                if ($artist !== '' && stripos($name, $artist) === false) {
+                    $name = $artist . ' - ' . $name;
+                }
+                $top[] = ['name' => $name, 'sold' => (int) round((float) $r->q), 'amt' => round((float) $r->a, 2), 'left' => (int) round((float) $r->left_here)];
+            }
+            return $tot + ['conv' => $conv($tot), 'genres' => array_slice($genres, 0, 12), 'top' => $top];
+        });
+    }
+
     /** Items added at the store in the 7 days ending on $date (inclusive). */
     public static function addedWeekEnding($businessId, $store, $date)
     {
