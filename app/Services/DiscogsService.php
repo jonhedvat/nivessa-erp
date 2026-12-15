@@ -533,13 +533,30 @@ class DiscogsService
      */
     public function setListingLocation($listingId, array $listing, string $location)
     {
+        return $this->editListingKeepingRest($listingId, $listing, ['location' => $location]);
+    }
+
+    /**
+     * Put a listing on sale ('For Sale') or off sale ('Draft'), everything else sent back
+     * as it was (Jon 12/14, kallax Not here / found again). Returns [ok, http code, body].
+     */
+    public function setListingStatus($listingId, array $listing, string $status)
+    {
+        return $this->editListingKeepingRest($listingId, $listing, ['status' => $status]);
+    }
+
+    protected function editListingKeepingRest($listingId, array $listing, array $change)
+    {
         $body = [
             'release_id' => (int) data_get($listing, 'release.id'),
             'condition' => (string) data_get($listing, 'condition'),
             'price' => (float) data_get($listing, 'price.value'),
             'status' => (string) data_get($listing, 'status'),
-            'location' => $location,
         ];
+        if ((string) data_get($listing, 'location') !== '') $body['location'] = (string) data_get($listing, 'location');
+        // Discogs only takes For Sale or Draft on an edit: an Expired listing is sent as Draft unless changed.
+        if ($body['status'] === 'Expired') $body['status'] = 'Draft';
+        $body = array_merge($body, $change);
         foreach (['sleeve_condition', 'comments', 'external_id', 'format_quantity'] as $f) {
             $v = data_get($listing, $f);
             if ($v !== null && $v !== '') $body[$f] = $v;

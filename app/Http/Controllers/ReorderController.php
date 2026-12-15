@@ -396,6 +396,7 @@ class ReorderController extends Controller
             }
             \Cache::put($capKey, $n + 1, now()->endOfDay());
         }
+        $prevCount = $this->svc->loadState($business_id)['counts'][$locationId . ':' . $pid] ?? null;
         $this->svc->saveCount($business_id, $locationId, $pid, $raw === '' ? null : (int) $raw, auth()->user()->first_name ?? '', $members, $where);
 
         // Also make the ERP stock match the count (single-entry rows only).
@@ -412,6 +413,21 @@ class ReorderController extends Controller
                 $erp['note'] = 'no permission to change ERP stock';
             } else {
                 $erp = $this->svc->applyCountToErp($business_id, $locationId, $pid, (int) $raw);
+            }
+        }
+        // Kallax Not here / found again -> Discogs listing off sale / back on sale (Jon 12/14).
+        if (strpos($bk, 'kallax|') === 0 && $raw !== '') {
+            try {
+                $want = null;
+                if ((int) $raw === 0) $want = 'Draft';
+                elseif ((is_array($prevCount) && (int) ($prevCount['qty'] ?? 1) === 0 && strpos((string) ($prevCount['bin_key'] ?? ''), 'kallax|') === 0) || \App\Services\KallaxDiscogsStatus::wasDrafted($pid)) $want = 'For Sale';
+                if ($want) {
+                    \App\Services\KallaxDiscogsStatus::enqueue($business_id, $pid, $want);
+                    \App\Services\KallaxDiscogsStatus::process($business_id, 6, $pid);
+                    $erp['discogs'] = $want === 'Draft' ? 'off sale on Discogs' : 'back on sale on Discogs';
+                }
+            } catch (\Throwable $e) {
+                \Log::warning('Kallax Discogs status: ' . $e->getMessage(), ['product_id' => $pid]);
             }
         }
         return response()->json(['ok' => true, 'erp' => $erp]);

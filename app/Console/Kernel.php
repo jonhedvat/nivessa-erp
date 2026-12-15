@@ -100,6 +100,9 @@ class Kernel extends ConsoleKernel
             \App\Http\Controllers\InstagramWebhookController::importConversations();
         })->name('instagram-dm-import')->everyMinute()->withoutOverlapping(5);
 
+        // Kallax Not here / found again: Discogs listing off / back on sale, retried while Discogs is busy (Jon 12/14).
+        $schedule->command('nivessa:kallax-discogs-status --commit')->everyMinute()->withoutOverlapping(10);
+
         // Discogs buyer messages + website contact messages into the Hub.
         $schedule->call(function () {
             \App\Services\HubImportService::discogs();

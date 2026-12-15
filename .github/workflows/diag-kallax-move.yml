@@ -9,6 +9,10 @@ on:
         description: 'Discogs listing id to show (read-only)'
         required: false
         default: ''
+      backfill:
+        description: 'Not here -> Discogs Draft backfill: none, dry, commit'
+        required: false
+        default: 'none'
 
 concurrency:
   group: production-diag
@@ -43,19 +47,24 @@ jobs:
         uses: appleboy/ssh-action@v1.2.0
         env:
           LISTING: ${{ inputs.listing }}
+          BACKFILL: ${{ inputs.backfill }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ steps.flags.outputs.ssh_port }}
           script_stop: false
-          envs: LISTING
-          command_timeout: 60s
+          envs: LISTING,BACKFILL
+          command_timeout: 10m
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
-            for f in app/Http/Controllers/ShelfCountController.php app/Services/DiscogsService.php app/Services/DiscogsInventorySyncService.php app/Console/Commands/DiscogsInventorySync.php app/Http/Controllers/DiscogsInventoryImportController.php routes/web.php; do php -l "$f"; done
+            for f in app/Http/Controllers/ShelfCountController.php app/Services/DiscogsService.php app/Services/DiscogsInventorySyncService.php app/Console/Commands/DiscogsInventorySync.php app/Http/Controllers/DiscogsInventoryImportController.php app/Http/Controllers/ReorderController.php app/Services/KallaxDiscogsStatus.php app/Console/Commands/KallaxDiscogsStatusRun.php app/Console/Kernel.php routes/web.php; do php -l "$f"; done
+            if [ "$BACKFILL" = "dry" ]; then php artisan nivessa:kallax-discogs-status --backfill; fi
+            if [ "$BACKFILL" = "commit" ]; then php artisan nivessa:kallax-discogs-status --backfill --commit --max=60; fi
+            php artisan schedule:list 2>/dev/null | grep -i kallax || echo "(schedule:list not available)"
             php artisan tinker --no-ansi <<'PHP'
+            if (Schema::hasTable('kallax_discogs_queue')) foreach (DB::table('kallax_discogs_queue')->orderBy('id','desc')->limit(25)->get() as $q) echo "QUEUE {$q->id} p{$q->product_id} {$q->want} {$q->status} tries {$q->tries}: {$q->result}\n";
             echo "discogs_listing_id col: ".(Schema::hasColumn('products','discogs_listing_id')?'yes':'NO')."\n";
             echo "discogs_erp_listings: ".(Schema::hasTable('discogs_erp_listings')?'yes':'no')."\n";
             echo "kallax_moves: ".(Schema::hasTable('kallax_moves')?DB::table('kallax_moves')->count().' rows':'not yet')."\n";
