@@ -7,6 +7,9 @@ on:
       code:
         description: kallax code (e.g. PICO5)
         default: PICO5
+      ids:
+        description: optional comma-separated Discogs listing ids to look up (ERP anywhere + live Discogs status)
+        default: ''
 
 concurrency:
   group: production-diag
@@ -40,6 +43,7 @@ jobs:
         uses: appleboy/ssh-action@v1.2.0
         env:
           KX_CODE: ${{ github.event.inputs.code }}
+          KX_IDS: ${{ github.event.inputs.ids }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
@@ -47,11 +51,11 @@ jobs:
           port: ${{ steps.flags.outputs.ssh_port }}
           script_stop: false
           command_timeout: 15m
-          envs: KX_CODE
+          envs: KX_CODE,KX_IDS
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
-            export KX_CODE
+            export KX_CODE KX_IDS
             F=$(mktemp /tmp/kxc.XXXXXX.php)
             cat > "$F" <<'PHP'
             <?php
@@ -97,6 +101,19 @@ jobs:
               echo "TOTALS " . json_encode($tot) . "\n";
               $last = Cache::get('discogs_inventory_sync_last'); echo "LASTSYNC " . json_encode($last) . "\n";
               $lcj = App\Services\DiscogsInventorySyncService::lastCounts(); echo "LASTCOUNTS " . ($lcj ? $lcj['at'] : 'none') . "\n";
+              $ids2 = array_values(array_filter(array_map('trim', explode(',', (string) getenv('KX_IDS')))));
+              $ds = $ids2 ? new App\Services\DiscogsService(1) : null;
+              foreach ($ids2 as $lid) {
+                $pv = DB::table('variations as va')->join('products as p', 'p.id', '=', 'va.product_id')->where('va.sub_sku', 'DG-' . $lid)->first(['p.id', 'p.listing_location', 'p.is_inactive', 'va.deleted_at']);
+                if (!$pv) $pv = DB::table('products as p')->where('p.discogs_listing_id', $lid)->orWhere('p.sku', 'DG-' . $lid)->first(['p.id', 'p.listing_location', 'p.is_inactive']);
+                if (!$pv && Schema::hasTable('discogs_erp_listings')) { $dr = DB::table('discogs_erp_listings')->where('listing_id', $lid)->first(); if ($dr) $pv = DB::table('products as p')->where('p.id', $dr->product_id)->first(['p.id', 'p.listing_location', 'p.is_inactive']); }
+                $qty = $pv ? (float) DB::table('variation_location_details')->where('product_id', $pv->id)->sum('qty_available') : null;
+                $st = '?'; $loc = ''; $ttl = '';
+                for ($try = 0; $try < 6; $try++) { [$code, $l] = $ds->getListing($lid); if ($code == 429) { sleep(5); continue; } break; }
+                if ($code == 200 && $l) { $st = $l['status'] ?? '?'; $loc = $l['location'] ?? ''; $ttl = $l['release']['description'] ?? ''; } else $st = 'HTTP' . $code;
+                echo implode("\t", ['LID', $lid, $st, $loc, $pv ? ('erp=' . $pv->id . ' loc=' . $pv->listing_location . ' qty=' . $qty . ($pv->is_inactive ? ' INACTIVE' : '')) : 'NOT_IN_ERP', mb_substr($ttl, 0, 70)]) . "\n";
+                usleep(1100000);
+              }
               $pf = storage_path('app/discogs-kallax-sync-progress.json'); echo "PROGRESS " . (is_file($pf) ? file_get_contents($pf) : 'none') . "\n";
             } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             PHP
