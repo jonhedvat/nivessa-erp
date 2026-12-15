@@ -1,0 +1,59 @@
+# Used records linked to Discogs live only in Discogs Warehouse (2026-12-15).
+# Dry run by default; commit=yes changes stock.
+name: Discogs linked to warehouse
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "yes = run for real (same as the 10-min schedule)"
+        required: false
+        default: "no"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Run
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          RUN_COMMIT: ${{ github.event.inputs.commit }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: RUN_COMMIT
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            git log -1 --oneline
+            php -l app/Console/Commands/DiscogsLinkedToWarehouse.php
+            C=""; [ "$RUN_COMMIT" = "yes" ] && C="--commit"
+            php artisan nivessa:discogs-linked-to-warehouse $C
