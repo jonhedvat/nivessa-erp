@@ -174,13 +174,16 @@
             + '<input class="sc-n" type="number" inputmode="numeric" enterkeyhint="next" min="0" step="1" aria-label="Copies here" placeholder="#" value="' + (touched[i.id] ? n : '') + '"></div></div>';
     }
     // On Discogs but still in this store's stock (Jon 12/15): tag it + one tap moves the copy to Discogs Warehouse.
+    function mvLabel(i) { return 'Move to ' + (i.dg && i.dg.kallax ? esc(i.dg.kallax) : esc(DG_LOC)); }
     function dgLine(i) {
         if (!i.dg || !(i.erp > 0)) return '';
         var where = i.dg.kallax ? ' (' + esc(i.dg.kallax) + ')' : '';
         // Discogs copy already moved out (Jon 12/15): this is a second, separate copy, so count it like any other.
         if (i.dg.wh > 0) return '<div class="sc-small" style="color:#555;">Another copy is on Discogs' + where + ', already moved to ' + esc(DG_LOC || 'Discogs Warehouse') + '. This one is a separate store copy: count it as usual.</div>';
-        return '<div class="sc-small sc-dg">' + (i.dg.listed ? 'On Discogs' : 'Given a Discogs kallax') + where + ' but never moved out of this store. If it went to the kallax, move it:</div>'
-            + (CAN_EDIT && DG_LOC ? '<button class="sc-dgmv" type="button">Move 1 to ' + esc(DG_LOC) + '</button>' : '');
+        // Button names the kallax (Jon 12/15): "Move to PICO30". Found in the bin? Take it there, then tap. Not here? It's likely already there: tap.
+        return '<div class="sc-small sc-dg">' + (i.dg.listed ? 'Listed on Discogs' : 'Has a Discogs kallax') + where + ', but the ERP still has it in this store.'
+            + ' Found it here? Take it to ' + (i.dg.kallax ? esc(i.dg.kallax) : 'its kallax') + ' and tap below. Not here? It is probably already there: tap below.</div>'
+            + (CAN_EDIT && DG_LOC ? '<button class="sc-dgmv" type="button">' + mvLabel(i) + '</button>' : '');
     }
     // The photo nivessa.com shows (Jon 12/8). Wrong? Tap Wrong photo: it comes off the website right away.
     var PH = {}, phAsked = {}, phTimer = null;
@@ -725,17 +728,17 @@
     document.addEventListener('click', function (e) {
         var b = e.target.closest && e.target.closest('.sc-dgmv'); if (!b) return;
         var id = +b.closest('.sc-item').getAttribute('data-id'), it = itemById(id), f = document.getElementById('scFlash');
-        if (!it || !window.confirm('Move 1 copy of ' + label(it) + ' out of this store into ' + DG_LOC + (it.dg && it.dg.kallax ? ' (kallax ' + it.dg.kallax + ')' : '') + '?')) return;
+        if (!it || !window.confirm('Move 1 copy of ' + label(it) + ' to ' + (it.dg && it.dg.kallax ? it.dg.kallax + ' (' + DG_LOC + ')' : DG_LOC) + '? It comes off this store\'s stock.')) return;
         b.disabled = true; b.textContent = 'Moving...';
         fetch('/reports/shelf-count/to-discogs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
             body: JSON.stringify({ product_id: id, location_id: LOC, qty: 1 }) })
             .then(function (r) { return r.json(); }).then(function (j) {
-                if (!j.ok) { b.disabled = false; b.textContent = 'Move 1 to ' + DG_LOC; f.className = 'sc-flash bad'; f.textContent = j.msg || 'Could not move it.'; return; }
+                if (!j.ok) { b.disabled = false; b.innerHTML = mvLabel(it); f.className = 'sc-flash bad'; f.textContent = j.msg || 'Could not move it.'; return; }
                 it.erp = j.left; if (it.dg) it.dg.wh = (it.dg.wh || 0) + j.moved;
                 if (!(j.left > 0)) { items = items.filter(function (x) { return x.id !== id; }); extra = extra.filter(function (x) { return x.id !== id; }); delete touched[id]; delete count[id]; }
                 render(); f.className = 'sc-flash ok';
-                f.textContent = 'Moved 1 copy of ' + label(it) + ' to ' + j.to + '.' + (j.left > 0 ? ' ' + j.left + ' still here in the ERP.' : ' It is off this store\'s count.');
-            }, function () { b.disabled = false; b.textContent = 'Move 1 to ' + DG_LOC; f.className = 'sc-flash bad'; f.textContent = 'Could not move it. Check the connection.'; });
+                f.textContent = 'Moved 1 copy of ' + label(it) + ' to ' + (it.dg && it.dg.kallax ? it.dg.kallax + ' (' + j.to + ')' : j.to) + '.' + (j.left > 0 ? ' ' + j.left + ' still here in the ERP.' : ' It is off this store\'s count.');
+            }, function () { b.disabled = false; b.innerHTML = mvLabel(it); f.className = 'sc-flash bad'; f.textContent = 'Could not move it. Check the connection.'; });
     });
     // Done = save + back to the bin list for the next bin (Jon 11/8: one tap, no review step).
     var BACK = '/reports/shelf-count?location_id=' + LOC + '&kind=' + encodeURIComponent(KIND);
