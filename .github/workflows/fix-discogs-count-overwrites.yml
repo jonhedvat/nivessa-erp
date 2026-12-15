@@ -122,6 +122,20 @@ jobs:
               try { (new \App\Services\NivessaStockNotifier())->push([$zp]); } catch (\Throwable $e) {}
               echo "ZERO done p{$zp} {$p->name} {$ln} 1 -> 0 (DiscogsWH={$wq})\n";
             }
+            // Double-entered purchases (Bongripper 12/3: +1 at 13:39:09 and +1 at 13:39:19): same product + store, within 60s, since 9/1.
+            $pl = \DB::select("SELECT a.product_id, a.loc, a.t1, b.t2, a.q1, b.q2 FROM
+              (SELECT l.product_id, t.location_id loc, t.id tid, t.created_at t1, l.quantity q1, t.created_by cb FROM purchase_lines l JOIN transactions t ON t.id=l.transaction_id WHERE t.type='purchase' AND t.created_at>='2026-09-01') a
+              JOIN (SELECT l.product_id, t.location_id loc, t.id tid, t.created_at t2, l.quantity q2, t.created_by cb FROM purchase_lines l JOIN transactions t ON t.id=l.transaction_id WHERE t.type='purchase' AND t.created_at>='2026-09-01') b
+              ON b.product_id=a.product_id AND b.loc=a.loc AND b.cb=a.cb AND b.tid>a.tid AND TIMESTAMPDIFF(SECOND,a.t1,b.t2) BETWEEN 0 AND 60");
+            echo "\n== double-entered purchases since 9/1: " . count($pl) . "\n";
+            $nowIn = 0;
+            foreach ($pl as $r) {
+              $q = (float) \DB::table('variation_location_details')->where('product_id', $r->product_id)->sum('qty_available');
+              if ($q > 0) $nowIn++;
+              $nm = \DB::table('products')->where('id', $r->product_id)->value(\DB::raw("CONCAT(COALESCE(artist,''),' - ',name)"));
+              echo "DUP p{$r->product_id} {$nm} | " . ($locName[$r->loc] ?? $r->loc) . " {$r->t1} +{$r->q1} / {$r->t2} +{$r->q2} | in stock now {$q}\n";
+            }
+            echo "double-entered and still in stock: {$nowIn}\n";
             PHPFILE
             echo "require '/tmp/fix_dg_overwrites.php';" | FIX_COMMIT="$FIX_COMMIT" FIX_ZERO="$FIX_ZERO" php artisan tinker --no-ansi
             rm -f /tmp/fix_dg_overwrites.php
