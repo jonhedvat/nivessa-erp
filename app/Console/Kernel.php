@@ -408,6 +408,12 @@ class Kernel extends ConsoleKernel
             ->dailyAt('04:10')
             ->timezone('America/Los_Angeles')
             ->withoutOverlapping(60);
+        // One-time catch-up run right after deploy (Sarah 12/14/26 "can u do it now").
+        $schedule->command('products:distributor-covers')
+            ->everyMinute()
+            ->when(function () { return \Illuminate\Support\Facades\Cache::add('distributor-covers:run-once-20261214', 1, now()->addDays(30)); })
+            ->withoutOverlapping(60)
+            ->runInBackground();
 
         $schedule->command('collectibles:import')
             ->weeklyOn(1, '04:00')

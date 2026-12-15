@@ -32,6 +32,13 @@ class FillDistributorCovers extends Command
         $this->info(($dry ? '[dry] ' : '') . count($ids) . ' without a photo; filled ' . count($res['filled']) . ', AMS has none for ' . count($res['missing']) . '.');
         foreach (array_slice($res['filled'], 0, 50) as $f) $this->line('  + #' . $f['id'] . ' ' . $f['name'] . ' [' . ($f['source'] ?? 'AMS') . ']');
 
+        // Post covers taken from somewhere other than AMS so they can be checked.
+        $other = array_values(array_filter($res['filled'], function ($f) { return ($f['source'] ?? 'AMS') !== 'AMS'; }));
+        if (!$dry && $other && !$this->option('no-alert')) {
+            $lines = array_map(function ($f) { return $f['name'] . ' (' . $f['source'] . ')'; }, array_slice($other, 0, 25));
+            DistributorInvoiceIntake::slack('Product photos: added ' . count($other) . ' cover(s) AMS didn\'t have, matched by exact barcode and title:' . "\n- " . implode("\n- ", $lines));
+        }
+
         // Alert on titles added 2-14 days ago that still have no cover anywhere.
         // Each product is posted once (not every night), one post per day even
         // if the job is started more than once.
