@@ -29,7 +29,7 @@
 
 <section class="content-header">
     <h1>Supply Requests</h1>
-    <p class="sr-intro">Change a status and it saves. Ordered moves it to Ordered &amp; done, where the employee sees the arriving date and tracking (under Details). Stock levels: <a href="{{ action('SuppliesController@index') }}">Supplies</a>.</p>
+    <p class="sr-intro">Change a status and it saves. Ordered or Bringing from Hollywood/Pico moves it to Ordered &amp; done, where the employee sees the arriving date and tracking (under Details). Stock levels: <a href="{{ action('SuppliesController@index') }}">Supplies</a>.</p>
 </section>
 
 @php

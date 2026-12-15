@@ -22,6 +22,10 @@ class SupplyRequestController extends Controller
     const STATUSES = [
         'pending'  => 'Requested',
         'ordered'  => 'Ordered',
+        // Sarah 12/15/26: some requests get covered by bringing stock over from
+        // the other store instead of ordering.
+        'from_hollywood' => 'Bringing from Hollywood',
+        'from_pico'      => 'Bringing from Pico',
         'received' => 'Received',
         'declined' => 'Declined',
         'duplicate' => 'Duplicate',
@@ -237,7 +241,7 @@ class SupplyRequestController extends Controller
     public static function formatForBot()
     {
         $open = array_filter(self::readAll(), function ($r) {
-            return in_array($r['status'] ?? 'pending', ['pending', 'ordered']);
+            return in_array($r['status'] ?? 'pending', ['pending', 'ordered', 'from_hollywood', 'from_pico']);
         });
         if (empty($open)) {
             return "(No open supply requests right now.)";

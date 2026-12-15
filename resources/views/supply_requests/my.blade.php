@@ -62,7 +62,7 @@
                             @foreach ($requests as $r)
                             @php
                                 $st = $r['status'] ?? 'pending';
-                                $badge = ['pending' => 'label-default', 'ordered' => 'label-warning', 'received' => 'label-success', 'declined' => 'label-danger', 'duplicate' => 'label-default'][$st] ?? 'label-default';
+                                $badge = ['pending' => 'label-default', 'ordered' => 'label-warning', 'from_hollywood' => 'label-info', 'from_pico' => 'label-info', 'received' => 'label-success', 'declined' => 'label-danger', 'duplicate' => 'label-default'][$st] ?? 'label-default';
                             @endphp
                             <tr>
                                 <td>
@@ -73,7 +73,7 @@
                                 <td>{{ $r['location_name'] ?: '—' }}</td>
                                 <td><span class="label {{ $badge }}">{{ $statuses[$st] ?? 'Requested' }}</span></td>
                                 <td>
-                                    @if($st === 'ordered' || $st === 'received')
+                                    @if(in_array($st, ['ordered', 'received', 'from_hollywood', 'from_pico']))
                                         @if(!empty($r['ordered_at']))<div><small>Ordered {{ $r['ordered_at'] }}</small></div>@endif
                                         @if(!empty($r['eta']))<div><strong>Arriving:</strong> {{ $r['eta'] }}</div>@endif
                                         @if(!empty($r['tracking']))<div><small>Tracking: {{ $r['tracking'] }}</small></div>@endif
