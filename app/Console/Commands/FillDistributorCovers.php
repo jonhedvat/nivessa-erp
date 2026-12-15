@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\DistributorCovers;
 use App\Services\DistributorInvoiceIntake;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 // Nightly: give products with a barcode SKU and no photo the distributor's cover
@@ -29,16 +30,27 @@ class FillDistributorCovers extends Command
         $dry = (bool) $this->option('dry');
         $res = DistributorCovers::fill($ids, $dry);
         $this->info(($dry ? '[dry] ' : '') . count($ids) . ' without a photo; filled ' . count($res['filled']) . ', AMS has none for ' . count($res['missing']) . '.');
-        foreach (array_slice($res['filled'], 0, 20) as $f) $this->line('  + #' . $f['id'] . ' ' . $f['name']);
+        foreach (array_slice($res['filled'], 0, 50) as $f) $this->line('  + #' . $f['id'] . ' ' . $f['name'] . ' [' . ($f['source'] ?? 'AMS') . ']');
 
         // Alert on titles added 2-14 days ago that still have no cover anywhere.
+        // Each product is posted once (not every night), one post per day even
+        // if the job is started more than once.
         if (!$dry && !$this->option('no-alert')) {
-            $stuck = DB::table('products')->whereIn('id', array_column($res['missing'], 'id'))
+            $rows = DB::table('products')->whereIn('id', array_column($res['missing'], 'id'))
                 ->whereBetween('created_at', [now()->subDays(14), now()->subDays(2)])
-                ->orderByDesc('id')->limit(15)->pluck('name')->all();
-            if ($stuck) {
-                $text = 'Product photos: ' . count($stuck) . ' new title(s) still have no cover (AMS has no image for them):' . "\n- " . implode("\n- ", $stuck);
-                if (!DistributorInvoiceIntake::slack($text)) $this->warn('No Slack webhook set; not posted: ' . $text);
+                ->orderByDesc('id')->get(['id', 'name']);
+            $rows = $rows->filter(function ($r) { return !Cache::has('distributor-covers:alerted:' . $r->id); });
+            if ($rows->count() && Cache::add('distributor-covers:alert-day:' . now('America/Los_Angeles')->toDateString(), 1, now()->addHours(20))) {
+                $counts = [];
+                foreach ($rows as $r) $counts[$r->name] = ($counts[$r->name] ?? 0) + 1;
+                $lines = [];
+                foreach (array_slice($counts, 0, 15, true) as $n => $c) $lines[] = $n . ($c > 1 ? ' (' . $c . ' products with this name)' : '');
+                $text = 'Product photos: ' . $rows->count() . ' new product(s) have no cover. No exact barcode match at AMS, Deezer, iTunes, MusicBrainz or Discogs, so please add a photo by hand:' . "\n- " . implode("\n- ", $lines);
+                if (DistributorInvoiceIntake::slack($text)) {
+                    foreach ($rows as $r) Cache::put('distributor-covers:alerted:' . $r->id, 1, now()->addDays(30));
+                } else {
+                    $this->warn('No Slack webhook set; not posted: ' . $text);
+                }
             }
         }
         return 0;
