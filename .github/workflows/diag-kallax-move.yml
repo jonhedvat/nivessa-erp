@@ -64,6 +64,17 @@ jobs:
             $lid = getenv('LISTING');
             if ($lid) { [$code, $l] = (new App\Services\DiscogsService(1))->getListing($lid); echo "LISTING {$lid} http {$code}: ".json_encode(['status'=>$l['status']??null,'location'=>$l['location']??null,'price'=>$l['price']['value']??null,'condition'=>$l['condition']??null,'sleeve'=>$l['sleeve_condition']??null,'allow_offers'=>$l['allow_offers']??null,'weight'=>$l['weight']??null,'format_quantity'=>$l['format_quantity']??null,'external_id'=>$l['external_id']??null,'comments_md5'=>md5((string)($l['comments']??'')),'comments_len'=>strlen((string)($l['comments']??''))])."\n";
               $p = DB::table('variations as v')->join('products as p','p.id','=','v.product_id')->where('v.sub_sku','DG-'.$lid)->first(['p.id','p.listing_location','p.bin_position']); echo "ERP: ".json_encode($p)."\n"; }
+            // Not here records (12/14): is the Discogs listing really off sale?
+            $st = app(App\Services\ReorderService::class)->loadState(1)['counts']; $gone = [];
+            foreach ($st as $k => $c) if ((int)($c['qty'] ?? 1) === 0 && strpos((string)($c['bin_key'] ?? ''), 'kallax|') === 0) $gone[$k] = $c;
+            uasort($gone, function ($a, $b) { return strcmp($b['at'], $a['at']); });
+            echo "NOT HERE saved: ".count($gone)." total, last 90d: ".count(array_filter($gone, function ($c) { return $c['at'] >= now()->subDays(90)->toDateTimeString(); }))."\n";
+            $svc = new App\Services\DiscogsService(1); $n = 0;
+            foreach ($gone as $k => $c) { if ($n >= 6) break; [$l, $pid] = explode(':', $k);
+              $sku = DB::table('variations')->where('product_id', $pid)->where('sub_sku', 'like', 'DG-%')->value('sub_sku'); if (!$sku) continue; $n++;
+              $q = DB::table('variation_location_details')->where('product_id', $pid)->sum('qty_available');
+              [$code, $li] = $svc->getListing(substr($sku, 3)); if ($code === 429) { sleep(5); [$code, $li] = $svc->getListing(substr($sku, 3)); }
+              echo "GONE pid {$pid} {$c['bin_key']} {$c['at']} erp_qty {$q} {$sku} discogs http {$code} status ".($li['status'] ?? '?')." loc ".($li['location'] ?? '?')."\n"; }
             if (Schema::hasTable('kallax_moves')) foreach (DB::table('kallax_moves')->orderBy('id','desc')->limit(5)->get() as $m) echo "MOVE ".json_encode($m)."\n";
             PHP
             echo "=== done ==="

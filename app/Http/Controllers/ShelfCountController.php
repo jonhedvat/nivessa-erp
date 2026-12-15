@@ -674,7 +674,8 @@ class ShelfCountController extends Controller
             $discogsCheck = ['discogs' => $n, 'at' => \Carbon\Carbon::parse($lc['at'])->format('n/j g:ia')];
         }
         $lastSync = \Cache::get('discogs_inventory_sync_last');
-        return view('report.shelf_count_kallax', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName,
+        $nearMissing = $this->nearMissing($business_id, $loc, $key, $counted);
+        return view('report.shelf_count_kallax', ['locations' => $locations, 'loc' => $loc, 'locName' => $locName, 'nearMissing' => $nearMissing,
             'discogsCheck' => $discogsCheck, 'isDiscogsLoc' => stripos($locName, 'discogs') !== false,
             'lastSync' => $lastSync ? \Carbon\Carbon::parse($lastSync['at'])->format('n/j g:ia') : null,
             'label' => $cube['label'], 'key' => $key, 'byLast' => $byLast, 'binKey' => $binKey, 'items' => $out,
@@ -683,6 +684,53 @@ class ShelfCountController extends Controller
             'pos' => $pos === false ? null : $pos + 1, 'total' => count($order),
             'stats' => ['median' => $cube['median'] ?? null, 'value' => $cube['value'] ?? 0, 'sold' => $cube['sold'] ?? null, 'sold_all' => $cube['sold_all'] ?? null,
                 'since' => $soldSince ? \Carbon\Carbon::parse($soldSince)->format('n/Y') : null]]);
+    }
+
+    /** How far back "Missing from nearby kallaxes" looks (Jon 12/14). */
+    const NEAR_MISSING_DAYS = 90;
+    /** Kallaxes on each side that count as nearby (FL85 -> FL82..FL88). */
+    const NEAR_MISSING_SPAN = 3;
+
+    /**
+     * Records saved as "Not here" in this kallax or the ones next to it in the last
+     * NEAR_MISSING_DAYS days, still at 0 in the ERP (Jon 12/14: when a row of records
+     * shifted into the next cube, find them all at once instead of searching one by one).
+     */
+    protected function nearMissing(int $business_id, int $loc, string $key, array $counted): array
+    {
+        $isNear = function (string $k) use ($key) {
+            if ($k === $key) return 0;
+            if (!preg_match('/^([A-Z]+)(\d+)$/', $key, $a) || !preg_match('/^([A-Z]+)(\d+)$/', $k, $b) || $a[1] !== $b[1]) return null;
+            $d = abs((int) $a[2] - (int) $b[2]);
+            return $d <= self::NEAR_MISSING_SPAN ? $d : null;
+        };
+        $cut = now()->subDays(self::NEAR_MISSING_DAYS)->toDateTimeString();
+        $cand = [];
+        foreach ($counted as $pid => $c) {
+            $bk = (string) ($c['bin_key'] ?? '');
+            if ((int) ($c['qty'] ?? 1) !== 0 || strpos($bk, 'kallax|') !== 0 || (string) ($c['at'] ?? '') < $cut) continue;
+            $from = substr($bk, 7);
+            $d = $isNear($from);
+            if ($d === null) continue;
+            $cand[(int) $pid] = ['from' => $from, 'dist' => $d, 'at' => (string) $c['at'], 'by' => self::firstName((string) ($c['by'] ?? ''))];
+        }
+        if (!$cand) return [];
+        // Still missing: nothing in stock here (a copy found since is not listed).
+        $stock = \DB::table('variation_location_details')->where('location_id', $loc)->whereIn('product_id', array_keys($cand))
+            ->groupBy('product_id')->select('product_id', \DB::raw('SUM(qty_available) as q'))->pluck('q', 'product_id');
+        $ids = array_values(array_filter(array_keys($cand), function ($id) use ($stock) { return (float) ($stock[$id] ?? 0) <= 0; }));
+        if (!$ids) return [];
+        $rows = \DB::table('products')->where('business_id', $business_id)->where('is_inactive', 0)->whereIn('id', $ids)->get(['id', 'name', 'artist', 'sku']);
+        $sp = self::skuPrice($rows->pluck('id')->map(function ($x) { return (int) $x; })->all());
+        $out = [];
+        foreach ($rows as $r) {
+            $c = $cand[(int) $r->id];
+            $out[] = ['id' => (int) $r->id, 'name' => $r->name, 'artist' => $r->artist, 'sku' => $r->sku,
+                'nsku' => $sp[(int) $r->id]['nsku'] ?? '', 'price' => $sp[(int) $r->id]['price'] ?? null,
+                'from' => $c['from'], 'dist' => $c['dist'], 'at' => $c['at'], 'by' => $c['by']];
+        }
+        usort($out, function ($a, $b) { return [$a['dist'], $a['from'], mb_strtolower((string) ($a['artist'] ?: $a['name']))] <=> [$b['dist'], $b['from'], mb_strtolower((string) ($b['artist'] ?: $b['name']))]; });
+        return array_slice($out, 0, 200);
     }
 
     /** The photo nivessa.com shows for each title (Jon 12/8), loaded after the bin page. */
@@ -1086,7 +1134,7 @@ class ShelfCountController extends Controller
                 for ($try = 0; $try < 4; $try++) { [$code, $listing] = $svc->getListing($lid); if ($code !== 429) break; sleep(3); }
                 if ($code === 404) { $discogs[] = ['id' => $lid, 'result' => 'gone']; continue; }
                 if ($code !== 200 || !is_array($listing)) return response()->json(['ok' => false, 'msg' => 'Not moved: Discogs did not answer for listing ' . $lid . ' (' . ($code === 429 ? 'busy' : $code) . '). Try again in a minute.'], 502);
-                if (!in_array((string) ($listing['status'] ?? ''), ['For Sale', 'Draft'], true)) { $discogs[] = ['id' => $lid, 'result' => 'skipped ' . ($listing['status'] ?? '')]; continue; }
+                if (!in_array((string) ($listing['status'] ?? ''), ['For Sale', 'Draft', 'Expired'], true)) { $discogs[] = ['id' => $lid, 'result' => 'skipped ' . ($listing['status'] ?? '')]; continue; }
                 for ($try = 0; $try < 4; $try++) { [$ok, $c2, $body] = $svc->setListingLocation($lid, $listing, $to); if ($c2 !== 429) break; sleep(3); }
                 if (!$ok) {
                     \Log::warning('Kallax move: Discogs edit failed', ['product_id' => $pid, 'listing_id' => $lid, 'code' => $c2, 'body' => $body]);
@@ -1294,6 +1342,11 @@ class ShelfCountController extends Controller
             $rows = $rows->map(function ($r) use ($qty, $counted) {
                 $r->erp = (float) ($qty[$r->id] ?? 0);
                 $r->cnt = self::prevCount($counted[(int) $r->id] ?? null);
+                // Saved as Not here in a kallax and not found since (Jon 12/14): the page says
+                // where and when, and finding it puts it back in stock and on Discogs.
+                $c = $counted[(int) $r->id] ?? null;
+                $r->gone = $c && $r->erp <= 0 && (int) ($c['qty'] ?? 1) === 0 && strpos((string) ($c['bin_key'] ?? ''), 'kallax|') === 0
+                    ? ['from' => substr((string) $c['bin_key'], 7), 'at' => (string) $c['at'], 'by' => self::firstName((string) ($c['by'] ?? ''))] : null;
                 return $r;
             });
         }

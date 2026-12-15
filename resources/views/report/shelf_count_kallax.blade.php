@@ -64,6 +64,16 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
 .kx-popbtns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .kx-popbtns button { flex: 1; min-width: 130px; height: 50px; border-radius: 10px; font-size: 16px; font-weight: 800; cursor: pointer; background: #fff; border: 2px solid #1F1B16; color: #1F1B16; }
 .kx-popbtns button.go { background: #2E6B2E; border-color: #2E6B2E; color: #fff; }
+.kx-near { background: #FFF6E0; border: 2px solid #C58A00; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.kx-near h2 { font-size: 17px; margin: 0 0 4px; }
+.kx-nrow { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid #E6DCCF; border-radius: 10px; padding: 8px; margin-top: 8px; }
+.kx-nrow .kx-ph, .kx-nrow .kx-ph img, .kx-nrow .kx-ph .kx-noph { width: 72px; height: 72px; }
+.kx-nrow .kx-t { flex: 1; min-width: 0; }
+.kx-nrow input[type=checkbox] { width: 26px; height: 26px; flex: 0 0 auto; }
+.kx-nrow button, .kx-nall { height: 44px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; background: #2E6B2E; border: 2px solid #2E6B2E; color: #fff; padding: 0 12px; }
+.kx-nrow button.alt { background: #fff; color: #1F1B16; border-color: #1F1B16; }
+.kx-nall { width: 100%; margin-top: 10px; }
+.kx-nrow.found { opacity: .6; }
 .kx-hit { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #E6DCCF; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; cursor: pointer; font-size: 15px; }
 @media (max-width: 480px) { .kx-ph, .kx-ph img, .kx-ph .kx-noph { width: 96px; height: 96px; } }
 </style>
@@ -93,6 +103,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
     @endif
     <div class="kx-add"><input id="kxAddQ" type="search" placeholder="Record here but not on the list? Scan or type SKU / title" autocomplete="off" enterkeyhint="search"><button type="button" class="kx-cambtn" id="kxCamBtn">Camera</button></div>
     <div id="kxAddRes"></div>
+    <div id="kxNear"></div>
     <div id="kxList"></div>
 </div>
 <div class="kx-cam" id="kxCam">
@@ -118,6 +129,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
     var CAN_REMOVE = {{ \App\Http\Controllers\ReorderController::canKallaxRemove() ? 'true' : 'false' }};
     var KEY = @json($key), KX = @json($label), LOC = {{ (int) $loc }}, BIN_KEY = @json($binKey), BIN_LABEL = @json('Kallax ' . $label);
     var items = @json($items), PH = {}, busy = {};
+    var NEAR = @json($nearMissing ?? []), nearBusy = false;
     function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
     function d8(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] : ''; }
     function d8y(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : ''; }
@@ -153,6 +165,77 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
             + '<div class="kx-btns"><button class="kx-b yes" type="button"' + (busy[i.id] ? ' disabled' : '') + '>Here</button>'
             + (CAN_REMOVE ? '<button class="kx-b no" type="button"' + (busy[i.id] ? ' disabled' : '') + '>Not here</button>' : '') + '</div></div></div>';
     }
+    // "Not here in FL84 on 12/12 by Nick" (Jon 12/14).
+    function goneLine(g) {
+        if (!g) return '';
+        return 'Marked <b>Not here</b> in ' + esc(g.from) + ' on ' + d8y(g.at) + (g.by ? ' by ' + esc(g.by) : '');
+    }
+    // Missing from here and nearby kallaxes (Jon 12/14): records saved as Not here in this
+    // kallax or the 3 on each side, still at 0. Found here = moved to this kallax (ERP + Discogs),
+    // back in stock, and back on sale on Discogs.
+    function nearCanHere(x) { return x.from === KEY || CAN_REMOVE; }
+    function renderNear() {
+        var box = document.getElementById('kxNear');
+        if (!NEAR.length) { box.innerHTML = ''; return; }
+        var open = NEAR.filter(function (x) { return !x.found; }), canAll = open.filter(nearCanHere);
+        box.innerHTML = '<div class="kx-near"><h2>Missing from here and nearby (' + open.length + ')</h2>'
+            + '<div class="kx-small">Saved as Not here in the last 90 days in ' + esc(KX) + ' or the kallaxes next to it, and not found since. Found one? Tap <b>Found here</b>: it goes back in ERP stock and back on sale on Discogs, filed in ' + esc(KX) + '. Records that shifted together: tick them and tap Found all ticked.</div>'
+            + NEAR.map(function (x, n) {
+                var bits = []; if (x.nsku) bits.push('#' + esc(x.nsku)); if (x.price != null) bits.push('<b>$' + Number(x.price).toFixed(2) + '</b>');
+                var act = x.found ? '<div class="kx-st" style="color:#2E6B2E">' + esc(x.found) + '</div>'
+                    : x.err ? '<div class="kx-st bad">' + esc(x.err) + '</div>' : '';
+                var btns = x.found ? '' : (nearCanHere(x) ? '<input type="checkbox" data-nck="' + n + '"' + (x.ck ? ' checked' : '') + (nearBusy ? ' disabled' : '') + ' aria-label="Tick">'
+                    + '<button type="button" data-nf="' + n + '"' + (nearBusy ? ' disabled' : '') + '>Found here</button>'
+                    : '<button type="button" class="alt" data-nb="' + n + '"' + (nearBusy ? ' disabled' : '') + '>Found: put back in ' + esc(x.from) + '</button>');
+                return '<div class="kx-nrow' + (x.found ? ' found' : '') + '">' + photo(x) + '<div class="kx-t"><div class="a">' + esc(x.artist || '') + '</div><div class="n">' + esc(x.name) + '</div>'
+                    + '<div class="kx-small">' + bits.join(' · ') + '</div><div class="kx-small" style="color:#8A5A00">' + goneLine(x) + '</div>' + act + '</div>' + btns + '</div>';
+            }).join('')
+            + (canAll.length > 1 ? '<button type="button" class="kx-nall" id="kxNearAll"' + (nearBusy ? ' disabled' : '') + '>' + (nearBusy ? 'Saving...' : 'Found all ticked (' + canAll.filter(function (x) { return x.ck; }).length + ')') + '</button>' : '')
+            + (!CAN_REMOVE && open.some(function (x) { return x.from !== KEY; }) ? '<div class="kx-small" style="margin-top:6px">Only admin, Fateen, Clarissa and Nick can file a record from another kallax here. Put it back where it was, or tell one of them.</div>' : '')
+            + '</div>';
+    }
+    function post(url, body) {
+        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' }, body: JSON.stringify(body) })
+            .then(function (r) { return r.json(); });
+    }
+    // Back in stock in kallax `to` (1 copy): the website then puts the Discogs listing back on sale.
+    function countIn(x, to) {
+        return post('/reports/reorder/count', { product_id: x.id, qty: '1', location_id: LOC, bin_key: 'kallax|' + to, bin: 'Kallax ' + to, confirm_zero: 0 });
+    }
+    function nearFound(x, back, done) {
+        x.err = null;
+        var to = back ? x.from : KEY;
+        var step = (!back && x.from !== KEY) ? post('/reports/shelf-count/kallax/move', { product_id: x.id, to: KEY, location_id: LOC }) : Promise.resolve({ ok: true });
+        step.then(function (j) {
+            if (!(j && j.ok)) throw new Error((j && j.msg) || 'Did not move. Tap again.');
+            return countIn(x, to);
+        }).then(function (j) {
+            if (!(j && j.ok)) throw new Error((j && j.msg) || 'Did not save. Tap again.');
+            x.found = back ? 'Found ✓ Back in stock, on sale again. Put it back in ' + x.from + '.' : 'Found here ✓ Back in stock, on sale again, filed in ' + KX + '.';
+            if (!back && !items.some(function (y) { return y.id === x.id; })) {
+                items.unshift({ id: x.id, name: x.name, artist: x.artist, sku: x.sku, nsku: x.nsku, price: x.price, cat: '', erp: 1, added: true, state: 'here', cnt: { here: { at: todayStr(), by: ME, bin: BIN_LABEL } } });
+            }
+        }).catch(function (e) { x.err = e && e.message && e.message !== 'Failed to fetch' ? e.message : 'Did not save (no connection). Tap again.'; })
+          .then(function () { renderNear(); render(); if (done) done(); });
+    }
+    document.getElementById('kxNear').addEventListener('click', function (e) {
+        var t = e.target;
+        if (t.matches('input[data-nck]')) { NEAR[+t.getAttribute('data-nck')].ck = t.checked; renderNear(); return; }
+        if (nearBusy) return;
+        var b = t.closest('button'); if (!b) return;
+        if (b.id === 'kxNearAll') {
+            var list = NEAR.filter(function (x) { return x.ck && !x.found && nearCanHere(x); });
+            if (!list.length) { window.alert('Tick the records you found first.'); return; }
+            if (!window.confirm('Found ' + list.length + ' record' + (list.length === 1 ? '' : 's') + ' here in ' + KX + '?\n\nThey go back in ERP stock, get filed in ' + KX + ' (ERP and Discogs), and go back on sale on Discogs.')) return;
+            nearBusy = true; renderNear();
+            var k = 0;
+            (function next() { if (k >= list.length) { nearBusy = false; renderNear(); return; } nearFound(list[k++], false, next); })();
+            return;
+        }
+        var nf = b.getAttribute('data-nf'), nb = b.getAttribute('data-nb');
+        if (nf !== null) { var x = NEAR[+nf]; if (x.from !== KEY && !window.confirm('Found it here? It gets filed in ' + KX + ' instead of ' + x.from + ' (ERP and Discogs) and goes back on sale.')) return; b.disabled = true; nearFound(x, false); }
+        if (nb !== null) { b.disabled = true; nearFound(NEAR[+nb], true); }
+    });
     function render() {
         document.getElementById('kxList').innerHTML = items.length ? items.map(row).join('') : '<div class="kx-how">The ERP has nothing in this kallax.</div>';
         var done = items.filter(function (i) { return i.state; }).length, gone = items.filter(function (i) { return i.state === 'gone'; }).length, pend = pending().length;
@@ -165,8 +248,8 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
         if (!ids.length) return;
         fetch('/reports/shelf-count/photos?ids=' + ids.join(','), { headers: { 'Accept': 'application/json' } })
             .then(function (r) { return r.json(); }).then(function (j) {
-                ids.forEach(function (id) { PH[id] = j.ok ? ((j.data || {})[id] || null) : null; }); render();
-            }, function () { ids.forEach(function (id) { PH[id] = null; }); render(); });
+                ids.forEach(function (id) { PH[id] = j.ok ? ((j.data || {})[id] || null) : null; }); render(); renderNear();
+            }, function () { ids.forEach(function (id) { PH[id] = null; }); render(); renderNear(); });
     }
     var saving = false;
     function pending() { return items.filter(function (i) { return i.state === 'pend'; }); }
@@ -221,7 +304,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
             .then(function (r) { return r.json(); }).then(function (j) {
                 var list = (j.items || []);
                 if (!list.length) { res.innerHTML = '<div class="kx-st bad">Not found in the ERP.</div>'; return; }
-                res.innerHTML = list.map(function (x, n) { return '<button class="kx-hit" type="button" data-n="' + n + '"><b>' + esc(x.artist || '') + '</b> ' + esc(x.name) + ' <span class="kx-small">' + (x.nsku ? '#' + esc(x.nsku) + ' · ' : '') + 'ERP here ' + (x.erp || 0) + '</span>' + (x.kallax_key ? ' <span class="kx-small" style="font-weight:700;color:' + (x.kallax_key === KEY ? '#2E6B2E' : '#8A5A00') + '">' + (x.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(x.kallax_key)) + '</span>' : '') + '</button>'; }).join('');
+                res.innerHTML = list.map(function (x, n) { return '<button class="kx-hit" type="button" data-n="' + n + '"><b>' + esc(x.artist || '') + '</b> ' + esc(x.name) + ' <span class="kx-small">' + (x.nsku ? '#' + esc(x.nsku) + ' · ' : '') + 'ERP here ' + (x.erp || 0) + '</span>' + (x.gone ? ' <span class="kx-small" style="font-weight:700;color:#8E1B1B">not here since ' + d8(x.gone.at) + '</span>' : '') + (x.kallax_key ? ' <span class="kx-small" style="font-weight:700;color:' + (x.kallax_key === KEY ? '#2E6B2E' : '#8A5A00') + '">' + (x.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(x.kallax_key)) + '</span>' : '') + '</button>'; }).join('');
                 res.onclick = function (ev) {
                     var h = ev.target.closest('.kx-hit'); if (!h) return;
                     var x = list[+h.getAttribute('data-n')];
@@ -241,7 +324,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
     function elsewhere(x, box, after) {
         box = box || res;
         var there = x.kallax_key, nm = '<b>' + esc(x.artist || '') + '</b> ' + esc(x.name);
-        box.innerHTML = '<div class="kx-elsewhere">' + nm + '<div style="margin-top:4px">' + (there ? 'The ERP has this in <b>' + esc(there) + '</b>' : '<b>Not filed in any kallax</b> in the ERP') + '' + (x.kallax && x.kallax.toUpperCase().replace(/[^A-Z0-9]/g, '') !== there ? ' (filed as ' + esc(x.kallax) + ')' : '') + ', not ' + esc(KX) + '.</div>'
+        box.innerHTML = '<div class="kx-elsewhere">' + nm + (x.gone ? '<div style="margin-top:4px;color:#8A5A00">' + goneLine(x.gone) + '. Saving it as found puts it back in stock and back on sale on Discogs.</div>' : '') + '<div style="margin-top:4px">' + (there ? 'The ERP has this in <b>' + esc(there) + '</b>' : '<b>Not filed in any kallax</b> in the ERP') + '' + (x.kallax && x.kallax.toUpperCase().replace(/[^A-Z0-9]/g, '') !== there ? ' (filed as ' + esc(x.kallax) + ')' : '') + ', not ' + esc(KX) + '.</div>'
             + '<div class="kx-btns">' + (there ? '<button type="button" class="back">Put it back in ' + esc(there) + '</button>' : '<button type="button" class="back">Here, count only</button>')
             + (CAN_REMOVE ? '<button type="button" class="keep">Keep it here (move to ' + esc(KX) + ')</button>' : '') + '</div>'
             + (CAN_REMOVE ? '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input class="kx-other" type="text" placeholder="Or keep it in another kallax (like FL86)" autocomplete="off" style="flex:1;min-width:180px;height:44px;font-size:16px;border:2px solid #1F1B16;border-radius:10px;padding:0 10px"><button type="button" class="other" style="flex:0 0 auto;min-width:110px">Move there</button></div>' : '')
@@ -372,7 +455,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
             return '<button type="button" class="kx-hit" data-pick="' + y.id + '"><b>' + esc(y.artist || '') + '</b> ' + esc(y.name) + ' <span class="kx-small">'
                 + (y.exact ? '<b style="color:#2E6B2E">exact pressing</b> · ' : '') + (y.nsku ? '#' + esc(y.nsku) + ' · ' : '') + (y.kallax_key ? (y.kallax_key === KEY ? 'in this kallax' : 'in ' + esc(y.kallax_key)) : 'no kallax') + '</span></button>'; }).join('') : '';
         if (onList || k === KEY) {
-            popBody.innerHTML = head + warn + '<div class="kx-st" style="color:#2E6B2E;font-size:16px">Belongs in this kallax. Tap Here.</div>'
+            popBody.innerHTML = head + warn + (x.gone ? '<div class="kx-small" style="color:#8A5A00">' + goneLine(x.gone) + '. Here puts it back in stock and back on sale on Discogs.</div>' : '') + '<div class="kx-st" style="color:#2E6B2E;font-size:16px">Belongs in this kallax. Tap Here.</div>'
                 + '<div class="kx-popbtns"><button type="button" class="go" data-a="here">Here ✓</button></div><div id="kxPopAct"></div>' + more + popBtns(false, rd);
         } else {
             popBody.innerHTML = head + warn + '<div id="kxPopAct"></div>' + more + popBtns(false, rd);
@@ -414,7 +497,8 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
     document.getElementById('kxCamClose').addEventListener('click', camClose);
     document.getElementById('kxSnap').addEventListener('click', snap);
     render();
-    loadPhotos(items);
+    renderNear();
+    loadPhotos(items.concat(NEAR));
 })();
 </script>
 @endsection
