@@ -1,0 +1,91 @@
+# 2026-12-15: a shelf count opened before a record was listed on Discogs saved
+# after the move and put the store copy back (MC Breed: hollywood 0 -> 1).
+# Finds every Discogs move followed by a count that raised that store's stock,
+# and (commit=yes) takes the re-added copies back off. Dry run by default.
+name: Fix Discogs count overwrites
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "yes = fix stock (default: list only)"
+        required: false
+        default: "no"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Find + fix
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          FIX_COMMIT: ${{ github.event.inputs.commit }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: FIX_COMMIT
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            FIX_COMMIT="$FIX_COMMIT" php artisan tinker --no-ansi <<'PHP'
+            $commit = getenv('FIX_COMMIT') === 'yes';
+            $locName = \DB::table('business_locations')->pluck('name', 'id')->all();
+            $moves = \DB::table('transactions as t')->join('transaction_sell_lines as l', 'l.transaction_id', '=', 't.id')
+              ->where('t.type', 'sell_transfer')->where(function ($q) { $q->where('t.additional_notes', 'like', 'Listed on Discogs%')->orWhere('t.additional_notes', 'like', 'Shelf count: on Discogs%'); })
+              ->orderBy('t.id')->get(['t.id', 't.location_id', 't.created_at', 'l.product_id', 'l.variation_id', 'l.quantity']);
+            echo "Discogs moves: " . count($moves) . "\n";
+            $fixed = 0; $found = 0; $seen = [];
+            foreach ($moves as $m) {
+              $key = $m->product_id . ':' . $m->location_id; if (isset($seen[$key])) continue;
+              $ln = $locName[$m->location_id] ?? '';
+              $up = 0;
+              foreach (\DB::table('activity_log')->where('subject_id', $m->product_id)->where('subject_type', 'like', '%Product%')->where('description', 'stock_changed')
+                ->where('created_at', '>=', $m->created_at)->orderBy('id')->get(['properties', 'created_at']) as $a) {
+                $note = (string) (json_decode($a->properties, true)['update_note'] ?? '');
+                if (preg_match('/bin count: ' . preg_quote($ln, '/') . ': ([\d.]+) -> ([\d.]+)/', $note, $mm) && (float) $mm[2] > (float) $mm[1]) { $up += (float) $mm[2] - (float) $mm[1]; $when = $a->created_at; }
+              }
+              if ($up <= 0) continue;
+              $seen[$key] = true; $found++;
+              $now = (float) \DB::table('variation_location_details')->where('variation_id', $m->variation_id)->where('location_id', $m->location_id)->sum('qty_available');
+              $sold = (float) \DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->where('t.type', 'sell')->where('t.status', 'final')
+                ->where('t.location_id', $m->location_id)->where('l.product_id', $m->product_id)->where('t.created_at', '>=', $m->created_at)->sum('l.quantity');
+              $to = max(0, $now - $up);
+              $name = \DB::table('products')->where('id', $m->product_id)->value(\DB::raw("CONCAT(COALESCE(artist,''),' - ',name)"));
+              echo "p{$m->product_id} {$name} | {$ln}: moved {$m->quantity} to Discogs {$m->created_at}, count re-added {$up} at {$when}, sold since {$sold} | now {$now} -> " . ($now > 0 ? $to : 'nothing to fix') . "\n";
+              if ($commit && $now > 0 && $to < $now) {
+                \DB::table('variation_location_details')->where('variation_id', $m->variation_id)->where('location_id', $m->location_id)->update(['qty_available' => $to, 'updated_at' => now()]);
+                try { $p = \App\Product::find($m->product_id); activity()->performedOn($p)->withProperties(['update_note' => $p->name . ' - Discogs move undone by a later shelf count, fixed: ' . $ln . ': ' . $now . ' -> ' . $to])->log('stock_changed'); } catch (\Throwable $e) {}
+                try { (new \App\Services\NivessaStockNotifier())->push([(int) $m->product_id]); } catch (\Throwable $e) {}
+                $fixed++;
+              }
+            }
+            echo "found {$found}, fixed {$fixed}" . ($commit ? '' : ' (dry run)') . "\n";
+            PHP

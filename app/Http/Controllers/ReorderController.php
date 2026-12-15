@@ -401,6 +401,20 @@ class ReorderController extends Controller
 
         // Also make the ERP stock match the count (single-entry rows only).
         $erp = ['updated' => false, 'note' => ''];
+        // Stock went down after the count page was opened (Jon 12/15: MC Breed was listed on
+        // Discogs and moved out at 13:34, then a count opened earlier saved "0 -> 1" at 13:35).
+        // Copies sold or moved out since then are not added back: count minus what left.
+        if ($raw !== '' && is_numeric($request->input('erp_seen'))) {
+            $seen = (float) $request->input('erp_seen');
+            $nowQty = (float) \DB::table('variation_location_details')->where('product_id', $pid)->where('location_id', $locationId)->sum('qty_available');
+            if ($nowQty < $seen - 0.01) {
+                $left = (int) round($seen - $nowQty);
+                $adj = max(0, (int) $raw - $left);
+                \Log::info('Shelf count adjusted for stock that left after the page opened', ['product_id' => $pid, 'location_id' => $locationId, 'counted' => (int) $raw, 'seen' => $seen, 'now' => $nowQty, 'applied' => $adj]);
+                $raw = (string) $adj;
+                $erp['left_since_open'] = $left;
+            }
+        }
         if ($raw !== '') {
             if (!auth()->user()->can('product.update')) {
                 $erp['note'] = 'no permission to change ERP stock';

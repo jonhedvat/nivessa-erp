@@ -128,6 +128,7 @@
     <div id="scList"></div>
     <div class="sc-h" id="scExtraH" style="display:none;">Found here but the ERP had it somewhere else</div>
     <div id="scExtra"></div>
+    <div class="sc-small" id="scOnDg" style="display:none;margin-top:14px;color:#555;"></div>
     <div id="scSummary"></div>
 </div>
 <div class="sc-bottom"><span class="sc-small" id="scProg" style="align-self:center;"></span><button class="sc-btn" id="scFinish" type="button">Done: save, next bin</button></div>
@@ -140,6 +141,9 @@
     var csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     var LOC = {{ (int) $loc }}, KIND = @json($kind), CAN_ADD = {{ auth()->user()->can('product.create') ? 'true' : 'false' }}, CAN_EDIT = {{ auth()->user()->can('product.update') ? 'true' : 'false' }};
     var items = @json($items);
+    // Already moved to Discogs Warehouse (Jon 12/15): not in the store bins, so off the count list.
+    var onDiscogs = items.filter(function (i) { return i.dg && i.dg.wh > 0; });
+    items = items.filter(function (i) { return !(i.dg && i.dg.wh > 0); });
     var GENRES = @json($genres), SUB = {{ (int) $sub }}, VINYL = @json($vinylCats ?? []), POSTER = @json($posterCats ?? []);
     var BIN_KEY = @json($binKey), BIN_LABEL = @json($binLabel);
     var DG_LOC = @json($dgLocName ?? '');
@@ -179,7 +183,6 @@
         if (!i.dg || !(i.erp > 0)) return '';
         var where = i.dg.kallax ? ' (' + esc(i.dg.kallax) + ')' : '';
         // Discogs copy already moved out (Jon 12/15): this is a second, separate copy, so count it like any other.
-        if (i.dg.wh > 0) return '<div class="sc-small" style="color:#555;">Another copy is on Discogs' + where + ', already moved to ' + esc(DG_LOC || 'Discogs Warehouse') + '. This one is a separate store copy: count it as usual.</div>';
         // Button names the kallax (Jon 12/15): "Move to PICO30". Found in the bin? Take it there, then tap. Not here? It's likely already there: tap.
         return '<div class="sc-small sc-dg">' + (i.dg.listed ? 'Listed on Discogs' : 'Has a Discogs kallax') + where + ', but the ERP still has it in this store.'
             + ' Found it here? Take it to ' + (i.dg.kallax ? esc(i.dg.kallax) : 'its kallax') + ' and tap below. Not here? It is probably already there: tap below.</div>'
@@ -762,9 +765,13 @@
             var x = all[i++];
             msg.textContent = 'Saving ' + i + ' of ' + all.length + '...';
             fetch('/reports/reorder/count', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
-                body: JSON.stringify({ product_id: x.id, qty: String(count[x.id] || 0), location_id: LOC, bin_key: BIN_KEY, bin: BIN_LABEL }) })
+                body: JSON.stringify(Object.assign({ product_id: x.id, qty: String(count[x.id] || 0), location_id: LOC, bin_key: BIN_KEY, bin: BIN_LABEL }, byId[x.id] && byId[x.id].erp != null ? { erp_seen: byId[x.id].erp } : {})) })
                 .then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) failed.push(x); next(); }, function () { failed.push(x); next(); });
         })();
+    }
+    if (onDiscogs.length) {
+        var od = document.getElementById('scOnDg'); od.style.display = '';
+        od.innerHTML = '<b>Not on this list (moved to ' + esc(DG_LOC || 'Discogs Warehouse') + '):</b> ' + onDiscogs.map(function (i) { return esc(label(i)) + (i.dg.kallax ? ' (' + esc(i.dg.kallax) + ')' : ''); }).join(', ') + '. Found one in this bin anyway? Take it to its kallax.';
     }
     render();
 })();
