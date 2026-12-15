@@ -130,6 +130,8 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
     var KEY = @json($key), KX = @json($label), LOC = {{ (int) $loc }}, BIN_KEY = @json($binKey), BIN_LABEL = @json('Kallax ' . $label);
     var items = @json($items), PH = {}, busy = {};
     var NEAR = @json($nearMissing ?? []), nearBusy = false;
+    // "FL82-FL88" next to this kallax, or "the kallaxes next to it" for named ones (ROCK, JAZZ...).
+    var NEAR_SPAN = (function () { var m = /^([A-Z]+)(\d+)$/.exec(KEY); if (!m) return 'the kallaxes next to it'; var n = +m[2]; return m[1] + Math.max(1, n - 3) + '–' + m[1] + (n + 3); })();
     function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
     function d8(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] : ''; }
     function d8y(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : ''; }
@@ -176,10 +178,11 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
     function nearCanHere(x) { return x.from === KEY || CAN_REMOVE; }
     function renderNear() {
         var box = document.getElementById('kxNear');
-        if (!NEAR.length) { box.innerHTML = ''; return; }
+        // Always shown (Jon 12/14: "i dont see anything new"), so staff know the check ran.
+        if (!NEAR.length) { box.innerHTML = '<div class="kx-near" style="background:#F1F7EE;border-color:#2E6B2E"><b>Missing from here and nearby: none.</b> <span class="kx-small">Nothing was marked Not here in ' + esc(KX) + ' or ' + NEAR_SPAN + ' in the last 90 days. When something is, it shows here with a Found here button.</span></div>'; return; }
         var open = NEAR.filter(function (x) { return !x.found; }), canAll = open.filter(nearCanHere);
         box.innerHTML = '<div class="kx-near"><h2>Missing from here and nearby (' + open.length + ')</h2>'
-            + '<div class="kx-small">Saved as Not here in the last 90 days in ' + esc(KX) + ' or the kallaxes next to it, and not found since. Found one? Tap <b>Found here</b>: it goes back in ERP stock and back on sale on Discogs, filed in ' + esc(KX) + '. Records that shifted together: tick them and tap Found all ticked.</div>'
+            + '<div class="kx-small">Saved as Not here in the last 90 days in ' + esc(KX) + ' or ' + NEAR_SPAN + ', and not found since. Found one? Tap <b>Found here</b>: it goes back in ERP stock and back on sale on Discogs, filed in ' + esc(KX) + '. Records that shifted together: tick them and tap Found all ticked.</div>'
             + NEAR.map(function (x, n) {
                 var bits = []; if (x.nsku) bits.push('#' + esc(x.nsku)); if (x.price != null) bits.push('<b>$' + Number(x.price).toFixed(2) + '</b>');
                 var act = x.found ? '<div class="kx-st" style="color:#2E6B2E">' + esc(x.found) + '</div>'
