@@ -422,6 +422,33 @@ class Kernel extends ConsoleKernel
         })->everyMinute()->name('covers-barcode-list-20261214')
           ->when(function () { return \Illuminate\Support\Facades\Cache::add('covers-barcode-list-20261214', 1, now()->addDays(30)); });
 
+        // One-time (12/14/26): what Discogs returns for the barcodes of new
+        // products still without a cover. Read-only diagnostic.
+        $schedule->call(function () {
+            $rows = \Illuminate\Support\Facades\DB::table('products')
+                ->where(function ($q) { $q->whereNull('image')->orWhere('image', ''); })
+                ->whereRaw("sku REGEXP '^[0-9]{12,13}$'")
+                ->where('created_at', '>=', now()->subDays(30))
+                ->orderByDesc('id')->limit(30)->get(['id', 'name', 'sku', 'business_id']);
+            $out = [];
+            foreach ($rows as $r) {
+                $svc = new \App\Services\DiscogsService($r->business_id);
+                if (!$svc->isConfigured()) { $out[] = '#' . $r->id . ' no Discogs token for business ' . $r->business_id; continue; }
+                $e = \App\Services\DistributorCovers::ean13($r->sku);
+                $upc = substr($e, 0, 1) === '0' ? substr($e, 1) : $e;
+                $res = $svc->searchByBarcode($upc);
+                usleep(1200000);
+                if (!empty($res['error'])) { $out[] = '#' . $r->id . ' ' . $r->name . ' | Discogs error: ' . $res['message']; continue; }
+                $hits = [];
+                foreach (array_slice((array) ($res['data']->results ?? []), 0, 2) as $h) {
+                    $hits[] = ($h->title ?? '?') . ' [release ' . ($h->id ?? '?') . ($h->cover_image ?? '' ? ', has image' : ', no image') . ']';
+                }
+                $out[] = '#' . $r->id . ' ' . $r->name . ' (' . $r->sku . ') => ' . ($hits ? implode(' ; ', $hits) : 'no Discogs match');
+            }
+            \App\Services\DistributorInvoiceIntake::slack('Product photos: Discogs barcode check (' . count($out) . '):' . "\n- " . implode("\n- ", $out));
+        })->everyMinute()->name('covers-discogs-check-20261214')->runInBackground()
+          ->when(function () { return \Illuminate\Support\Facades\Cache::add('covers-discogs-check-20261214', 1, now()->addDays(30)); });
+
         $schedule->command('collectibles:import')
             ->weeklyOn(1, '04:00')
             ->timezone('America/Los_Angeles')
