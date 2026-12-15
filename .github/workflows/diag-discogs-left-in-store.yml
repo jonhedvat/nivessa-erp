@@ -1,0 +1,83 @@
+# Read-only (2026-12-15): Discogs-listed records still showing in a store's stock.
+name: Diag Discogs left in store
+
+on:
+  workflow_dispatch:
+    inputs:
+      product_id:
+        description: "Product id to trace"
+        required: false
+        default: "147855"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Trace
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          PID: ${{ github.event.inputs.product_id }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: PID
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            PID="$PID" php artisan tinker --no-ansi <<'PHP'
+            $pid = (int) getenv('PID');
+            echo "== locations\n"; foreach (\DB::table('business_locations')->get(['id','name','is_active']) as $l) echo "{$l->id} {$l->name} active={$l->is_active}\n";
+            $p = \DB::table('products')->where('id',$pid)->first();
+            echo "== product\n"; foreach (['id','name','artist','sku','bin_position','listing_location','discogs_listing_id','listing_status','discogs_release_id','created_at','updated_at'] as $c) echo "$c=" . ($p->$c ?? '') . "\n";
+            echo "== variations\n"; foreach (\DB::table('variations')->where('product_id',$pid)->get(['id','sub_sku','deleted_at']) as $v) echo "{$v->id} {$v->sub_sku} del={$v->deleted_at}\n";
+            echo "== vld\n"; foreach (\DB::table('variation_location_details')->where('product_id',$pid)->get() as $r) echo "loc={$r->location_id} var={$r->variation_id} qty={$r->qty_available} upd={$r->updated_at}\n";
+            echo "== product_locations\n"; foreach (\DB::table('product_locations')->where('product_id',$pid)->get() as $r) echo "loc={$r->location_id}\n";
+            if (\Schema::hasTable('discogs_erp_listings')) { echo "== discogs_erp_listings\n"; foreach (\DB::table('discogs_erp_listings')->where('product_id',$pid)->get() as $r) echo json_encode($r) . "\n"; }
+            if (\Schema::hasTable('kallax_moves')) { echo "== kallax_moves\n"; foreach (\DB::table('kallax_moves')->where('product_id',$pid)->get() as $r) echo json_encode($r) . "\n"; }
+            echo "== transactions touching it\n";
+            foreach (\DB::table('transaction_sell_lines as l')->join('transactions as t','t.id','=','l.transaction_id')->where('l.product_id',$pid)->get(['t.id','t.type','t.status','t.location_id','t.created_at','l.quantity','t.additional_notes']) as $t) echo "SELL t{$t->id} {$t->type} {$t->status} loc={$t->location_id} {$t->created_at} q={$t->quantity} " . mb_substr((string)$t->additional_notes,0,140) . "\n";
+            foreach (\DB::table('purchase_lines as l')->join('transactions as t','t.id','=','l.transaction_id')->where('l.product_id',$pid)->get(['t.id','t.type','t.status','t.location_id','t.created_at','l.quantity','t.additional_notes']) as $t) echo "PUR t{$t->id} {$t->type} {$t->status} loc={$t->location_id} {$t->created_at} q={$t->quantity} " . mb_substr((string)$t->additional_notes,0,140) . "\n";
+            foreach (\DB::table('stock_adjustment_lines as l')->join('transactions as t','t.id','=','l.transaction_id')->where('l.product_id',$pid)->get(['t.id','t.location_id','t.created_at','l.quantity']) as $t) echo "ADJ t{$t->id} loc={$t->location_id} {$t->created_at} q={$t->quantity}\n";
+            echo "== activity log\n";
+            foreach (\DB::table('activity_log')->where('subject_id',$pid)->where('subject_type','like','%Product%')->orderBy('id')->get(['id','description','properties','created_at','causer_id']) as $a) echo "{$a->created_at} {$a->description} by={$a->causer_id} " . mb_substr((string)$a->properties,0,300) . "\n";
+            // Same title as a separate product?
+            echo "== same title products\n";
+            foreach (\DB::table('products')->where('name', $p->name)->get(['id','sku','listing_location','discogs_listing_id','created_at']) as $o) { $q = \DB::table('variation_location_details')->where('product_id',$o->id)->get(['location_id','qty_available'])->map(function($x){return $x->location_id.':'.$x->qty_available;})->implode(','); echo "{$o->id} {$o->sku} {$o->listing_location} dg={$o->discogs_listing_id} {$o->created_at} vld={$q}\n"; }
+            // Scale: in-store stock that also has Discogs WH stock or live listing.
+            $dg = (int) \DB::table('business_locations')->where('name','like','%Discogs%')->orderBy('id')->value('id');
+            echo "== dgLoc=$dg\n";
+            $both = \DB::table('variation_location_details as s')->join('variation_location_details as w', function($j) use ($dg){ $j->on('w.variation_id','=','s.variation_id')->where('w.location_id','=',$dg); })
+              ->join('products as p','p.id','=','s.product_id')->where('p.is_inactive',0)
+              ->where('s.location_id','!=',$dg)->where('s.qty_available','>',0)->where('w.qty_available','>',0)->count();
+            echo "variations with qty at a store AND at Discogs WH: $both\n";
+            echo "== recent Discogs-button transfers\n";
+            foreach (\DB::table('transactions')->where('type','sell_transfer')->where('additional_notes','like','%Discogs%')->orderBy('id','desc')->limit(15)->get(['id','location_id','created_at','additional_notes']) as $t) echo "t{$t->id} from={$t->location_id} {$t->created_at} " . mb_substr($t->additional_notes,0,140) . "\n";
+            PHP
