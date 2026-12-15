@@ -57,8 +57,10 @@ jobs:
             <?php
             $refs = array_filter(array_map('trim', explode(',', (string) getenv('REFS'))));
             $locName = \DB::table('business_locations')->pluck('name', 'id')->all();
-            $ts = \DB::table('transactions')->whereIn('ref_no', $refs)->get(['id', 'ref_no', 'location_id', 'created_at', 'contact_id']);
-            foreach ($ts as $t) echo "PO {$t->ref_no} t{$t->id} " . ($locName[$t->location_id] ?? $t->location_id) . " {$t->created_at}\n";
+            $ts = \DB::table('transactions')->whereIn('ref_no', $refs)->get(['id', 'ref_no', 'location_id', 'created_at', 'contact_id', 'created_by', 'additional_notes', 'updated_at']);
+            foreach ($ts as $t) { $u = \DB::table('users')->where('id', $t->created_by)->first(['first_name', 'last_name']); $c = \DB::table('contacts')->where('id', $t->contact_id)->first(['name', 'mobile']);
+              $al = \DB::table('activity_log')->where('subject_id', $t->id)->where('subject_type', 'like', '%Transaction%')->get(['description', 'causer_id', 'created_at'])->map(function ($a) { $n = \DB::table('users')->where('id', $a->causer_id)->value('first_name'); return $a->created_at . ' ' . $a->description . ' by ' . $n; })->implode('; ');
+              echo "PO {$t->ref_no} t{$t->id} " . ($locName[$t->location_id] ?? $t->location_id) . " {$t->created_at} by " . trim(($u->first_name ?? '?') . ' ' . ($u->last_name ?? '')) . " (user {$t->created_by}) supplier " . ($c->name ?? '?') . " notes=" . mb_substr((string) $t->additional_notes, 0, 120) . " log: {$al}\n"; }
             $pids = \DB::table('purchase_lines')->whereIn('transaction_id', $ts->pluck('id'))->pluck('product_id')->unique()->values()->all();
             $first = $ts->min('created_at');
             foreach ($pids as $pid) {
