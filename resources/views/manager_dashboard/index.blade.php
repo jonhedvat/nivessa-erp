@@ -349,7 +349,7 @@
                 b.addEventListener('click', function () {
                     var re = b.getAttribute('data-match') === 'cd' ? /\bcds?\b|compact dis/i : /vinyl/i, vals = [];
                     document.querySelectorAll('#sec-rules input[type=checkbox]').forEach(function (c) {
-                        if (c.value.indexOf('new:') === 0 && re.test(c.parentNode.textContent.replace('New arrivals:', ''))) { vals.push(c.value); }
+                        if (c.value.indexOf('new:') === 0 && re.test(c.parentNode.textContent.replace('New arrivals:', '')) && !/clearance/i.test(c.parentNode.textContent)) { vals.push(c.value); }
                     });
                     document.getElementById('sec-id').value = '';
                     document.getElementById('sec-name').value = b.getAttribute('data-name');
