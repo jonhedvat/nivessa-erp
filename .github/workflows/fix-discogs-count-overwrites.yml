@@ -55,7 +55,8 @@ jobs:
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
-            FIX_COMMIT="$FIX_COMMIT" php artisan tinker --no-ansi <<'PHP'
+            cat > /tmp/fix_dg_overwrites.php <<'PHPFILE'
+            <?php
             $commit = getenv('FIX_COMMIT') === 'yes';
             $locName = \DB::table('business_locations')->pluck('name', 'id')->all();
             $moves = \DB::table('transactions as t')->join('transaction_sell_lines as l', 'l.transaction_id', '=', 't.id')
@@ -88,4 +89,19 @@ jobs:
               }
             }
             echo "found {$found}, fixed {$fixed}" . ($commit ? '' : ' (dry run)') . "\n";
-            PHP
+            // Also: every record with copies both at a store and in Discogs Warehouse (same copy twice?).
+            $dg = (int) \DB::table('business_locations')->where('name', 'like', '%Discogs%')->orderBy('id')->value('id');
+            $both = \DB::table('variation_location_details as s')->join('variation_location_details as w', function ($j) use ($dg) { $j->on('w.variation_id', '=', 's.variation_id')->where('w.location_id', '=', $dg); })
+              ->join('products as p', 'p.id', '=', 's.product_id')->where('p.is_inactive', 0)->where('s.location_id', '!=', $dg)->where('s.qty_available', '>', 0)->where('w.qty_available', '>', 0)
+              ->get(['p.id', 'p.artist', 'p.name', 'p.listing_location', 's.location_id', 's.qty_available as sq', 'w.qty_available as wq']);
+            echo "\n== store AND Discogs Warehouse: " . count($both) . "\n";
+            foreach ($both as $b) {
+              $last = \DB::table('activity_log')->where('subject_id', $b->id)->where('subject_type', 'like', '%Product%')->where('description', 'stock_changed')->orderBy('id', 'desc')->value('properties');
+              $mv = \DB::table('transactions as t')->join('transaction_sell_lines as l', 'l.transaction_id', '=', 't.id')->where('t.type', 'sell_transfer')->where('l.product_id', $b->id)->where('t.location_id', $b->location_id)->orderBy('t.id', 'desc')->value('t.created_at');
+              $pur = \DB::table('purchase_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->where('l.product_id', $b->id)->where('t.location_id', '!=', $dg)->whereIn('t.type', ['purchase', 'opening_stock'])->sum('l.quantity');
+              echo "BOTH p{$b->id} {$b->artist} - {$b->name} | " . ($locName[$b->location_id] ?? $b->location_id) . "={$b->sq} DiscogsWH={$b->wq} kallax={$b->listing_location} | bought into stores={$pur} | last move out=" . ($mv ?: '-') . " | last change=" . mb_substr((string) (json_decode((string) $last, true)['update_note'] ?? ''), 0, 90) . "\n";
+            }
+            
+            PHPFILE
+            echo "require '/tmp/fix_dg_overwrites.php';" | FIX_COMMIT="$FIX_COMMIT" php artisan tinker --no-ansi
+            rm -f /tmp/fix_dg_overwrites.php
