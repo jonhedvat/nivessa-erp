@@ -1,0 +1,79 @@
+# Read-only (2026-12-15): every item on one or more purchases with its stock per
+# location, bin, kallax, and what sold since.
+name: Diag purchase item locations
+
+on:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: "Purchase reference numbers, comma separated"
+        required: true
+        default: "PO2026/8420,PO2026/8421"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Run
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          REFS: ${{ github.event.inputs.refs }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: REFS
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/po_locs.php <<'PHPFILE'
+            <?php
+            $refs = array_filter(array_map('trim', explode(',', (string) getenv('REFS'))));
+            $locName = \DB::table('business_locations')->pluck('name', 'id')->all();
+            $ts = \DB::table('transactions')->whereIn('ref_no', $refs)->get(['id', 'ref_no', 'location_id', 'created_at', 'contact_id']);
+            foreach ($ts as $t) echo "PO {$t->ref_no} t{$t->id} " . ($locName[$t->location_id] ?? $t->location_id) . " {$t->created_at}\n";
+            $pids = \DB::table('purchase_lines')->whereIn('transaction_id', $ts->pluck('id'))->pluck('product_id')->unique()->values()->all();
+            $first = $ts->min('created_at');
+            foreach ($pids as $pid) {
+              $p = \DB::table('products')->where('id', $pid)->first(['id', 'sku', 'artist', 'name', 'bin_position', 'listing_location']);
+              $vld = \DB::table('variation_location_details')->where('product_id', $pid)->where('qty_available', '!=', 0)->get(['location_id', 'qty_available'])
+                ->map(function ($x) use ($locName) { return ($locName[$x->location_id] ?? $x->location_id) . ' ' . (float) $x->qty_available; })->implode(', ');
+              $bought = \DB::table('purchase_lines')->whereIn('transaction_id', $ts->pluck('id'))->where('product_id', $pid)->sum('quantity');
+              $sold = \DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->where('t.type', 'sell')->where('t.status', 'final')->where('l.product_id', $pid)->where('t.created_at', '>=', $first)
+                ->get(['t.created_at', 't.location_id', 'l.quantity'])->map(function ($x) use ($locName) { return substr($x->created_at, 5, 5) . ' ' . ($locName[$x->location_id] ?? $x->location_id) . ' x' . (float) $x->quantity; })->implode('; ');
+              $moves = \DB::table('transactions as t')->join('transaction_sell_lines as l', 'l.transaction_id', '=', 't.id')->where('t.type', 'sell_transfer')->where('l.product_id', $pid)
+                ->get(['t.created_at', 't.location_id', 'l.quantity'])->map(function ($x) use ($locName) { return substr($x->created_at, 5, 5) . ' from ' . ($locName[$x->location_id] ?? $x->location_id) . ' x' . (float) $x->quantity; })->implode('; ');
+              $counts = \DB::table('activity_log')->where('subject_id', $pid)->where('subject_type', 'like', '%Product%')->where('description', 'stock_changed')->pluck('properties')
+                ->map(function ($x) { $n = (string) (json_decode($x, true)['update_note'] ?? ''); return preg_match('/count: (.*)$/', $n, $m) ? $m[1] : null; })->filter()->implode('; ');
+              echo "ITEM\t{$p->sku}\t" . trim(($p->artist ? $p->artist . ' - ' : '') . $p->name) . "\tbought {$bought}\tnow: " . ($vld ?: 'none') . "\tbin: " . ($p->bin_position ?: '-') . "\tkallax: " . ($p->listing_location ?: '-') . "\tsold: " . ($sold ?: '-') . "\tmoves: " . ($moves ?: '-') . "\tcounts: " . ($counts ?: '-') . "\n";
+            }
+            PHPFILE
+            echo "require '/tmp/po_locs.php';" | REFS="$REFS" php artisan tinker --no-ansi
+            rm -f /tmp/po_locs.php
