@@ -7243,9 +7243,15 @@ class ProductController extends Controller
                         'sleeve_condition' => $sleeve,
                         'location' => $location,
                         'comments' => $defaultComments,
+                        // Now -> after box in the popup (Jon 12/15): where the copy is today.
+                        'bin' => trim((string) ($product->bin_position ?? '')),
+                        'kallax' => trim((string) ($product->listing_location ?? '')),
                     ],
                     'stores' => $stores,
                     'discogs_location' => $discogsLoc->name ?? null,
+                    // Copies already in Discogs Warehouse + live ERP listings: listing the same record again makes 2 copies.
+                    'discogs_qty' => ($discogsLoc && $variation) ? (float) DB::table('variation_location_details')->where('variation_id', $variation->id)->where('location_id', $discogsLoc->id)->sum('qty_available') : 0,
+                    'live_listings' => \Schema::hasTable('discogs_erp_listings') ? (int) DB::table('discogs_erp_listings')->where('product_id', $product->id)->where('status', 'live')->count() : 0,
                     'msg' => 'Missing ' . implode(', ', str_replace(['discogs_release_id', 'condition', 'store'], ['Discogs release ID', 'media grade', 'which store'], $missing)) . ' — fill it in and list again.'
                 ]);
             }

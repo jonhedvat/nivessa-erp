@@ -2224,6 +2224,13 @@
                     + '<p class="help-block" id="discogs_qty_help">Discogs makes one listing per copy. Each copy moves from that store to ' + esc(result.discogs_location || 'Discogs Warehouse') + ' in the ERP.</p></div>';
             }
 
+            // Already in Discogs Warehouse (Jon 12/15: don't make 2 copies of one record).
+            var dgName = result.discogs_location || 'Discogs Warehouse';
+            var dgQty = +result.discogs_qty || 0;
+            var dgAlready = dgQty > 0 ? '<div class="alert alert-warning" style="padding:8px 12px;"><strong>' + dgQty + ' cop' + (dgQty === 1 ? 'y is' : 'ies are') + ' already in ' + esc(dgName) + '</strong>'
+                + (p.kallax ? ' (kallax ' + esc(p.kallax) + ')' : '') + (result.live_listings ? ', ' + result.live_listings + ' live on Discogs' : '')
+                + '. If the record in your hand is that one, don\'t list it again: that makes 2 copies in the ERP.</div>' : '';
+
             $('#discogs_listing_modal').remove();
             var html = ''
                 + '<div class="modal fade" id="discogs_listing_modal" tabindex="-1" role="dialog">'
@@ -2234,7 +2241,9 @@
                 + '<p><strong>' + esc(p.name) + '</strong>' + (p.sku ? ' <span class="text-muted">(' + esc(p.sku) + ')</span>' : '') + '</p>'
                 + ($link.data('listed') ? '<p class="text-warning">This release is already on Discogs. Saving makes another live listing.</p>' : '')
                 + (needsStore ? '' : '<p class="text-muted">Check the details. Changes are saved to the product and it lists right away.</p>')
+                + dgAlready
                 + storeHtml
+                + '<div id="discogs_move_box" style="border:2px solid #1D4ED8;border-radius:8px;padding:10px 12px;margin-bottom:14px;background:#F5F8FF;"></div>'
                 + '<div class="form-group"><label>Discogs release ID or URL' + star('discogs_release_id') + '</label>'
                 + '<input type="text" class="form-control" id="discogs_in_release" placeholder="e.g. 1873085 or https://www.discogs.com/release/1873085" value="' + esc(p.discogs_release_id || '') + '">'
                 + '<p class="help-block">Wrong pressing? Paste the right release ID or URL here. '
@@ -2289,6 +2298,26 @@
             };
             $(document).off('change.dgqty').on('change.dgqty', 'input[name="discogs_in_store"]', syncQtyMax);
             syncQtyMax();
+            // Now -> after (Jon 12/15): where the copy is in the ERP today and where it will be after listing.
+            var moveBox = function() {
+                var $st = $('input[name="discogs_in_store"]:checked');
+                var st = null; stores.forEach(function(x) { if (String(x.id) === String($st.val())) st = x; });
+                var q = needsStore ? (parseInt($('#discogs_in_qty').val(), 10) || 1) : 0;
+                var to = $.trim($('#discogs_in_location').val());
+                var now = '', after = '';
+                if (needsStore) {
+                    now = st ? '<strong>' + esc(st.name) + '</strong> (' + (+st.qty) + ' in stock' + (p.bin ? ', bin ' + esc(p.bin) : '') + ')' : '<span class="text-danger">pick the store above</span>';
+                    if (dgQty > 0) now += ' + ' + dgQty + ' in ' + esc(dgName);
+                    after = '<strong>' + esc(dgName) + '</strong>' + (to ? ', location <strong>' + esc(to) + '</strong>' : ' <span class="text-danger">(type the new location below)</span>')
+                        + (st ? '. ' + esc(st.name) + ' goes ' + (+st.qty) + ' &rarr; ' + Math.max(0, (+st.qty) - q) + '.' : '');
+                } else {
+                    now = dgQty > 0 ? '<strong>' + esc(dgName) + '</strong> (' + dgQty + (p.kallax ? ', kallax ' + esc(p.kallax) : '') + ')' : (stores.length ? esc(stores.map(function(x) { return x.name; }).join(', ')) : 'no store stock in the ERP');
+                    after = 'No stock moves. Only the Discogs listing is made' + (to ? ', location <strong>' + esc(to) + '</strong>' : '') + '.';
+                }
+                $('#discogs_move_box').html('<div><span class="text-muted">Now in the ERP:</span> ' + now + '</div><div style="margin-top:4px;"><span class="text-muted">After listing:</span> ' + after + '</div>');
+            };
+            $(document).off('change.dgmove input.dgmove').on('change.dgmove input.dgmove', 'input[name="discogs_in_store"], #discogs_in_qty, #discogs_in_location', moveBox);
+            moveBox();
             $('#discogs_listing_modal').modal('show');
         }
 
