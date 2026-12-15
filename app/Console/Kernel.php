@@ -409,6 +409,19 @@ class Kernel extends ConsoleKernel
             ->timezone('America/Los_Angeles')
             ->withoutOverlapping(60);
 
+        // One-time (12/14/26): post barcodes of new products still without a
+        // cover so they can be looked up by hand. Read-only.
+        $schedule->call(function () {
+            $rows = \Illuminate\Support\Facades\DB::table('products')
+                ->where(function ($q) { $q->whereNull('image')->orWhere('image', ''); })
+                ->whereRaw("sku REGEXP '^[0-9]{12,13}$'")
+                ->where('created_at', '>=', now()->subDays(30))
+                ->orderByDesc('id')->limit(40)->get(['id', 'name', 'sku', 'created_at']);
+            $lines = $rows->map(function ($r) { return '#' . $r->id . ' ' . $r->name . ' | barcode ' . $r->sku . ' | added ' . substr((string) $r->created_at, 0, 10); })->all();
+            \App\Services\DistributorInvoiceIntake::slack('Product photos: barcodes of new products still without a cover (' . count($lines) . '):' . "\n- " . implode("\n- ", $lines));
+        })->everyMinute()->name('covers-barcode-list-20261214')
+          ->when(function () { return \Illuminate\Support\Facades\Cache::add('covers-barcode-list-20261214', 1, now()->addDays(30)); });
+
         $schedule->command('collectibles:import')
             ->weeklyOn(1, '04:00')
             ->timezone('America/Los_Angeles')
