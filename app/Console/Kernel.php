@@ -206,6 +206,11 @@ class Kernel extends ConsoleKernel
         $schedule->command('nivessa:discogs-erp-listings --commit')
             ->everyTenMinutes()
             ->withoutOverlapping(30);
+        // Used records linked to Discogs keep their copy only in Discogs Warehouse,
+        // never a store copy too (Jon 12/15: MC Breed / Bongripper showed 2 of 1 record).
+        $schedule->command('nivessa:discogs-linked-to-warehouse --commit')
+            ->everyTenMinutes()
+            ->withoutOverlapping(20);
         // eBay: orders for items listed with the ERP +List button become ERP
         // sales (copy leaves stock), then eBay quantity follows ERP stock so an
         // item sold in a store/online can't sell again on eBay (12/3).
