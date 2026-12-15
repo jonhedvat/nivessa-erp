@@ -29,7 +29,14 @@
 .kx-b:disabled { opacity: .6; }
 .kx-st { font-weight: 700; font-size: 13px; margin-top: 4px; }
 .kx-st.bad { color: #8E1B1B; }
-.kx-bottom { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 2px solid #2E6B2E; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 12px; justify-content: center; align-items: center; z-index: 10; }
+.kx-bottom { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 2px solid #2E6B2E; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: center; align-items: center; z-index: 10; }
+.kx-bottom.must { border-top: 4px solid #8E1B1B; background: #FDECEA; }
+.kx-mustnote { flex-basis: 100%; text-align: center; font-size: 14px; font-weight: 700; color: #2E6B2E; }
+.kx-bottom.must .kx-mustnote { color: #8E1B1B; }
+.kx-bottom.must .kx-next { opacity: .45; }
+.kx-must { background: #FDECEA; border: 3px solid #8E1B1B; border-radius: 10px; padding: 10px 12px; margin: 10px 0; color: #5A1010; font-size: 15px; }
+.kx-must b { color: #8E1B1B; }
+.kx-must button { display: block; width: 100%; margin-top: 8px; height: 50px; border: 0; border-radius: 10px; background: #8E1B1B; color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; }
 .kx-next { display: inline-flex; align-items: center; height: 50px; padding: 0 18px; border-radius: 10px; background: #2E6B2E; color: #fff !important; font-weight: 800; font-size: 16px; text-decoration: none !important; }
 #erp-help-launcher { bottom: 130px !important; }
 .kx-add { display: flex; gap: 8px; margin: 10px 0 4px; }
@@ -85,7 +92,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
     <h1>Kallax {{ $label }}</h1>
     <div class="kx-small">{{ ucfirst($locName) }}@if ($pos), kallax {{ $pos }} of {{ $total }}@endif. {{ count($items) }} {{ count($items) == 1 ? 'record' : 'records' }} in the ERP here.@if (!empty($byLast)) Sorted by artist last name.@endif</div>
     <div class="kx-small" style="margin-top:4px;font-size:14px"><b>Median {{ isset($stats['median']) ? '$' . number_format($stats['median'], 2) : '—' }}</b> · <b>Total value ${{ number_format($stats['value'] ?? 0) }}</b> · @if (isset($stats['sold']))<b>{{ number_format($stats['sold']) }} sold</b> on Discogs in the last 12 months @if (isset($stats['sold_all'])) · <b>{{ number_format($stats['sold_all']) }} all time</b>@if (!empty($stats['since'])) (since {{ $stats['since'] }})@endif @endif @else Sold count not available here @endif</div>
-    <div class="kx-how">Go through the photos. Tap <b>Here</b> if the record is in this kallax (saves right away). Tap <b>Not here</b> if it isn't: it turns orange and nothing is saved yet. When you finish the kallax, tap the red <b>Save not here</b> button and check the list. Only then do those records come off ERP stock, nivessa.com and Discogs. Tap Not here again to undo. Records you don't tap are left alone.</div>
+    <div class="kx-how">Go through the photos. Tap <b>Here</b> if the record is in this kallax (saves right away). Tap <b>Not here</b> if it isn't: it turns orange and nothing is saved yet. When you finish the kallax, you must tap the red <b>Save Not here</b> button and check the list. Only then do those records come off ERP stock, nivessa.com and Discogs. Tap Not here again to undo. Records you don't tap are left alone.</div>
     @if (!\App\Http\Controllers\ReorderController::canKallaxRemove())
     <div class="kx-how" style="border-color:#C58A00;background:#FFF6E0">Only admin, Fateen, Clarissa and Nick can mark records <b>Not here</b> (it takes them off Discogs). Tap <b>Here</b> on what you find, and tell one of them which records are missing.</div>
     @endif
@@ -101,6 +108,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
         <span class="kx-small" id="kxSyncMsg">@if (!empty($lastSync))Last sync {{ $lastSync }}@endif</span>
     </div>
     @endif
+    <div id="kxMustTop" class="kx-must" style="display:none"></div>
     <div class="kx-add"><input id="kxAddQ" type="search" placeholder="Record here but not on the list? Scan or type SKU / title" autocomplete="off" enterkeyhint="search"><button type="button" class="kx-cambtn" id="kxCamBtn">Camera</button></div>
     <div id="kxAddRes"></div>
     <div id="kxNear"></div>
@@ -113,7 +121,8 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
     <input type="file" id="kxCamFile" accept="image/*" capture="environment" style="display:none">
     <div class="kx-pop" id="kxPop"><div id="kxPopBody"></div></div>
 </div>
-<div class="kx-bottom">
+<div class="kx-bottom" id="kxBottom">
+    <div class="kx-mustnote" id="kxMustBot"></div>
     <span class="kx-small" id="kxProg"></span>
     <button class="kx-savegone" id="kxSaveGone" type="button" style="display:none"></button>
     @if ($next)<a class="kx-next" id="kxNext" href="/reports/shelf-count/kallax?location_id={{ $loc }}&code={{ urlencode($next['key']) }}">Next: {{ $next['label'] }} &rarr;</a>
@@ -158,7 +167,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
         if (i.erp > 1) bits.push('ERP ' + i.erp + ' copies');
         if (i.added) bits.push('added here');
         var st = i.err ? '<div class="kx-st bad">' + esc(i.err) + '</div>'
-            : (i.state === 'here' ? '<div class="kx-st" style="color:#2E6B2E">Here ✓</div>' : (i.state === 'gone' ? '<div class="kx-st bad">Not here: saved, off ERP stock + Discogs, on Missing list</div>' : i.state === 'pend' ? '<div class="kx-st" style="color:#8A5A00">Not here (not saved yet). Tap Save not here at the bottom.</div>'
+            : (i.state === 'here' ? '<div class="kx-st" style="color:#2E6B2E">Here ✓ saved</div>' : (i.state === 'gone' ? '<div class="kx-st bad">Not here: saved, off ERP stock + Discogs, on Missing list</div>' : i.state === 'pend' ? '<div class="kx-st" style="color:#8E1B1B">Not here: NOT saved yet. Tap Save when you finish this kallax.</div>'
             : ''));
         st = confLine(i) + st;
         return '<div class="kx-item ' + (i.state || '') + '" data-id="' + i.id + '">' + photo(i)
@@ -244,7 +253,23 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
         var done = items.filter(function (i) { return i.state; }).length, gone = items.filter(function (i) { return i.state === 'gone'; }).length, pend = pending().length;
         document.getElementById('kxProg').textContent = done + ' of ' + items.length + ' checked' + (gone ? ', ' + gone + ' not here' : '');
         var sb = document.getElementById('kxSaveGone');
-        sb.style.display = pend ? '' : 'none'; sb.disabled = saving; sb.textContent = saving ? 'Saving...' : 'Save ' + pend + ' not here';
+        sb.style.display = pend ? '' : 'none'; sb.disabled = saving; sb.textContent = saving ? 'Saving...' : 'Save ' + pend + ' Not here (required)';
+        // Must-save prompts, top and bottom (Jon 12/14: Clarissa didn't know if she had to tap the bottom button).
+        var rec = pend + ' record' + (pend === 1 ? '' : 's'), top = document.getElementById('kxMustTop'), bot = document.getElementById('kxMustBot');
+        document.getElementById('kxBottom').classList.toggle('must', pend > 0 || saving);
+        if (saving) {
+            bot.textContent = 'Saving... please stay on this page until it finishes.';
+            top.style.display = ''; top.innerHTML = '<b>Saving your Not here records...</b> Please stay on this page until it finishes.';
+        } else if (pend) {
+            bot.textContent = 'You must save: ' + rec + ' marked Not here ' + (pend === 1 ? 'is' : 'are') + ' not saved yet.';
+            top.style.display = '';
+            top.innerHTML = '<b>Almost done: you must tap Save.</b> You marked ' + rec + ' Not here. ' + (pend === 1 ? 'It is' : 'They are') + ' not saved yet, so nothing has changed: '
+                + (pend === 1 ? 'it is' : 'they are') + ' still in ERP stock and for sale on Discogs. Tap Save when you have checked the whole kallax. You can still tap Not here again to undo one.'
+                + '<button type="button" id="kxMustSave">Save ' + pend + ' Not here now</button>';
+        } else {
+            top.style.display = 'none'; top.innerHTML = '';
+            bot.textContent = done ? 'All taps saved ✓ Nothing else to save here.' : 'Here saves as soon as you tap it.';
+        }
     }
     function loadPhotos(list) {
         var ids = list.map(function (i) { return i.id; }).filter(function (id) { return PH[id] === undefined; });
@@ -271,6 +296,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
         })();
     }
     document.getElementById('kxSaveGone').addEventListener('click', saveGone);
+    document.getElementById('kxMustTop').addEventListener('click', function (e) { if (e.target.id === 'kxMustSave') saveGone(); });
     function leaving(e) {
         var n = pending().length; if (!n) return;
         if (e.type === 'beforeunload') { e.preventDefault(); e.returnValue = ''; return ''; }
