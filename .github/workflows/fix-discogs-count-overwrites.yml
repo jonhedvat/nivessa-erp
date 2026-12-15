@@ -11,6 +11,10 @@ on:
         description: "yes = fix stock (default: list only)"
         required: false
         default: "no"
+      zero:
+        description: "Store copies to zero, product:location pairs (e.g. 13738:2,986:2). Only when the store has exactly 1 and Discogs Warehouse has 1+."
+        required: false
+        default: ""
 
 concurrency:
   group: production-diag
@@ -44,6 +48,7 @@ jobs:
         uses: appleboy/ssh-action@v1.2.0
         env:
           FIX_COMMIT: ${{ github.event.inputs.commit }}
+          FIX_ZERO: ${{ github.event.inputs.zero }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
@@ -51,7 +56,7 @@ jobs:
           port: ${{ steps.flags.outputs.ssh_port }}
           script_stop: false
           command_timeout: 600s
-          envs: FIX_COMMIT
+          envs: FIX_COMMIT,FIX_ZERO
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
@@ -102,6 +107,21 @@ jobs:
               echo "BOTH p{$b->id} {$b->artist} - {$b->name} | " . ($locName[$b->location_id] ?? $b->location_id) . "={$b->sq} DiscogsWH={$b->wq} kallax={$b->listing_location} | bought into stores={$pur} | last move out=" . ($mv ?: '-') . " | last change=" . mb_substr((string) (json_decode((string) $last, true)['update_note'] ?? ''), 0, 90) . "\n";
             }
             
+            // Zero listed store copies (same copy already in Discogs Warehouse). Needs commit=yes.
+            $dgz = (int) \DB::table('business_locations')->where('name', 'like', '%Discogs%')->orderBy('id')->value('id');
+            foreach (array_filter(explode(',', (string) getenv('FIX_ZERO'))) as $pair) {
+              [$zp, $zl] = array_map('intval', explode(':', trim($pair)) + [0, 0]);
+              $p = \App\Product::find($zp); if (!$p || !$zl || $zl === $dgz) { echo "ZERO skip {$pair}\n"; continue; }
+              $sq = (float) \DB::table('variation_location_details')->where('product_id', $zp)->where('location_id', $zl)->sum('qty_available');
+              $wq = (float) \DB::table('variation_location_details')->where('product_id', $zp)->where('location_id', $dgz)->sum('qty_available');
+              $ln = $locName[$zl] ?? $zl;
+              if (abs($sq - 1) > 0.01 || $wq < 1) { echo "ZERO skip p{$zp} {$p->name}: {$ln}={$sq} DiscogsWH={$wq}\n"; continue; }
+              if (!$commit) { echo "ZERO would set p{$zp} {$p->name} {$ln} 1 -> 0 (DiscogsWH={$wq})\n"; continue; }
+              \DB::table('variation_location_details')->where('product_id', $zp)->where('location_id', $zl)->update(['qty_available' => 0, 'updated_at' => now()]);
+              try { activity()->performedOn($p)->withProperties(['update_note' => $p->name . ' - same copy already in Discogs Warehouse, store copy removed: ' . $ln . ': 1 -> 0'])->log('stock_changed'); } catch (\Throwable $e) {}
+              try { (new \App\Services\NivessaStockNotifier())->push([$zp]); } catch (\Throwable $e) {}
+              echo "ZERO done p{$zp} {$p->name} {$ln} 1 -> 0 (DiscogsWH={$wq})\n";
+            }
             PHPFILE
-            echo "require '/tmp/fix_dg_overwrites.php';" | FIX_COMMIT="$FIX_COMMIT" php artisan tinker --no-ansi
+            echo "require '/tmp/fix_dg_overwrites.php';" | FIX_COMMIT="$FIX_COMMIT" FIX_ZERO="$FIX_ZERO" php artisan tinker --no-ansi
             rm -f /tmp/fix_dg_overwrites.php
