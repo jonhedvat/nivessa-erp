@@ -409,13 +409,6 @@ class Kernel extends ConsoleKernel
             ->timezone('America/Los_Angeles')
             ->withoutOverlapping(60);
 
-        // One-time (12/14/26): retry new products without a cover, Discogs included.
-        $schedule->command('products:distributor-covers --days=30 --fresh')
-            ->everyMinute()
-            ->when(function () { return \Illuminate\Support\Facades\Cache::add('distributor-covers:run-once-20261214c', 1, now()->addDays(30)); })
-            ->withoutOverlapping(60)
-            ->runInBackground();
-
         $schedule->command('collectibles:import')
             ->weeklyOn(1, '04:00')
             ->timezone('America/Los_Angeles')
