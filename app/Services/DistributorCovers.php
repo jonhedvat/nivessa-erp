@@ -20,6 +20,10 @@ class DistributorCovers
 {
     const MIN_BYTES = 6000; // AMS's "no image" blank is ~2.1 KB
 
+    /** Set by --fresh: retry barcodes that missed in the last 3 days. */
+    public static $ignoreMissCache = false;
+    protected static $lastLookupFailed = false;
+
     public static function ean13($code)
     {
         $d = preg_replace('/\D/', '', (string) $code);
@@ -67,9 +71,10 @@ class DistributorCovers
         if (!$e) return null;
         // Remember a miss for 3 days so the nightly run stays quick.
         $missKey = 'distributor-covers:fallback-miss:' . $e;
-        if (\Illuminate\Support\Facades\Cache::has($missKey)) return null;
+        if (!self::$ignoreMissCache && \Illuminate\Support\Facades\Cache::has($missKey)) return null;
+        self::$lastLookupFailed = false;
         $found = self::fallbackLookup($e, $name, $businessId);
-        if (!$found) \Illuminate\Support\Facades\Cache::put($missKey, 1, now()->addDays(3));
+        if (!$found && !self::$lastLookupFailed) \Illuminate\Support\Facades\Cache::put($missKey, 1, now()->addDays(3));
         return $found;
     }
 
@@ -110,8 +115,15 @@ class DistributorCovers
             try {
                 $svc = new DiscogsService($businessId);
                 if ($svc->isConfigured()) {
-                    $res = $svc->searchByBarcode($upc);
-                    usleep(1100000); // stay under Discogs' ~60/min
+                    // Other ERP jobs share this Discogs account, so a 429 is common:
+                    // Discogs only clears it after ~60s, so wait it out (twice max).
+                    for ($try = 0; $try < 3; $try++) {
+                        $res = $svc->searchByBarcode($upc);
+                        usleep(1100000); // stay under Discogs' ~60/min
+                        if (empty($res['error']) || stripos((string) ($res['message'] ?? ''), '429') === false) break;
+                        sleep(65);
+                    }
+                    if (!empty($res['error'])) throw new \RuntimeException('Discogs: ' . ($res['message'] ?? 'error'));
                     foreach ((array) (($res['data']->results ?? []) ?: []) as $r) {
                         $t = (string) ($r->title ?? ''); // "Artist - Title"
                         $album = strpos($t, ' - ') !== false ? substr($t, strpos($t, ' - ') + 3) : $t;
@@ -121,7 +133,7 @@ class DistributorCovers
                         if ($b = self::fetchImage($img)) return ['bytes' => $b, 'source' => 'Discogs'];
                     }
                 }
-            } catch (\Throwable $ex) { /* Discogs down: skip */ }
+            } catch (\Throwable $ex) { self::$lastLookupFailed = true; }
         }
         return null;
     }

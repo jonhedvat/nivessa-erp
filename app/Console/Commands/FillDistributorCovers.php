@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 // still have no cover after a few days are posted to the invoice-alert Slack.
 class FillDistributorCovers extends Command
 {
-    protected $signature = 'products:distributor-covers {--days=120 : products created in the last N days} {--limit=1500} {--dry : report only, change nothing} {--no-alert}';
+    protected $signature = 'products:distributor-covers {--days=120 : products created in the last N days} {--limit=1500} {--dry : report only, change nothing} {--no-alert} {--fresh : retry barcodes that found nothing in the last 3 days}';
 
     protected $description = 'Fill missing product photos with the distributor cover (by barcode)';
 
@@ -28,6 +28,7 @@ class FillDistributorCovers extends Command
             ->limit((int) $this->option('limit'))
             ->pluck('id')->map(function ($v) { return (int) $v; })->all();
         $dry = (bool) $this->option('dry');
+        DistributorCovers::$ignoreMissCache = (bool) $this->option('fresh');
         $res = DistributorCovers::fill($ids, $dry);
         $this->info(($dry ? '[dry] ' : '') . count($ids) . ' without a photo; filled ' . count($res['filled']) . ', AMS has none for ' . count($res['missing']) . '.');
         foreach (array_slice($res['filled'], 0, 50) as $f) $this->line('  + #' . $f['id'] . ' ' . $f['name'] . ' [' . ($f['source'] ?? 'AMS') . ']');
