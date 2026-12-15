@@ -285,6 +285,12 @@
                 <input type="hidden" name="store" value="{{ $store }}">
                 <input type="hidden" name="id" id="sec-id" value="">
                 <div style="font-weight:600;margin-bottom:8px;" id="sec-form-title">Add a section</div>
+                <div style="margin:-2px 0 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span class="md-dim" style="font-size:12px;">Quick add:</span>
+                    <button type="button" class="md-pill js-sec-quick" data-name="New arrivals - Vinyl" data-match="vinyl">+ New arrivals - Vinyl</button>
+                    <button type="button" class="md-pill js-sec-quick" data-name="New arrivals - CD" data-match="cd">+ New arrivals - CD</button>
+                    <span class="md-dim" style="font-size:12px;">New arrivals = items barcoded at {{ $storeLabel }} in the last {{ \App\Utils\StoreSections::NEW_DAYS }} days.</span>
+                </div>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;align-items:start;">
                     <div><label class="md-dim" style="font-size:12px;font-weight:500;">Name</label>
                         <input type="text" name="name" id="sec-name" class="md-sel" style="width:100%;" maxlength="80" placeholder="e.g. Used rock" required></div>
@@ -337,6 +343,21 @@
                     document.getElementById('sec-cancel').style.display = '';
                     document.getElementById('sec-delete').style.display = '';
                     document.getElementById('sec-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+            });
+            document.querySelectorAll('.js-sec-quick').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    var re = b.getAttribute('data-match') === 'cd' ? /\bcds?\b|compact dis/i : /vinyl/i, vals = [];
+                    document.querySelectorAll('#sec-rules input[type=checkbox]').forEach(function (c) {
+                        if (c.value.indexOf('new:') === 0 && re.test(c.parentNode.textContent.replace('New arrivals:', ''))) { vals.push(c.value); }
+                    });
+                    document.getElementById('sec-id').value = '';
+                    document.getElementById('sec-name').value = b.getAttribute('data-name');
+                    setVals('sec-rules', vals); setVals('sec-people', []);
+                    document.getElementById('sec-form-title').textContent = 'Add "' + b.getAttribute('data-name') + '" - pick who is on it, then Save';
+                    document.getElementById('sec-cancel').style.display = '';
+                    document.getElementById('sec-delete').style.display = 'none';
+                    document.getElementById('sec-people').scrollIntoView({ behavior: 'smooth', block: 'center' });
                 });
             });
             document.getElementById('sec-cancel').addEventListener('click', function () {

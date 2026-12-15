@@ -25,6 +25,7 @@ class StoreSections
     const CACHE_SECONDS = 600;
     const TARGET_WEEKS = 8;   // under this many weeks of stock = running low
     const STALE_DAYS = 180;   // in stock this long with no sale here = sitting
+    const NEW_DAYS = 14;      // "New arrivals" = barcoded at the store this recently
 
     /** Normalize any store key ('hw', 'hollywood', 'pico') to 'hollywood' / 'pico'. */
     public static function storeKey($store)
@@ -131,7 +132,13 @@ class StoreSections
                 $kids[(int) $r->parent_id][] = $r;
             }
         }
+        // New arrivals (Sarah 2026-12-14): a whole format, only items
+        // barcoded at the section's store in the last NEW_DAYS days, so
+        // someone can own the "New arrivals - Vinyl" / "- CD" bins.
         $out = [];
+        foreach ($parents as $pid => $pname) {
+            $out['new:' . $pid] = 'New arrivals: ' . $pname;
+        }
         foreach ($parents as $pid => $pname) {
             $out[(string) $pid] = $pname . ' (all)';
             foreach ($kids[$pid] ?? [] as $k) {
@@ -149,11 +156,30 @@ class StoreSections
         }, $rules));
     }
 
-    /** Limit a products query (alias p) to the section's categories / genres. */
-    private static function scope($q, array $rules)
+    /**
+     * Limit a products query (alias p) to the section's categories / genres.
+     * "new:<catId>" = that format, only products barcoded (purchase / opening
+     * stock line) at $loc in the last NEW_DAYS days.
+     */
+    private static function scope($q, array $rules, $loc = null)
     {
-        return $q->where(function ($w) use ($rules) {
+        $since = Carbon::now()->subDays(self::NEW_DAYS)->toDateTimeString();
+        return $q->where(function ($w) use ($rules, $loc, $since) {
             foreach ($rules as $r) {
+                if (strpos((string) $r, 'new:') === 0) {
+                    $cat = (int) substr((string) $r, 4);
+                    if (!$cat) {
+                        continue;
+                    }
+                    $w->orWhere(function ($x) use ($cat, $loc, $since) {
+                        $x->where('p.category_id', $cat)->whereRaw(
+                            'EXISTS (SELECT 1 FROM purchase_lines npl JOIN transactions nt ON nt.id = npl.transaction_id'
+                            . " WHERE npl.product_id = p.id AND nt.type IN ('purchase','opening_stock')"
+                            . ($loc ? ' AND nt.location_id = ' . (int) $loc : '')
+                            . ' AND COALESCE(npl.created_at, nt.created_at) >= ?)', [$since]);
+                    });
+                    continue;
+                }
                 $parts = explode('|', (string) $r);
                 $cat = (int) $parts[0];
                 $sub = isset($parts[1]) ? (int) $parts[1] : 0;
@@ -210,7 +236,7 @@ class StoreSections
             ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
             ->join('products as p', 'p.id', '=', 'tsl.product_id')
             ->where('t.business_id', $businessId)->where('t.type', 'sell')->where('t.status', 'final')
-            ->where('t.location_id', $loc)->where('t.transaction_date', '>=', $d90), $rules)
+            ->where('t.location_id', $loc)->where('t.transaction_date', '>=', $d90), $rules, $loc)
             ->groupBy('p.category_id', 'p.sub_category_id')
             ->select('p.category_id', 'p.sub_category_id',
                 DB::raw("SUM($net) as q90"),
@@ -224,7 +250,7 @@ class StoreSections
             ->join('products as p', 'p.id', '=', 'vld.product_id')
             ->join('variations as v', 'v.id', '=', 'vld.variation_id')
             ->where('p.business_id', $businessId)->where('vld.location_id', $loc)
-            ->where('vld.qty_available', '>', 0)->where('p.not_for_selling', 0), $rules)
+            ->where('vld.qty_available', '>', 0)->where('p.not_for_selling', 0), $rules, $loc)
             ->groupBy('p.category_id', 'p.sub_category_id')
             ->select('p.category_id', 'p.sub_category_id', DB::raw('SUM(vld.qty_available) as q'),
                 DB::raw('SUM(vld.qty_available * COALESCE(v.sell_price_inc_tax, 0)) as val'))
@@ -235,7 +261,7 @@ class StoreSections
             ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
             ->join('products as p', 'p.id', '=', 'pl.product_id')
             ->where('t.business_id', $businessId)->whereIn('t.type', ['purchase', 'opening_stock'])
-            ->where('t.location_id', $loc)->whereRaw("$at >= ?", [$d28]), $rules)
+            ->where('t.location_id', $loc)->whereRaw("$at >= ?", [$d28]), $rules, $loc)
             ->select(DB::raw('SUM(pl.quantity) as q'))
             ->value('q');
 
@@ -273,7 +299,7 @@ class StoreSections
             ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
             ->join('products as p', 'p.id', '=', 'tsl.product_id')
             ->where('t.business_id', $businessId)->where('t.type', 'sell')->where('t.status', 'final')
-            ->where('t.location_id', $loc)->where('t.transaction_date', '>=', $d90), $rules)
+            ->where('t.location_id', $loc)->where('t.transaction_date', '>=', $d90), $rules, $loc)
             ->whereRaw('NOT EXISTS (SELECT 1 FROM variation_location_details x WHERE x.product_id = p.id AND x.location_id = ? AND x.qty_available > 0)', [$loc])
             ->groupBy('p.id', 'p.name')
             ->havingRaw("SUM($net) >= 2")
@@ -287,7 +313,7 @@ class StoreSections
             ->join('products as p', 'p.id', '=', 'vld.product_id')
             ->where('p.business_id', $businessId)->where('vld.location_id', $loc)
             ->where('vld.qty_available', '>', 0)->where('p.not_for_selling', 0)
-            ->where('p.created_at', '<', $dStale), $rules)
+            ->where('p.created_at', '<', $dStale), $rules, $loc)
             ->whereRaw('NOT EXISTS (SELECT 1 FROM transaction_sell_lines s JOIN transactions st ON st.id = s.transaction_id'
                 . " WHERE s.product_id = p.id AND st.location_id = ? AND st.type = 'sell' AND st.status = 'final' AND st.transaction_date >= ?)", [$loc, $dStale])
             ->sum('vld.qty_available');
@@ -523,14 +549,14 @@ class StoreSections
                 if (!$rules) {
                     continue;
                 }
-                $s = self::scope($sales(), $rules)->select($cols)->first();
+                $s = self::scope($sales(), $rules, $loc)->select($cols)->first();
                 $sections[] = [
                     'name' => $sec['name'],
                     'sold' => (int) round((float) ($s->u7 ?? 0)),
                     'amt' => round((float) ($s->a7 ?? 0), 2),
                     'sold_prev' => (int) round((float) ($s->up ?? 0)),
-                    'added' => (int) round((float) self::scope($added(), $rules)->sum('pl.quantity')),
-                    'added_sold' => (int) round((float) $fresh(self::scope($sales(), $rules))->sum(DB::raw($net))),
+                    'added' => (int) round((float) self::scope($added(), $rules, $loc)->sum('pl.quantity')),
+                    'added_sold' => (int) round((float) $fresh(self::scope($sales(), $rules, $loc))->sum(DB::raw($net))),
                 ];
                 $sections[count($sections) - 1]['conv'] = $conv($sections[count($sections) - 1]);
             }
@@ -604,14 +630,14 @@ class StoreSections
                     ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
                     ->join('products as p', 'p.id', '=', 'tsl.product_id')
                     ->where('t.business_id', $businessId)->where('t.type', 'sell')->where('t.status', 'final')
-                    ->where('t.location_id', $loc)->where('t.transaction_date', '>=', $d14)->where('t.transaction_date', '<', $end), $rules);
+                    ->where('t.location_id', $loc)->where('t.transaction_date', '>=', $d14)->where('t.transaction_date', '<', $end), $rules, $loc);
             };
             $added = function () use ($businessId, $loc, $d7, $at, $rules) {
                 return self::scope(DB::table('purchase_lines as pl')
                     ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
                     ->join('products as p', 'p.id', '=', 'pl.product_id')
                     ->where('t.business_id', $businessId)->whereIn('t.type', ['purchase', 'opening_stock'])
-                    ->where('t.location_id', $loc)->whereRaw("$at >= ?", [$d7]), $rules);
+                    ->where('t.location_id', $loc)->whereRaw("$at >= ?", [$d7]), $rules, $loc);
             };
             $freshSql = 'EXISTS (SELECT 1 FROM purchase_lines fpl JOIN transactions ft ON ft.id = fpl.transaction_id'
                 . " WHERE fpl.product_id = p.id AND ft.location_id = ? AND ft.type IN ('purchase','opening_stock')"
