@@ -133,7 +133,7 @@ class DistributorCovers
                         if ($b = self::fetchImage($img)) return ['bytes' => $b, 'source' => 'Discogs'];
                     }
                 }
-            } catch (\Throwable $ex) { self::$lastLookupFailed = true; }
+            } catch (\Throwable $ex) { self::$lastLookupFailed = true; Log::warning('[distributor-covers] ' . $ex->getMessage()); }
         }
         return null;
     }

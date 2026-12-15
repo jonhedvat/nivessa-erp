@@ -33,6 +33,10 @@ class FillDistributorCovers extends Command
         $this->info(($dry ? '[dry] ' : '') . count($ids) . ' without a photo; filled ' . count($res['filled']) . ', AMS has none for ' . count($res['missing']) . '.');
         foreach (array_slice($res['filled'], 0, 50) as $f) $this->line('  + #' . $f['id'] . ' ' . $f['name'] . ' [' . ($f['source'] ?? 'AMS') . ']');
 
+        if ($this->option('fresh') && !$dry) {
+            DistributorInvoiceIntake::slack('Product photos: retry finished. Checked ' . count($ids) . ' product(s) with no photo, added ' . count($res['filled']) . ', still missing ' . count($res['missing']) . '.' . ($res['missing'] ? "\n- " . implode("\n- ", array_map(function ($m) { return $m['name'] . ' (' . $m['sku'] . ')'; }, array_slice($res['missing'], 0, 30))) : ''));
+        }
+
         // Post covers taken from somewhere other than AMS so they can be checked.
         $other = array_values(array_filter($res['filled'], function ($f) { return ($f['source'] ?? 'AMS') !== 'AMS'; }));
         if (!$dry && $other && !$this->option('no-alert')) {

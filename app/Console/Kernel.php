@@ -412,7 +412,7 @@ class Kernel extends ConsoleKernel
         // One-time (12/14/26): retry new products without a cover, Discogs included.
         $schedule->command('products:distributor-covers --days=30 --fresh')
             ->everyMinute()
-            ->when(function () { return \Illuminate\Support\Facades\Cache::add('distributor-covers:run-once-20261214b', 1, now()->addDays(30)); })
+            ->when(function () { return \Illuminate\Support\Facades\Cache::add('distributor-covers:run-once-20261214c', 1, now()->addDays(30)); })
             ->withoutOverlapping(60)
             ->runInBackground();
 
