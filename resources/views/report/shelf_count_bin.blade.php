@@ -176,9 +176,10 @@
     // On Discogs but still in this store's stock (Jon 12/15): tag it + one tap moves the copy to Discogs Warehouse.
     function dgLine(i) {
         if (!i.dg || !(i.erp > 0)) return '';
-        var t = (i.dg.listed ? 'On Discogs' : 'Discogs kallax') + (i.dg.kallax ? ' · ' + esc(i.dg.kallax) : '')
-            + (i.dg.wh > 0 ? ' (' + i.dg.wh + ' already in ' + esc(DG_LOC || 'Discogs Warehouse') + ')' : '') + ': still in this store\'s stock';
-        return '<div class="sc-small sc-dg">' + t + '</div>'
+        var where = i.dg.kallax ? ' (' + esc(i.dg.kallax) + ')' : '';
+        // Discogs copy already moved out (Jon 12/15): this is a second, separate copy, so count it like any other.
+        if (i.dg.wh > 0) return '<div class="sc-small" style="color:#555;">Another copy is on Discogs' + where + ', already moved to ' + esc(DG_LOC || 'Discogs Warehouse') + '. This one is a separate store copy: count it as usual.</div>';
+        return '<div class="sc-small sc-dg">' + (i.dg.listed ? 'On Discogs' : 'Given a Discogs kallax') + where + ' but never moved out of this store. If it went to the kallax, move it:</div>'
             + (CAN_EDIT && DG_LOC ? '<button class="sc-dgmv" type="button">Move 1 to ' + esc(DG_LOC) + '</button>' : '');
     }
     // The photo nivessa.com shows (Jon 12/8). Wrong? Tap Wrong photo: it comes off the website right away.
