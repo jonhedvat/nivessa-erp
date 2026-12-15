@@ -1,0 +1,105 @@
+# READ-ONLY (2026-12-14): every ERP product filed in one kallax (any stock) with qty, last count, sold, Discogs queue.
+name: Diag kallax contents
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: kallax code (e.g. PICO5)
+        default: PICO5
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Kallax contents (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          KX_CODE: ${{ github.event.inputs.code }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 15m
+          envs: KX_CODE
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export KX_CODE
+            F=$(mktemp /tmp/kxc.XXXXXX.php)
+            cat > "$F" <<'PHP'
+            <?php
+            require getcwd() . '/vendor/autoload.php';
+            $app = require getcwd() . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            try {
+              $want = strtoupper(trim((string) getenv('KX_CODE')));
+              $c = app(App\Http\Controllers\ShelfCountController::class);
+              $kk = new ReflectionMethod($c, 'kallaxKey'); $kk->setAccessible(true);
+              $lk = new ReflectionMethod($c, 'legacyKallax'); $lk->setAccessible(true);
+              $key = $lk->invoke(null, $kk->invoke(null, $want));
+              echo "KEY $key\n";
+              $rows = DB::table('products as p')->leftJoin('variation_location_details as v', function ($j) { $j->on('v.product_id', '=', 'p.id')->where('v.location_id', '=', 15); })
+                ->where('p.business_id', 1)->where(function ($q) { $q->where('p.listing_location', 'like', '%pico%5%')->orWhere('p.bin_position', 'like', '%pico%5%'); })
+                ->groupBy('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'p.bin_position', 'p.is_inactive', 'p.discogs_listing_id', 'p.created_at')
+                ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'p.bin_position', 'p.is_inactive', 'p.discogs_listing_id', 'p.created_at', DB::raw('SUM(v.qty_available) as qty'))->get();
+              $rows = $rows->filter(function ($r) use ($kk, $lk, $key) { return $lk->invoke(null, $kk->invoke(null, trim((string) ($r->listing_location ?: $r->bin_position)))) === $key; })->values();
+              $lc = new ReflectionMethod($c, 'lastCounted'); $lc->setAccessible(true);
+              $counted = $lc->invoke($c, 1, 15);
+              $ids = $rows->pluck('id')->all();
+              $sold = DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->whereIn('l.product_id', $ids ?: [0])->where('t.type', 'sell')
+                ->groupBy('l.product_id')->select('l.product_id', DB::raw('MAX(t.transaction_date) as last'), DB::raw('SUM(l.quantity) as n'))->get()->keyBy('product_id');
+              $queue = Schema::hasTable('kallax_discogs_queue') ? DB::table('kallax_discogs_queue')->whereIn('product_id', $ids ?: [0])->get()->groupBy('product_id') : collect();
+              $dl = Schema::hasTable('discogs_erp_listings') ? DB::table('discogs_erp_listings')->whereIn('product_id', $ids ?: [0])->get()->groupBy('product_id') : collect();
+              $vs = DB::table('variations')->whereIn('product_id', $ids ?: [0])->whereNull('deleted_at')->where('sub_sku', 'like', 'DG-%')->get(['product_id', 'sub_sku'])->groupBy('product_id');
+              $tot = ['rows' => 0, 'instock' => 0, 'zero' => 0, 'inactive' => 0, 'notHere' => 0, 'sold' => 0, 'dg' => 0];
+              foreach ($rows as $r) {
+                $tot['rows']++; $q = (float) $r->qty;
+                if ($r->is_inactive) $tot['inactive']++; elseif ($q > 0) $tot['instock']++; else $tot['zero']++;
+                $cn = $counted[(int) $r->id] ?? null;
+                if ($cn && (int) $cn['qty'] === 0 && strpos((string) ($cn['bin_key'] ?? ''), 'kallax|') === 0) $tot['notHere']++;
+                if (isset($sold[$r->id])) $tot['sold']++;
+                $lid = isset($vs[$r->id]) ? $vs[$r->id]->map(function ($x) { return substr($x->sub_sku, 3); })->implode(',') : (strpos((string) $r->sku, 'DG-') === 0 ? substr($r->sku, 3) : (string) $r->discogs_listing_id);
+                if ($lid !== '') $tot['dg']++;
+                $dlr = isset($dl[$r->id]) ? $dl[$r->id]->pluck('listing_id')->implode(',') : '';
+                echo implode("\t", ['ROW', $r->id, $lid, $dlr, $q, $r->is_inactive ? 'INACTIVE' : '', substr((string) $r->created_at, 0, 10), $r->listing_location ?: $r->bin_position,
+                  $cn ? ('cnt=' . (int) $cn['qty'] . '@' . substr((string) $cn['at'], 0, 10) . ' ' . ($cn['bin_key'] ?? '') . ' by' . ($cn['by'] ?? '')) : '',
+                  isset($sold[$r->id]) ? ('sold=' . (float) $sold[$r->id]->n . '@' . substr($sold[$r->id]->last, 0, 10)) : '',
+                  isset($queue[$r->id]) ? ('queue=' . $queue[$r->id]->map(function ($x) { return json_encode($x); })->implode('|')) : '',
+                  mb_substr(trim($r->artist . ' - ' . $r->name), 0, 70)]) . "\n";
+              }
+              echo "TOTALS " . json_encode($tot) . "\n";
+              $last = Cache::get('discogs_inventory_sync_last'); echo "LASTSYNC " . json_encode($last) . "\n";
+              $lcj = App\Services\DiscogsInventorySyncService::lastCounts(); echo "LASTCOUNTS " . ($lcj ? $lcj['at'] : 'none') . "\n";
+              $pf = storage_path('app/discogs-kallax-sync-progress.json'); echo "PROGRESS " . (is_file($pf) ? file_get_contents($pf) : 'none') . "\n";
+            } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
+            PHP
+            php "$F"
+            rm -f "$F"
+            echo "=== done ==="
