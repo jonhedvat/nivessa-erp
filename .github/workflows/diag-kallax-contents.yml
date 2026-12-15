@@ -50,7 +50,7 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ steps.flags.outputs.ssh_port }}
           script_stop: false
-          command_timeout: 15m
+          command_timeout: 40m
           envs: KX_CODE,KX_IDS
           script: |
             set +e
@@ -109,7 +109,7 @@ jobs:
                 if (!$pv && Schema::hasTable('discogs_erp_listings')) { $dr = DB::table('discogs_erp_listings')->where('listing_id', $lid)->first(); if ($dr) $pv = DB::table('products as p')->where('p.id', $dr->product_id)->first(['p.id', 'p.listing_location', 'p.is_inactive']); }
                 $qty = $pv ? (float) DB::table('variation_location_details')->where('product_id', $pv->id)->sum('qty_available') : null;
                 $st = '?'; $loc = ''; $ttl = '';
-                for ($try = 0; $try < 6; $try++) { [$code, $l] = $ds->getListing($lid); if ($code == 429) { sleep(5); continue; } break; }
+                for ($try = 0; $try < 12; $try++) { [$code, $l] = $ds->getListing($lid); if ($code == 429) { sleep(10); continue; } break; }
                 if ($code == 200 && $l) { $st = $l['status'] ?? '?'; $loc = $l['location'] ?? ''; $ttl = $l['release']['description'] ?? ''; } else $st = 'HTTP' . $code;
                 echo implode("\t", ['LID', $lid, $st, $loc, $pv ? ('erp=' . $pv->id . ' loc=' . $pv->listing_location . ' qty=' . $qty . ($pv->is_inactive ? ' INACTIVE' : '')) : 'NOT_IN_ERP', mb_substr($ttl, 0, 70)]) . "\n";
                 usleep(1100000);
