@@ -98,6 +98,17 @@ jobs:
                   isset($queue[$r->id]) ? ('queue=' . $queue[$r->id]->map(function ($x) { return json_encode($x); })->implode('|')) : '',
                   mb_substr(trim($r->artist . ' - ' . $r->name), 0, 70)]) . "\n";
               }
+              foreach ($rows as $r) {
+                $cn = $counted[(int) $r->id] ?? null;
+                if ((float) $r->qty > 0 && $cn && (int) $cn['qty'] > 0) continue;
+                $other = DB::table('products as p')->join('variation_location_details as v', 'v.product_id', '=', 'p.id')
+                  ->where('p.business_id', 1)->where('p.id', '!=', $r->id)->where('p.name', $r->name)->where('p.artist', $r->artist)
+                  ->where('v.qty_available', '>', 0)->groupBy('p.id', 'p.listing_location', 'v.location_id')
+                  ->select('p.id', 'p.listing_location', 'v.location_id', DB::raw('SUM(v.qty_available) as q'))->get();
+                $mv = Schema::hasTable('kallax_moves') ? DB::table('kallax_moves')->where('product_id', $r->id)->get()->map(function ($m) { return $m->from_location . '>' . $m->to_location . '@' . substr($m->created_at, 0, 10); })->implode(',') : '';
+                echo implode("\t", ['ELSE', $r->id, (float) $r->qty, $cn ? ('cnt=' . (int) $cn['qty'] . ' ' . ($cn['bin_key'] ?? '') . '@' . substr((string) $cn['at'], 0, 16) . ' by' . ($cn['by'] ?? '')) : 'nocount',
+                  $other->map(function ($o) { return $o->id . ':loc' . $o->location_id . ':' . ($o->listing_location ?: '-') . ':q' . (float) $o->q; })->implode(' | ') ?: 'no-other-copy', $mv, mb_substr(trim($r->artist . ' - ' . $r->name), 0, 60)]) . "\n";
+              }
               echo "TOTALS " . json_encode($tot) . "\n";
               $last = Cache::get('discogs_inventory_sync_last'); echo "LASTSYNC " . json_encode($last) . "\n";
               $lcj = App\Services\DiscogsInventorySyncService::lastCounts(); echo "LASTCOUNTS " . ($lcj ? $lcj['at'] : 'none') . "\n";
