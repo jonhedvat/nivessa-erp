@@ -446,7 +446,7 @@ class Kernel extends ConsoleKernel
                 $out[] = '#' . $r->id . ' ' . $r->name . ' (' . $r->sku . ') => ' . ($hits ? implode(' ; ', $hits) : 'no Discogs match');
             }
             \App\Services\DistributorInvoiceIntake::slack('Product photos: Discogs barcode check (' . count($out) . '):' . "\n- " . implode("\n- ", $out));
-        })->everyMinute()->name('covers-discogs-check-20261214')->runInBackground()
+        })->everyMinute()->name('covers-discogs-check-20261214')
           ->when(function () { return \Illuminate\Support\Facades\Cache::add('covers-discogs-check-20261214', 1, now()->addDays(30)); });
 
         $schedule->command('collectibles:import')
