@@ -86,6 +86,8 @@
 .sc-pgrid button:hover { border-color: #2E6B2E; }
 .sc-pgrid img { width: 100%; height: 110px; object-fit: contain; background: #F1EADF; border-radius: 6px; display: block; margin-bottom: 3px; }
 .sc-nosold { color: #B91C1C; font-weight: 800; }
+.sc-dg { color: #1D4ED8; font-weight: 800; }
+.sc-dgmv { margin-top: 4px; height: 34px; font-size: 14px; border: 1px solid #1D4ED8; color: #1D4ED8; background: #fff; border-radius: 8px; padding: 0 10px; font-weight: 700; }
 .sc-fixnote { background: #fff; border: 2px solid #1F1B16; border-left: 8px solid #1F1B16; border-radius: 10px; padding: 12px 16px; margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: #1F1B16; }
 </style>
 <div class="sc-wrap">
@@ -140,6 +142,7 @@
     var items = @json($items);
     var GENRES = @json($genres), SUB = {{ (int) $sub }}, VINYL = @json($vinylCats ?? []), POSTER = @json($posterCats ?? []);
     var BIN_KEY = @json($binKey), BIN_LABEL = @json($binLabel);
+    var DG_LOC = @json($dgLocName ?? '');
     var byId = {}, count = {}, touched = {}, extra = [], moved = {}, editing = null, naming = null, renamed = {};
     // another: said "another copy" for a title counted in a different bin; overOk: highest count okayed above the ERP.
     var another = {}, overOk = {}, lastDialog = 0;
@@ -158,7 +161,7 @@
     function row(i) {
         var n = count[i.id] || 0, none = touched[i.id] && !n;
         return '<div class="sc-item' + (n ? ' seen' : '') + (none ? ' none' : '') + '" data-id="' + i.id + '">' + photo(i) + '<div class="t">' + esc(label(i))
-            + (i.nosold ? '<div class="sc-small sc-nosold">Artist never sold</div>' : '') + '<div class="sc-small">' + (ids(i) ? ids(i) + ', ' : '') + (i.bin ? esc(i.bin) + ', ' : '') + 'ERP ' + (i.erp != null ? i.erp : '-') + (none ? ', marked none here' : (touched[i.id] ? '' : (i.cnt && i.cnt.recent && !elsewhere(i) ? '' : ', not counted yet'))) + '</div>'
+            + (i.nosold ? '<div class="sc-small sc-nosold">Artist never sold</div>' : '') + dgLine(i) + '<div class="sc-small">' + (ids(i) ? ids(i) + ', ' : '') + (i.bin ? esc(i.bin) + ', ' : '') + 'ERP ' + (i.erp != null ? i.erp : '-') + (none ? ', marked none here' : (touched[i.id] ? '' : (i.cnt && i.cnt.recent && !elsewhere(i) ? '' : ', not counted yet'))) + '</div>'
             + (i.days != null ? '<div class="sc-small">' + i.days + ' day' + (i.days === 1 ? '' : 's') + ' in store' + (i.days > 365 ? ' <span class="sc-old">⚠ Over 1 year: consider markdown or marketplaces</span>' : '') + '</div>' : '')
             + prevLine(i)
             + (moved[i.id] ? '<div class="sc-small sc-moved">Genre changed to ' + esc(moved[i.id]) + '</div>' : '')
@@ -169,6 +172,14 @@
             + (i.erp > 0 && i.erp <= 2 && !(touched[i.id] && n === Math.round(i.erp)) ? '<button class="sc-all" type="button">All here</button>' : '')
             + (!none ? '<button class="sc-all sc-zero" type="button">None</button>' : '')
             + '<input class="sc-n" type="number" inputmode="numeric" enterkeyhint="next" min="0" step="1" aria-label="Copies here" placeholder="#" value="' + (touched[i.id] ? n : '') + '"></div></div>';
+    }
+    // On Discogs but still in this store's stock (Jon 12/15): tag it + one tap moves the copy to Discogs Warehouse.
+    function dgLine(i) {
+        if (!i.dg || !(i.erp > 0)) return '';
+        var t = (i.dg.listed ? 'On Discogs' : 'Discogs kallax') + (i.dg.kallax ? ' · ' + esc(i.dg.kallax) : '')
+            + (i.dg.wh > 0 ? ' (' + i.dg.wh + ' already in ' + esc(DG_LOC || 'Discogs Warehouse') + ')' : '') + ': still in this store\'s stock';
+        return '<div class="sc-small sc-dg">' + t + '</div>'
+            + (CAN_EDIT && DG_LOC ? '<button class="sc-dgmv" type="button">Move 1 to ' + esc(DG_LOC) + '</button>' : '');
     }
     // The photo nivessa.com shows (Jon 12/8). Wrong? Tap Wrong photo: it comes off the website right away.
     var PH = {}, phAsked = {}, phTimer = null;
@@ -709,6 +720,21 @@
             var m = String(err && (err.name + ': ' + err.message) || err);
             alert(/NotAllowed|Permission|Security/i.test(m) ? 'Camera is blocked. Allow camera access for this site in your browser settings, then try again.' : 'Camera not available. ' + m);
         });
+    });
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('.sc-dgmv'); if (!b) return;
+        var id = +b.closest('.sc-item').getAttribute('data-id'), it = itemById(id), f = document.getElementById('scFlash');
+        if (!it || !window.confirm('Move 1 copy of ' + label(it) + ' out of this store into ' + DG_LOC + (it.dg && it.dg.kallax ? ' (kallax ' + it.dg.kallax + ')' : '') + '?')) return;
+        b.disabled = true; b.textContent = 'Moving...';
+        fetch('/reports/shelf-count/to-discogs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+            body: JSON.stringify({ product_id: id, location_id: LOC, qty: 1 }) })
+            .then(function (r) { return r.json(); }).then(function (j) {
+                if (!j.ok) { b.disabled = false; b.textContent = 'Move 1 to ' + DG_LOC; f.className = 'sc-flash bad'; f.textContent = j.msg || 'Could not move it.'; return; }
+                it.erp = j.left; if (it.dg) it.dg.wh = (it.dg.wh || 0) + j.moved;
+                if (!(j.left > 0)) { items = items.filter(function (x) { return x.id !== id; }); extra = extra.filter(function (x) { return x.id !== id; }); delete touched[id]; delete count[id]; }
+                render(); f.className = 'sc-flash ok';
+                f.textContent = 'Moved 1 copy of ' + label(it) + ' to ' + j.to + '.' + (j.left > 0 ? ' ' + j.left + ' still here in the ERP.' : ' It is off this store\'s count.');
+            }, function () { b.disabled = false; b.textContent = 'Move 1 to ' + DG_LOC; f.className = 'sc-flash bad'; f.textContent = 'Could not move it. Check the connection.'; });
     });
     // Done = save + back to the bin list for the next bin (Jon 11/8: one tap, no review step).
     var BACK = '/reports/shelf-count?location_id=' + LOC + '&kind=' + encodeURIComponent(KIND);

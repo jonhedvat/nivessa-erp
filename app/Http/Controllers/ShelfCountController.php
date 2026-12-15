@@ -376,9 +376,13 @@ class ShelfCountController extends Controller
             ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)
             ->where(function ($q) use ($kind) { $this->kindQuery($q, $kind); })
             ->where(function ($q) use ($sub) { $sub ? $q->where('p.sub_category_id', $sub) : $q->whereNull('p.sub_category_id')->orWhere('p.sub_category_id', 0); })
-            ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.bin_position', 'p.category_id', \DB::raw('SUM(v.qty_available) as qty'), \DB::raw('MIN(COALESCE(p.listed_at, p.created_at)) as listed_at'))
-            ->groupBy('p.id', 'p.name', 'p.artist', 'p.sku', 'p.bin_position', 'p.category_id')
+            ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.bin_position', 'p.listing_location', 'p.discogs_listing_id', 'p.category_id', \DB::raw('SUM(v.qty_available) as qty'), \DB::raw('MIN(COALESCE(p.listed_at, p.created_at)) as listed_at'))
+            ->groupBy('p.id', 'p.name', 'p.artist', 'p.sku', 'p.bin_position', 'p.listing_location', 'p.discogs_listing_id', 'p.category_id')
             ->orderByRaw("LOWER(COALESCE(NULLIF(p.artist, ''), p.name))")->get();
+        // Records given a Discogs kallax or listed on Discogs but still in this store's stock (Jon 12/15):
+        // tag them so the counter can move the copy to Discogs Warehouse instead of hunting the bin.
+        $dgLoc = (int) \DB::table('business_locations')->where('business_id', $business_id)->where('name', 'like', '%Discogs%')->orderBy('id')->value('id');
+        $dg = $dgLoc && $dgLoc !== (int) $loc ? $this->discogsFlags($business_id, $dgLoc, $items) : [];
         $name = $sub ? (string) \DB::table('categories')->where('id', $sub)->value('name') : 'No sub-category';
         $labels = $this->kinds($business_id);
         $counted = $this->lastCounted($business_id, $loc);
@@ -400,12 +404,88 @@ class ShelfCountController extends Controller
             // Wrong photo on posters searches posterswholesale.com (Jon 12/10).
             'posterCats' => \DB::table('categories')->where('business_id', $business_id)->whereNull('deleted_at')->where('parent_id', 0)
                 ->where('name', 'like', '%poster%')->pluck('id')->map(function ($x) { return (int) $x; })->values()->all(),
-            'items' => $items->map(function ($i) use ($counted, $sp, $neverSold) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'bin' => (string) ($i->bin_position ?? ''), 'erp' => (float) $i->qty, 'cat' => (int) $i->category_id, 'cnt' => self::prevCount($counted[(int) $i->id] ?? null),
+            'items' => $items->map(function ($i) use ($counted, $sp, $neverSold, $dg) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'bin' => (string) ($i->bin_position ?? ''), 'erp' => (float) $i->qty, 'cat' => (int) $i->category_id, 'cnt' => self::prevCount($counted[(int) $i->id] ?? null),
                 // Artist has never sold at this store (Jon 12/8).
                 'nosold' => isset($neverSold[mb_strtolower(trim((string) $i->artist))]),
+                'dg' => $dg[(int) $i->id] ?? null,
                 // Days in store (Jon 11/16): same listed date the Markdowns page ages from.
                 'days' => $i->listed_at ? (int) \Carbon::parse($i->listed_at)->diffInDays(now()) : null]; })->values(),
-            'binKey' => $kind . '|' . $sub, 'binLabel' => $labels[$kind] . ' / ' . $name, 'dueDays' => self::DUE_DAYS]);
+            'binKey' => $kind . '|' . $sub, 'binLabel' => $labels[$kind] . ' / ' . $name, 'dueDays' => self::DUE_DAYS,
+            'dgLocName' => $dgLoc && $dgLoc !== (int) $loc ? (string) \DB::table('business_locations')->where('id', $dgLoc)->value('name') : '']);
+    }
+
+    /**
+     * Per product: Discogs kallax (listing location), whether a Discogs listing
+     * backs it, and copies already in Discogs Warehouse. Only products with a
+     * kallax or a listing get a flag.
+     */
+    protected function discogsFlags(int $business_id, int $dgLoc, $items): array
+    {
+        $ids = $items->pluck('id')->map(function ($x) { return (int) $x; })->all();
+        if (!$ids) return [];
+        try {
+            $listed = [];
+            foreach ($items as $i) if (preg_match('/^\d+$/', (string) $i->discogs_listing_id)) $listed[(int) $i->id] = true;
+            foreach (array_chunk($ids, 2000) as $ch) {
+                foreach (\DB::table('variations')->whereIn('product_id', $ch)->whereNull('deleted_at')->where('sub_sku', 'like', 'DG-%')->pluck('product_id') as $pid) $listed[(int) $pid] = true;
+                if (\Schema::hasTable('discogs_erp_listings')) {
+                    foreach (\DB::table('discogs_erp_listings')->whereIn('product_id', $ch)->where('status', 'live')->pluck('product_id') as $pid) $listed[(int) $pid] = true;
+                }
+            }
+            $wh = [];
+            foreach (array_chunk($ids, 2000) as $ch) {
+                foreach (\DB::table('variation_location_details')->where('location_id', $dgLoc)->whereIn('product_id', $ch)->where('qty_available', '>', 0)
+                    ->groupBy('product_id')->select('product_id', \DB::raw('SUM(qty_available) as q'))->get() as $r) $wh[(int) $r->product_id] = (float) $r->q;
+            }
+            $out = [];
+            foreach ($items as $i) {
+                $id = (int) $i->id;
+                $kx = self::legacyKallax(self::kallaxKey((string) $i->listing_location));
+                if ($kx === '' && empty($listed[$id])) continue;
+                $out[$id] = ['kallax' => $kx, 'listed' => !empty($listed[$id]), 'wh' => $wh[$id] ?? 0];
+            }
+            return $out;
+        } catch (\Throwable $e) {
+            \Log::warning('Shelf count Discogs flags failed: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Shelf count "Move to Discogs Warehouse" (Jon 12/15): the record went to a
+     * Discogs kallax but its copy was never moved out of the store, so it keeps
+     * showing on the in-store count. Moves copies with a normal stock transfer.
+     */
+    public function toDiscogs(Request $request)
+    {
+        if (!auth()->user()->can('product.update')) return response()->json(['ok' => false, 'msg' => 'No permission to change stock.'], 403);
+        $business_id = (int) $request->session()->get('user.business_id');
+        $pid = (int) $request->input('product_id');
+        $loc = (int) $request->input('location_id');
+        $qty = max(1, (int) $request->input('qty', 1));
+        $dgLoc = \DB::table('business_locations')->where('business_id', $business_id)->where('name', 'like', '%Discogs%')->orderBy('id')->first(['id', 'name']);
+        if (!$dgLoc) return response()->json(['ok' => false, 'msg' => 'No Discogs Warehouse location in the ERP.'], 422);
+        if (!$pid || !$loc || $loc === (int) $dgLoc->id) return response()->json(['ok' => false, 'msg' => 'Bad request.'], 422);
+        if (!\DB::table('business_locations')->where('id', $loc)->where('business_id', $business_id)->exists()) return response()->json(['ok' => false, 'msg' => 'Unknown store.'], 422);
+        $p = \DB::table('products')->where('id', $pid)->where('business_id', $business_id)->first(['id', 'name', 'listing_location', 'bin_position']);
+        if (!$p) return response()->json(['ok' => false, 'msg' => 'Product not found.'], 404);
+        $v = \DB::table('variations')->where('product_id', $pid)->whereNull('deleted_at')->orderBy('id')->first(['id', 'default_purchase_price']);
+        $have = $v ? (float) \DB::table('variation_location_details')->where('variation_id', $v->id)->where('location_id', $loc)->value('qty_available') : 0;
+        if (!$v || $have < $qty) return response()->json(['ok' => false, 'msg' => 'Not moved: the ERP only has ' . (float) $have . ' here now.'], 422);
+        $kx = trim((string) ($p->listing_location ?: $p->bin_position));
+        $user = auth()->user();
+        try {
+            \DB::transaction(function () use ($business_id, $loc, $dgLoc, $pid, $v, $qty, $kx, $user) {
+                app(BinMoveController::class)->transfer($business_id, $loc, (int) $dgLoc->id,
+                    [['product_id' => $pid, 'variation_id' => (int) $v->id, 'qty' => $qty, 'price' => (float) ($v->default_purchase_price ?? 0)]],
+                    'Shelf count: on Discogs' . ($kx !== '' ? ' — location: ' . $kx : '') . ' — by ' . trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? '')),
+                    (int) $user->id);
+            });
+        } catch (\Throwable $e) {
+            \Log::error('Shelf count move to Discogs failed for product ' . $pid . ': ' . $e->getMessage());
+            return response()->json(['ok' => false, 'msg' => 'Not moved: the stock transfer failed. Try again or do it by hand.'], 500);
+        }
+        return response()->json(['ok' => true, 'left' => $have - $qty, 'moved' => $qty, 'to' => $dgLoc->name]);
     }
 
     /**
