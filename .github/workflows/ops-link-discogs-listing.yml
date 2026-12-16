@@ -1,0 +1,108 @@
+# Ops (2026-12-16): a copy listed straight on discogs.com -> find its listing,
+# move 1 copy from a store to Discogs Warehouse (real stock transfer) and link the
+# listing to the product, same as the ERP list button. commit=yes to do it.
+name: Ops link Discogs listing to store copy
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: "ERP product id"
+        required: true
+      release:
+        description: "Discogs release id"
+        required: true
+      store:
+        description: "Store location name the copy comes from (e.g. hollywood)"
+        required: true
+      commit:
+        description: "yes = do it"
+        required: false
+        default: "no"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Link
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          PID: ${{ github.event.inputs.product }}
+          REL: ${{ github.event.inputs.release }}
+          STORE: ${{ github.event.inputs.store }}
+          COMMIT: ${{ github.event.inputs.commit }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 600s
+          envs: PID,REL,STORE,COMMIT
+          script: |
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/link_listing.php <<'PHP'
+            <?php
+            $pid = (int) getenv('PID'); $rel = (int) getenv('REL'); $store = trim(getenv('STORE')); $commit = getenv('COMMIT') === 'yes';
+            $p = \App\Product::find($pid); if (!$p) { echo "OUT no product\n"; return; }
+            $biz = (int) $p->business_id; $v = $p->variations()->first();
+            $dg = \App\BusinessLocation::where('business_id', $biz)->where('name', 'like', '%Discogs%')->orderBy('id')->first();
+            $from = \App\BusinessLocation::where('business_id', $biz)->where('name', $store)->first();
+            echo "OUT product {$p->id} {$p->name} release={$p->discogs_release_id} from=" . ($from->name ?? 'NONE') . " to=" . ($dg->name ?? 'NONE') . "\n";
+            $fromQty = $from ? (float) \DB::table('variation_location_details')->where('variation_id', $v->id)->where('location_id', $from->id)->sum('qty_available') : 0;
+            echo "OUT qty at {$store}: {$fromQty}\n";
+            $svc = new \App\Services\DiscogsService($biz);
+            $user = $svc->identityUsername() ?: 'nivessa';
+            $listingId = null;
+            for ($try = 0; $try < 8 && !$listingId; $try++) {
+              $page = $svc->fetchInventoryPage($user, 1, 50, 'For Sale');
+              if (!empty($page['error'])) { echo "OUT try $try: {$page['error']}\n"; sleep(20); continue; }
+              foreach ($page['listings'] ?? [] as $l) {
+                if ((int) ($l['release']['id'] ?? 0) === $rel) { $listingId = (string) $l['id']; echo "OUT found listing {$l['id']} posted {$l['posted']} price " . ($l['price']['value'] ?? '?') . " loc " . ($l['location'] ?? '') . "\n"; break; }
+              }
+              if (!$listingId) { echo "OUT not on page 1 of newest listings\n"; break; }
+            }
+            if (!$commit) { echo "OUT dry run, nothing changed\n"; return; }
+            if (!$from || !$dg || $fromQty < 1) { echo "OUT cannot move: check store/qty\n"; return; }
+            $note = 'Listed on Discogs' . ($listingId ? " (listing $listingId)" : '') . ' on discogs.com directly; moved by Claude for Sarah 12/16 (list button was rate-limited)';
+            \DB::transaction(function () use ($biz, $from, $dg, $p, $v, $note) {
+              app(\App\Http\Controllers\BinMoveController::class)->transfer($biz, $from->id, (int) $dg->id,
+                [['product_id' => $p->id, 'variation_id' => $v->id, 'qty' => 1, 'price' => (float) ($v->default_purchase_price ?? 0)]], $note, 1);
+            });
+            echo "OUT moved 1 copy {$from->name} -> {$dg->name}\n";
+            if ($listingId) {
+              if (\Schema::hasColumn('products', 'discogs_listing_id')) $p->discogs_listing_id = $listingId;
+              if (\Schema::hasColumn('products', 'listing_status')) $p->listing_status = 'listed';
+              $p->save();
+              \App\Services\DiscogsErpListings::record($biz, $p->id, $v->id, (int) $dg->id, [$listingId]);
+              echo "OUT linked listing $listingId to product {$p->id}\n";
+            }
+            foreach (\DB::table('variation_location_details as d')->join('business_locations as l','l.id','=','d.location_id')->where('d.variation_id',$v->id)->get(['l.name','d.qty_available']) as $r) echo "OUT now {$r->name}: {$r->qty_available}\n";
+            PHP
+            php artisan tinker --no-ansi <<'T' 2>&1 | grep -E "OUT|Error|Exception" | cut -c1-300
+            require '/tmp/link_listing.php';
+            T
+            rm -f /tmp/link_listing.php
