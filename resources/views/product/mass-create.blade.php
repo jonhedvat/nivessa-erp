@@ -872,6 +872,8 @@ a, b, c, d, e</textarea>
 </script>
 <script src="{{ asset('js/product.js?v=' . $asset_v) }}"></script>
 <script src="{{ asset('js/mass_add_category_match.js?v=' . (file_exists(public_path('js/mass_add_category_match.js')) ? filemtime(public_path('js/mass_add_category_match.js')) : 1)) }}"></script>
+<script>window.massAddSellsOnlineUrl = @json(route('product.massCreate.sellsOnline'));</script>
+<script src="{{ asset('js/mass_add_sells_online.js?v=' . config('constants.asset_version')) }}"></script>
 
 <script type="text/javascript">
     window.isAddingNewRow = false;

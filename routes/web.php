@@ -456,6 +456,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         ->name('product.massCreate.buyPriceEstimate');
     Route::post('/product/mass-create/price-guard', [ProductController::class, 'massCreatePriceGuard'])
         ->name('product.massCreate.priceGuard');
+    Route::post('/product/mass-create/sells-online', [\App\Http\Controllers\MassAddSellsOnlineController::class, 'check'])
+        ->name('product.massCreate.sellsOnline');
     Route::get('/product/mass-create/resolve-artist-category', [ProductController::class, 'resolveArtistCategoryForMassCreate'])
         ->name('product.massCreate.resolveArtistCategory');
     Route::post('/product/mass-store', [ProductController::class, 'massStore'])->name('product.massStore');
