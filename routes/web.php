@@ -1626,6 +1626,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // Team Progress: read-only owner/past-due/wins view on top of Tasks (admins only).
     Route::get('/tasks/team-progress', 'TeamProgressController@index')->name('tasks.team-progress');
     Route::get('/window-display', 'WindowDisplayController@index')->name('window-display');
+    Route::post('/window-display/not-here', 'WindowDisplayController@notHere');
     Route::get('/tasks/staff-phones', 'StaffPhonesController@index')->name('staff-phones.index');
     Route::post('/tasks/staff-phones', 'StaffPhonesController@save')->name('staff-phones.save');
     Route::get('/tasks/start-shift', 'TaskController@startShift')->name('tasks.start-shift');

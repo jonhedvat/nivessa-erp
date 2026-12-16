@@ -114,6 +114,90 @@ class WindowDisplayController extends Controller
      * ['window1' => [...], 'window2' => [...] (one per window), 'walls' => [...], 'cds' => [...], 'built_at' => ...]
      * Each row: name, artist, sold, qty, section, bin, image, sku, format.
      */
+    const NOT_HERE_PREFIX = 'Window display: not here - ';
+
+    /** SKUs with an open "not here" task at this store, as [sku => true]. */
+    public static function notHereSkus($business_id, $store)
+    {
+        try {
+            $out = [];
+            $rows = \App\WeeklyTask::where('business_id', $business_id)
+                ->where('title', 'like', self::NOT_HERE_PREFIX . '%')
+                ->where('store', $store)
+                ->where('status', '!=', 'complete')
+                ->where('created_at', '>=', now()->subDays(30))
+                ->pluck('description');
+            foreach ($rows as $d) {
+                if (preg_match('/^SKU: (.+)$/m', (string) $d, $m)) {
+                    $out[trim($m[1])] = true;
+                }
+            }
+            ksort($out);
+            return $out;
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * "Not here" on a card (Sarah 12/16): the title can't be found at the
+     * store, so it drops off the list (next one moves up) and Clarissa gets
+     * a task to find it or fix the count. One open task per title per store.
+     */
+    public function notHere(Request $request)
+    {
+        $business_id = (int) $request->session()->get('user.business_id');
+        $stores = OpeningChecklistController::storesForUser();
+        $data = $request->validate([
+            'store' => 'required|string', 'sku' => 'required|string|max:100',
+            'artist' => 'nullable|string|max:200', 'name' => 'required|string|max:300',
+            'section' => 'nullable|string|max:200', 'qty' => 'nullable|numeric',
+        ]);
+        $store = strtolower($data['store']);
+        if (!isset($stores[$store])) {
+            abort(403);
+        }
+        $back = redirect()->route('window-display', ['store' => $store]);
+        if (isset(self::notHereSkus($business_id, $store)[trim($data['sku'])])) {
+            return $back->with('status', ['success' => 1, 'msg' => 'Already sent to Clarissa. The next title moved up.']);
+        }
+        $label = trim(($data['artist'] ?? '') !== '' ? $data['artist'] . ' - ' . $data['name'] : $data['name']);
+        $storeLabel = $stores[$store];
+        $who = trim((string) auth()->user()->first_name);
+        $today = \Carbon\Carbon::today()->toDateString();
+        $clarissa = (int) \App\User::where('business_id', $business_id)->where('first_name', 'Clarissa')
+            ->where('status', 'active')->orderBy('id')->value('id');
+
+        $task = \App\WeeklyTask::create([
+            'business_id' => $business_id,
+            'title' => mb_substr(self::NOT_HERE_PREFIX . $label, 0, 200),
+            'description' => "{$who} couldn't find this at {$storeLabel} while changing the window display.\n\n"
+                . "SKU: " . trim($data['sku']) . "\n"
+                . 'Section: ' . (($data['section'] ?? '') !== '' ? $data['section'] : 'not set') . "\n"
+                . 'ERP says we have: ' . (isset($data['qty']) ? (0 + $data['qty']) : '?') . "\n\n"
+                . "Find it and put it in its section, or fix the count if it's gone. Mark this done when it's sorted; the title goes back on the window list if it's still in stock.",
+            'start_date' => $today,
+            'end_date' => $today,
+            'task_type' => 'daily',
+            'store' => $store,
+            'priority' => 'medium',
+            'requires_photo' => 0,
+            'status' => 'not_started',
+            'created_by' => auth()->id(),
+            'repeat_daily' => false,
+            'repeat_weekly' => false,
+        ]);
+        if ($clarissa) {
+            $task->assignees()->sync([$clarissa]);
+            \App\PendingAssignmentText::create([
+                'weekly_task_id' => $task->id,
+                'user_id' => $clarissa,
+                'message' => "New task assigned to you: \"{$task->title}\". " . action('TaskController@edit', $task->id),
+            ]);
+        }
+        return $back->with('status', ['success' => 1, 'msg' => 'Sent to Clarissa to find. The next title moved up.']);
+    }
+
     public static function build($business_id, $store)
     {
         $out = self::rawBuild($business_id, $store);
@@ -150,9 +234,18 @@ class WindowDisplayController extends Controller
         if (!$loc) {
             return [];
         }
-        return Cache::remember('window_display:v7:' . $business_id . ':' . $loc . ':' . $n . ':' . ($sealedOnly ? 's' : 'm') . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n, $sealedOnly) {
-            $sealed = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
-            $used = array_values(array_filter(self::topInStock($business_id, $loc, self::CAT_VINYL_USED, $n * self::WINDOW_COUNT + self::WALL_COUNT, self::USED_DAYS), function ($r) {
+        // Titles someone marked "Not here" stay off the list while Clarissa's
+        // task to find them is open; the next title moves up.
+        $skip = self::notHereSkus($business_id, $store);
+        $extra = count($skip);
+        $keep = function (array $rows) use ($skip) {
+            return $skip ? array_values(array_filter($rows, function ($r) use ($skip) {
+                return !isset($skip[(string) $r['sku']]);
+            })) : $rows;
+        };
+        return Cache::remember('window_display:v7:' . $business_id . ':' . $loc . ':' . $n . ':' . ($sealedOnly ? 's' : 'm') . ':' . date('Ymd') . ':' . md5(implode(',', array_keys($skip))), self::CACHE_SECONDS, function () use ($business_id, $loc, $n, $sealedOnly, $extra, $keep) {
+            $sealed = $keep(self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT + $extra));
+            $used = array_values(array_filter($keep(self::topInStock($business_id, $loc, self::CAT_VINYL_USED, $n * self::WINDOW_COUNT + self::WALL_COUNT + $extra, self::USED_DAYS)), function ($r) {
                 return $r['sold'] >= self::USED_MIN_SOLD;
             }));
             foreach ($sealed as $i => $r) {
@@ -174,7 +267,7 @@ class WindowDisplayController extends Controller
                 }
             }
             $out['walls'] = array_slice($mixed, 0, self::WALL_COUNT);
-            $out['cds'] = self::topInStock($business_id, $loc, self::CAT_CD, self::CD_COUNT);
+            $out['cds'] = array_slice($keep(self::topInStock($business_id, $loc, self::CAT_CD, self::CD_COUNT + $extra)), 0, self::CD_COUNT);
             $out['built_at'] = now()->format('M j, g:ia');
             return $out;
         });

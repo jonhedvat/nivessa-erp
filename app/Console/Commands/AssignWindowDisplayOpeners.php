@@ -79,7 +79,7 @@ class AssignWindowDisplayOpeners extends Command
                     . "2. Endcaps: put the titles under each Endcap on the two vinyl endcaps, #1 in the most visible spot. Leave titles that are already there; take out anything not on the list and put it back in its section.\n"
                     . "3. Walls: face out the titles under Walls on the walls, in the order shown.\n"
                     . "4. CDs: put the CDs under CD displays in the CD displays.\n"
-                    . "5. Each card shows the section to pull it from and how many we have. If a title is not where it should be, skip it and note it on this task.\n"
+                    . "5. Each card shows the section to pull it from and how many we have. If a title is not where it should be, tap Not here on its card: Clarissa gets a task to find it and the next title moves up.\n"
                     . "\nDone when: endcaps and walls match this week's list.";
                 $task->save();
             }

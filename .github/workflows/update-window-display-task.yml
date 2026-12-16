@@ -51,7 +51,7 @@ jobs:
             php artisan tinker --no-ansi <<'PHP'
             $title = 'Change the window display + walls from the Window Display page';
             $ids = DB::table('weekly_tasks')->where('title', $title)->where(function ($q) { $q->where('id', 358)->orWhere('repeat_of', 358); })->pluck('id')->all(); echo 'rows=' . implode(',', $ids) . "\n";
-            foreach (DB::table('weekly_tasks')->whereIn('id', $ids)->get() as $t) { $d = preg_replace('/^6\. Take a photo.*\R?/m', '', $t->description); $d = preg_replace('/; take a photo\./', '.', $d); echo "#{$t->id} updated=" . DB::table('weekly_tasks')->where('id', $t->id)->update(['requires_photo' => 0, 'description' => $d, 'updated_at' => now()]) . "\n"; }
+            foreach (DB::table('weekly_tasks')->whereIn('id', $ids)->get() as $t) { $d = preg_replace('/^6\. Take a photo.*\R?/m', '', $t->description); $d = preg_replace('/; take a photo\./', '.', $d); $d = preg_replace('/^5\. .*$/m', "5. Each card shows the section to pull it from and how many we have. If a title is not where it should be, tap Not here on its card: Clarissa gets a task to find it and the next title moves up.", $d); echo "#{$t->id} updated=" . DB::table('weekly_tasks')->where('id', $t->id)->update(['requires_photo' => 0, 'description' => $d, 'updated_at' => now()]) . "\n"; }
             foreach (DB::table('weekly_tasks')->whereIn('id', $ids)->get() as $t) { echo "#{$t->id} photo={$t->requires_photo} status={$t->status} start={$t->start_date}\n"; }
             echo DB::table('weekly_tasks')->where('id', 358)->value('description') . "\n";
             PHP

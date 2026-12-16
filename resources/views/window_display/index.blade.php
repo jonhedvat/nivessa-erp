@@ -26,6 +26,9 @@
 .wd-title { color: #1e1f21; }
 .wd-meta { color: #6d6e6f; margin-top: 4px; }
 .wd-note { margin: 14px 0 0; padding: 8px 12px; background: #fff8e1; border: 1px solid #f1e3a8; border-radius: 6px; font-size: 13px; color: #1e1f21; }
+.wd-nothere { margin-top: 6px; }
+.wd-nothere button { width: 100%; border: 1px solid #d5d5d5; background: #fff; color: #1e1f21; border-radius: 6px; padding: 5px 0; font-size: 12px; cursor: pointer; }
+.wd-nothere button:hover { background: #fdecea; border-color: #e57373; }
 .wd-empty { color: #6d6e6f; font-size: 13px; padding: 10px 0; }
 .wd-print { border: 1px solid #d5d5d5; background: #fff; border-radius: 6px; padding: 5px 12px; font-size: 13px; }
 @media print {
@@ -96,6 +99,16 @@
                                     <br>Section: {{ $r['section'] }}{{ $r['bin'] !== '' ? ' (' . $r['bin'] . ')' : '' }}
                                 @endif
                             </div>
+                            <form method="POST" action="{{ url('/window-display/not-here') }}" class="no-print wd-nothere">
+                                @csrf
+                                <input type="hidden" name="store" value="{{ $store }}">
+                                <input type="hidden" name="sku" value="{{ $r['sku'] }}">
+                                <input type="hidden" name="artist" value="{{ $r['artist'] }}">
+                                <input type="hidden" name="name" value="{{ $r['name'] }}">
+                                <input type="hidden" name="section" value="{{ $r['section'] }}">
+                                <input type="hidden" name="qty" value="{{ $r['qty'] }}">
+                                <button type="submit">Not here</button>
+                            </form>
                         </div>
                     </div>
                 @endforeach
