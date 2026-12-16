@@ -1,53 +1,32 @@
 <?php
-// READ-ONLY verify: Profit by Channel + Old Stock Plan. Compiles the views,
-// computes the numbers, and renders both pages as an admin (array session, no writes).
+// READ-ONLY probe: why the ERP web + Discogs buckets differ from the website's order records. No writes.
 require __DIR__ . '/../../vendor/autoload.php';
 $app = require __DIR__ . '/../../bootstrap/app.php';
-$kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
-foreach (['Http/Controllers/ChannelProfitController.php', 'Http/Controllers/OldStockPlanController.php', 'Http/Controllers/ReportsHubController.php'] as $f) { $o = []; exec('php -l ' . escapeshellarg(app_path($f)) . ' 2>&1', $o, $rc); echo "[lint] $f exit=$rc " . implode(' ', $o) . "\n"; }
-foreach (['report/channel_profit.blade.php', 'report/old_stock_plan.blade.php', 'report/dead_stock_report.blade.php', 'report/sales_by_channel.blade.php'] as $f) {
-    try { $c = app('blade.compiler')->compileString(file_get_contents(resource_path('views/' . $f))); $tmp = tempnam(sys_get_temp_dir(), 'bl') . '.php'; file_put_contents($tmp, $c); $o = []; exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $rc); unlink($tmp); echo "[blade] $f exit=$rc " . implode(' ', $o) . "\n"; } catch (\Throwable $e) { echo "[blade] $f THREW " . $e->getMessage() . "\n"; }
-}
 $bid = (int) DB::table('business')->value('id');
-$t0 = microtime(true);
-$d = App\Http\Controllers\ChannelProfitController::compute($bid);
-echo "== channel profit computed in " . round(microtime(true) - $t0, 1) . "s; discogs cost ratio=" . round(($d["discogs_ratio"] ?? 0) * 100, 1) . "% whatnot fee rate=" . round(($d['wn_fee_rate'] ?? 0) * 100, 1) . "%\n";
-$p = function ($label, $t) { foreach ($t as $ch => $r) printf("%s | %-9s | rev=%8.0f | orders=%5d | units=%6.0f | avg=%6.2f | cogs=%8.0f (est %7.0f) | gp=%8.0f | margin=%5.1f%% | fees=%6.0f%s | host=%5.0f | net=%8.0f\n", $label, $ch, $r['revenue'], $r['orders'], $r['units'], $r['avg_order'], $r['cogs'], $r['cogs_est'], $r['gp'], $r['margin'], $r['fees'], $r['fees_est'] ? 'e' : ' ', $r['host_pay'], $r['net']); };
-$p('LAST3 ' . implode(',', $d['last3']), $d['total_last3']);
-foreach ($d['months'] as $m) { $p($m, $d['rows'][$m] ?? []); }
-foreach ($d['whatnot'] as $m => $w) echo "WHATNOT $m shows=" . ($w['shows'] ?? '-') . " hours=" . ($w['hours'] ?? '-') . " rev/show=" . ($w['rev_per_show'] !== null ? round($w['rev_per_show']) : '-') . " rev/hr=" . ($w['rev_per_hour'] !== null ? round($w['rev_per_hour']) : '-') . " net/hr=" . ($w['net_per_hour'] !== null ? round($w['net_per_hour']) : '-') . "\n";
-foreach ($d['months'] as $m) { foreach ($d['rows'][$m] ?? [] as $ch => $r) echo "COVER $m $ch " . round($r['coverage']) . "% fee_note=" . $r['fee_note'] . "\n"; }
-echo "== old stock plan\n";
-foreach (App\Http\Controllers\OldStockPlanController::stores($bid) as $loc => $name) {
-    $t0 = microtime(true);
-    $items = App\Http\Controllers\OldStockPlanController::items($bid, $loc);
-    $b = []; $bins = 0; $never = 0; $noArr = 0; $secs = [];
-    foreach ($items as $it) { $k = $it['bucket']; if (!isset($b[$k])) $b[$k] = [0, 0, 0, 0]; $b[$k][0]++; $b[$k][1] += $it['qty']; $b[$k][2] += $it['qty'] * $it['price']; $b[$k][3] += $it['qty'] * $it['cost']; if ($it['bin'] !== '') $bins++; if (!$it['last_sold']) $never++; if (!$it['arrived']) $noArr++; $secs[$it['section']] = ($secs[$it['section']] ?? 0) + $it['qty'] * $it['price']; }
-    echo "$name (loc $loc): " . count($items) . " items in " . round(microtime(true) - $t0, 1) . "s; with bin=$bins never_sold_here=$never no_arrival_record=$noArr\n";
-    foreach ($b as $k => $v) printf("  %-8s items=%6d units=%6.0f value=$%9.0f cost=$%8.0f\n", $k, $v[0], $v[1], $v[2], $v[3]);
-    arsort($secs); foreach (array_slice($secs, 0, 8, true) as $s => $v) printf("  top section %-45s $%8.0f\n", $s, $v);
-    foreach (array_slice($items, 0, 3) as $it) echo "  sample: " . json_encode($it) . "\n";
-}
-echo "== render pages as admin\n";
-config(['session.driver' => 'array']);
-$admin = null;
-foreach (App\User::where('business_id', $bid)->whereNull('deleted_at')->orderBy('id')->get() as $u) { if ($u->hasRole('Admin#' . $bid)) { $admin = $u; break; } }
-echo "admin user id=" . ($admin->id ?? 'none') . "\n";
-foreach (['/reports/channel-profit', '/reports/dead-stock/aging-plan', '/reports/dead-stock/aging-plan?location_id=2&bucket=bargain', '/reports/dead-stock/aging-plan?location_id=1&export=csv', '/reports/dead-stock'] as $url) {
-    try {
-        app('auth')->guard()->setUser($admin);
-        $req = Illuminate\Http\Request::create($url, 'GET');
-        $t0 = microtime(true);
-        $res = $kernel->handle($req);
-        $body = method_exists($res, 'getContent') ? (string) $res->getContent() : '';
-        if ($body === '' && $res instanceof Symfony\Component\HttpFoundation\StreamedResponse) { ob_start(); $res->sendContent(); $body = ob_get_clean(); }
-        $title = preg_match('/<title>([^<]*)/', $body, $mm) ? trim($mm[1]) : '';
-        echo "$url => " . $res->getStatusCode() . " len=" . strlen($body) . " " . round(microtime(true) - $t0, 1) . "s title=$title\n";
-        if ($res->getStatusCode() >= 300) echo "   " . substr(strip_tags($body), 0, 300) . " loc=" . $res->headers->get('Location') . "\n";
-        if (strpos($url, 'csv') !== false) echo "   " . implode("\n   ", array_slice(explode("\n", $body), 0, 3)) . "\n";
-        if (preg_match('/Exception|Undefined|ErrorException/', $body, $em)) echo "   ERROR TEXT FOUND: " . substr($body, max(0, strpos($body, $em[0]) - 200), 500) . "\n";
-    } catch (\Throwable $e) { echo "$url THREW " . get_class($e) . ': ' . $e->getMessage() . ' @' . $e->getFile() . ':' . $e->getLine() . "\n"; }
-}
+$F = '2026-09-01'; $T = '2026-12-01';
+$lr = "SUM((l.quantity-COALESCE(l.quantity_returned,0))*l.unit_price)";
+$note = "LOWER(CONCAT(COALESCE(t.staff_note,''),' ',COALESCE(t.additional_notes,'')))";
+echo "== web bucket by rule (Sep-Nov)\n";
+foreach (DB::select("SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') m, CASE WHEN t.is_whatnot=1 OR t.channel='whatnot' THEN 'wn' WHEN t.channel='discogs' OR t.source='discogs' THEN 'dg' WHEN t.source='nivessa_rental' THEN 'rent' WHEN t.source='nivessa_web' THEN 'src_web' WHEN t.channel IN ('web','prepaid_pickup') THEN 'ch_web_pp' WHEN $note LIKE '%website order%' THEN 'note' ELSE 'store' END r, t.location_id loc, COALESCE(t.channel,'') ch, COALESCE(t.web_order_status,'') ws, COUNT(DISTINCT t.id) n, ROUND($lr) rev FROM transactions t JOIN transaction_sell_lines l ON l.transaction_id=t.id AND l.parent_sell_line_id IS NULL WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND t.transaction_date>=? AND t.transaction_date<? GROUP BY m, r, loc, ch, ws HAVING r IN ('src_web','ch_web_pp','note') ORDER BY m, r", [$bid, $F, $T]) as $x) echo "$x->m | $x->r | loc $x->loc | ch=$x->ch | web_status=$x->ws | n=$x->n | rev=$x->rev\n";
+echo "== note-match: distinct note prefixes (first 50 chars) with counts/\$\n";
+foreach (DB::select("SELECT LEFT(TRIM(REGEXP_REPLACE(CONCAT(COALESCE(t.staff_note,''),' | ',COALESCE(t.additional_notes,'')),'[0-9]+','#')),70) k, COUNT(DISTINCT t.id) n, ROUND(SUM(t.total_before_tax)) rev FROM transactions t WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND t.transaction_date>=? AND t.transaction_date<? AND COALESCE(t.source,'')<>'nivessa_web' AND $note LIKE '%website order%' AND COALESCE(t.is_whatnot,0)=0 AND COALESCE(t.channel,'')<>'discogs' GROUP BY k ORDER BY rev DESC LIMIT 25", [$bid, $F, $T]) as $x) echo "$x->n | \$$x->rev | $x->k\n";
+echo "== note-match top 12 by \$\n";
+foreach (DB::select("SELECT t.id, t.transaction_date d, t.location_id loc, t.invoice_no, t.ref_no, t.source, t.import_external_id ext, t.web_order_status ws, u.first_name, ROUND(t.total_before_tax) rev, LEFT(COALESCE(t.staff_note,''),90) sn, LEFT(COALESCE(t.additional_notes,''),90) an FROM transactions t LEFT JOIN users u ON u.id=t.created_by WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND t.transaction_date>=? AND t.transaction_date<? AND COALESCE(t.source,'')<>'nivessa_web' AND $note LIKE '%website order%' AND COALESCE(t.is_whatnot,0)=0 AND COALESCE(t.channel,'')<>'discogs' ORDER BY t.total_before_tax DESC LIMIT 12", [$bid, $F, $T]) as $x) echo "$x->id | $x->d | loc $x->loc | inv=$x->invoice_no | ref=$x->ref_no | src=$x->source | ext=$x->ext | ws=$x->ws | by $x->first_name | \$$x->rev | sn=$x->sn | an=$x->an\n";
+echo "== source=nivessa_web samples\n";
+foreach (DB::select("SELECT t.id, t.transaction_date d, t.location_id loc, t.channel, t.invoice_no, t.ref_no, t.import_source isrc, t.import_external_id ext, t.web_order_status ws, ROUND(t.total_before_tax) rev, LEFT(COALESCE(t.additional_notes,''),80) an FROM transactions t WHERE t.business_id=? AND t.type='sell' AND t.source='nivessa_web' AND t.transaction_date>=? AND t.transaction_date<? ORDER BY t.id DESC LIMIT 8", [$bid, $F, $T]) as $x) echo "$x->id | $x->d | loc $x->loc | ch=$x->channel | status? | inv=$x->invoice_no | ref=$x->ref_no | isrc=$x->isrc | ext=$x->ext | ws=$x->ws | \$$x->rev | $x->an\n";
+echo "== nivessa_web by status/web_order_status\n";
+foreach (DB::select("SELECT DATE_FORMAT(transaction_date,'%Y-%m') m, status, COALESCE(web_order_status,'') ws, COUNT(*) n, ROUND(SUM(total_before_tax)) rev FROM transactions WHERE business_id=? AND type='sell' AND source='nivessa_web' AND transaction_date>=? AND transaction_date<? GROUP BY m, status, ws", [$bid, $F, $T]) as $x) echo "$x->m | $x->status | ws=$x->ws | n=$x->n | \$$x->rev\n";
+echo "== web_order_status values on any sells Sep-Nov\n";
+foreach (DB::select("SELECT COALESCE(web_order_status,'NULL') ws, COALESCE(source,'') s, COUNT(*) n, ROUND(SUM(total_before_tax)) rev FROM transactions WHERE business_id=? AND type='sell' AND status='final' AND transaction_date>=? AND transaction_date<? AND web_order_status IS NOT NULL GROUP BY ws, s", [$bid, $F, $T]) as $x) echo "$x->ws | src=$x->s | n=$x->n | \$$x->rev\n";
+echo "== Discogs: by month/source/loc, external ids, dup external ids\n";
+foreach (DB::select("SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') m, COALESCE(t.source,'') s, t.location_id loc, COUNT(DISTINCT t.id) n, COUNT(DISTINCT t.import_external_id) ext, ROUND($lr) rev, SUM(l.quantity) q FROM transactions t JOIN transaction_sell_lines l ON l.transaction_id=t.id AND l.parent_sell_line_id IS NULL WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND (t.channel='discogs' OR t.source='discogs') AND t.transaction_date>=? AND t.transaction_date<? GROUP BY m, s, loc", [$bid, $F, $T]) as $x) echo "$x->m | src=$x->s | loc $x->loc | txns=$x->n | distinct_ext=$x->ext | rev=$x->rev | qty=$x->q\n";
+foreach (DB::select("SELECT COUNT(*) groups_n, SUM(c-1) extra, ROUND(SUM(rev - rev/c)) extra_rev FROM (SELECT t.import_external_id e, COUNT(*) c, SUM(t.total_before_tax) rev FROM transactions t WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND t.source='discogs' AND t.transaction_date>=? AND t.transaction_date<? AND t.import_external_id IS NOT NULL GROUP BY e HAVING c>1) z", [$bid, $F, $T]) as $x) echo "DUP discogs ext ids: groups=$x->groups_n extra_txns=$x->extra extra_rev=$x->extra_rev\n";
+echo "== Discogs biggest-qty lines Nov\n";
+foreach (DB::select("SELECT t.id, t.transaction_date d, t.import_external_id ext, t.invoice_no, l.quantity q, l.unit_price up, LEFT(COALESCE(l.sell_line_note,''),60) sn FROM transactions t JOIN transaction_sell_lines l ON l.transaction_id=t.id WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND (t.channel='discogs' OR t.source='discogs') AND t.transaction_date>='2026-11-01' AND t.transaction_date<'2026-12-01' ORDER BY l.quantity DESC LIMIT 8", [$bid]) as $x) echo "$x->id | $x->d | ext=$x->ext | inv=$x->invoice_no | q=$x->q | up=$x->up | $x->sn\n";
+echo "== Discogs sample txns\n";
+foreach (DB::select("SELECT t.id, t.transaction_date d, t.invoice_no, t.ref_no, t.import_source isrc, t.import_external_id ext, t.final_total, t.total_before_tax, t.shipping_charges sh, LEFT(COALESCE(t.additional_notes,''),80) an FROM transactions t WHERE t.business_id=? AND t.type='sell' AND t.source='discogs' AND t.transaction_date>='2026-11-01' ORDER BY t.id DESC LIMIT 5", [$bid]) as $x) echo "$x->id | $x->d | inv=$x->invoice_no | ref=$x->ref_no | isrc=$x->isrc | ext=$x->ext | ft=$x->final_total | tbt=$x->total_before_tax | sh=$x->sh | $x->an\n";
+echo "== sell_return transactions for discogs/web Sep-Nov\n";
+foreach (DB::select("SELECT p.source, COUNT(*) n, ROUND(SUM(r.final_total)) amt FROM transactions r JOIN transactions p ON p.id=r.return_parent_id WHERE r.business_id=? AND r.type='sell_return' AND p.transaction_date>=? AND p.transaction_date<? AND (p.source IN ('discogs','nivessa_web') OR p.channel='discogs') GROUP BY p.source", [$bid, $F, $T]) as $x) echo "$x->source | n=$x->n | \$$x->amt\n";
 echo "DONE\n";
