@@ -513,9 +513,9 @@ class WebsiteOrdersController extends Controller
             }
         }
 
-        // Default: most overdue at the top, so Nick starts at row one (Sarah, 2026-10-21)
+        // Default: newest orders at the top (Sarah, 2026-12-16; was oldest first)
         if (in_array($activeTab, ['to_ship', 'ready_ship'], true) && (string) $request->query('sort', '') === '') {
-            usort($orders, fn($a, $b) => (strtotime($a['createdAt'] ?? '') ?: 0) <=> (strtotime($b['createdAt'] ?? '') ?: 0));
+            usort($orders, fn($a, $b) => (strtotime($b['createdAt'] ?? '') ?: 0) <=> (strtotime($a['createdAt'] ?? '') ?: 0));
         }
         // Decision list: longest waiting at the top (bug #14)
         if ($activeTab === 'cant_find') {
