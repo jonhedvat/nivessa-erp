@@ -240,7 +240,7 @@
   /* Compact (Sarah, 2026-10-20: "less white space on this page") */
   .wo-tbl td { padding:7px 8px !important; vertical-align:top !important; }
   .wo-tbl thead th { padding:7px 8px !important; }
-  .wo-prod-img { width:52px; height:52px; }
+  .wo-prod-img { width:96px; height:96px; } /* bigger thumbnails (Sarah 12/16/26) */
   .wo-row .wo-prod-line, .wo-prod-line { margin-bottom:2px; line-height:1.25; }
   .wo-filters { margin-bottom:10px; padding:8px 12px; gap:10px; }
   .wo-filters select, .wo-filters input[type=text], .wo-filters input[type=date] { padding:6px 8px; }
