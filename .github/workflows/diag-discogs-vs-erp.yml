@@ -1,4 +1,4 @@
-# READ-ONLY (Sarah 12/16): refund metric check.
+# READ-ONLY (Sarah 12/16): orders left.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            Auth::loginUsingId(8); $t0 = microtime(true); $iv = app(App\Http\Controllers\WebsiteOrdersController::class)->index(Illuminate\Http\Request::create('/website-orders', 'GET', ['tab' => 'to_ship'])); $d = $iv->getData(); $tc = $d['tabCounts']; $h = $iv->render(); echo "REF orders={$tc['week_refund_orders']} items={$tc['week_refund_items']} amt={$tc['week_refund_amt']} mgr=" . (($tc['cant_find'] ?? 0) + ($tc['discogs_old'] ?? 0)) . " render=" . strlen($h) . " t=" . round(microtime(true) - $t0, 1) . "s flag=" . (strpos($h, 'manager attention') !== false ? 'yes' : 'no') . "\n";
+            Auth::loginUsingId(8); $iv = app(App\Http\Controllers\WebsiteOrdersController::class)->index(Illuminate\Http\Request::create('/website-orders', 'GET', ['tab' => 'to_ship'])); $d = $iv->getData(); $tc = $d['tabCounts']; $h = $iv->render(); $web = $d['orders']; $old = 0; foreach ($web as $o) if ((strtotime($o['createdAt'] ?? '') ?: time()) < time() - 5 * 86400) $old++; $dg = $d['discogsToShip']; $dgOld = 0; $dgNew = null; foreach ($dg as $o) { $t = strtotime($o['created'] ?? ($o['createdAt'] ?? ($o['order_date'] ?? ''))) ?: 0; if ($t && $t < time() - 5 * 86400) $dgOld++; $dgNew = max($dgNew, $t); } echo "LEFT web_to_ship=" . count($web) . " web_5plus_days=$old discogs_to_ship=" . count($dg) . " discogs_5plus_days=$dgOld discogs_newest=" . ($dgNew ? date('m/d/y H:i', $dgNew) : 'n/a') . " ready_ship=" . ($tc['ready_ship'] ?? 0) . " pickup=" . ($tc['pickup'] ?? 0) . " ready_pickup=" . ($tc['ready_pickup'] ?? 0) . " cant_find=" . ($tc['cant_find'] ?? 0) . " tiles=" . (strpos($h, 'wo-tiles') !== false ? 'yes' : 'no') . "\n";
             PHP
             echo "=== done ==="
