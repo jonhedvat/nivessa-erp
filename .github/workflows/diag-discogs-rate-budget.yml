@@ -62,23 +62,19 @@ jobs:
             sleep(20);
             for ($i = 0; $i < 9; $i++) { $probe(); sleep(10); }
             PHP
-            echo "=== stop running discogs-inventory-sync (Sarah 12/16) ==="
-            P=$(ps -eo pid,args | awk '$2 ~ /php/ && /[d]iscogs-inventory-sync/ {print $1}')
-            echo "php pids: ${P:-none}"
-            [ -n "$P" ] && kill $P && sleep 3 && echo "killed"
-            ps -eo pid,args | awk '$2 ~ /php/ && /[d]iscogs-inventory-sync/' | cut -c1-120
-            echo "=== ERP processes now ==="
-            ps -eo pid,etime,args | grep -E "artisan" | grep -v grep | grep -vi "schedule:run\|warm" | cut -c1-160
-            php artisan tinker --no-ansi <<'T' 2>&1 | grep -E "http=|paused" | sed -E "$RED"
-            require '/tmp/dg_probe.php';
-            T
-            rm -f /tmp/dg_probe.php
-            echo "=== ERP processes after ==="
-            ps -eo pid,etime,args | grep -E "artisan" | grep -v grep | grep -vi "schedule:run\|warm" | cut -c1-160
-            echo "=== website pm2 log files ==="
-            ls -la /www/nivessa.com-api/.pm2/logs/ 2>/dev/null | tail -8
-            for f in $(ls -t /www/nivessa.com-api/.pm2/logs/*out*.log 2>/dev/null | head -2); do
-              echo "--- $f: discogs lines in last 3000 lines"; tail -3000 "$f" | grep -ci discogs
-              tail -3000 "$f" | grep -i discogs | sed -E "$RED" | sed -E 's/[0-9]+/#/g' | cut -c1-140 | sort | uniq -c | sort -rn | head -25
-              echo "--- last 15 discogs lines"; tail -3000 "$f" | grep -i discogs | tail -15 | sed -E "$RED" | cut -c1-220
+            echo "whoami: $(whoami)"
+            IPS=$(getent ahosts api.discogs.com | awk '{print $1}' | sort -u | tr '\n' ' ')
+            echo "discogs ips: $IPS"
+            for n in 1 2 3 4 5 6; do
+              echo "--- sample $n $(date +%T)"
+              for ip in $IPS; do (ss -tnp 2>/dev/null; sudo -n ss -tnp 2>/dev/null) | grep -F "$ip" ; done | grep -o 'users:(([^)]*' | sort | uniq -c
+              sleep 2
+            done
+            echo "=== node processes + cwd ==="
+            for p in $(pgrep -f "node"); do echo "$p $(readlink /proc/$p/cwd 2>/dev/null || sudo -n readlink /proc/$p/cwd 2>/dev/null) $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-120)"; done
+            echo "=== pm2 lists ==="
+            for h in /www/nivessa.com-api/.pm2 /www/nivessa.com-frontend/.pm2; do PM2_HOME=$h pm2 jlist 2>/dev/null | python3 -c "import sys,json;[print(a['name'],a['pid'],a['pm2_env'].get('status'),a['pm2_env'].get('pm_out_log_path'),a['pm2_env'].get('restart_time')) for a in json.load(sys.stdin)]" 2>&1 | head; done
+            for f in $(ls -t /www/nivessa.com-api/.pm2/logs/*.log /root/.pm2/logs/*.log 2>/dev/null | head -4); do
+              echo "--- $f"; tail -4000 "$f" | grep -ci "discogs\|429\|too quickly"
+              tail -4000 "$f" | grep -i "discogs\|429\|too quickly" | sed -E 's/(token=|Discogs token=)[A-Za-z0-9]+/\1REDACTED/g' | sed -E 's/[0-9]+/#/g' | cut -c1-150 | sort | uniq -c | sort -rn | head -20
             done
