@@ -104,6 +104,14 @@
         </div>
     @endif
     <div class="gb-count" id="gbN"></div>
+    <div id="gbNone" style="display:none;margin:8px 0;color:#000">
+        <b id="gbNoneName"></b> is not on the list yet.
+        @if ($canEdit)
+            <button type="button" class="gb-btn" id="gbNoneAdd">Add it</button>
+        @else
+            Ask a manager to add it.
+        @endif
+    </div>
     <table class="gb-table">
         <thead><tr>@if ($canEdit)<th><input type="checkbox" id="gbCkAll" title="Check all shown"></th>@endif<th>Artist</th><th>Genre</th><th>How we file it</th><th>File under</th>@if ($canEdit)<th>Make all one genre</th>@endif</tr></thead>
         <tbody id="gbBody">
@@ -167,10 +175,26 @@
     var q = document.getElementById('gbQ'), g = document.getElementById('gbG'), d = document.getElementById('gbD'),
         s = document.getElementById('gbS'), f = document.getElementById('gbF'),
         n = document.getElementById('gbN'), rows = document.getElementById('gbBody').rows, timer = null;
+    // Match ignoring accents, punctuation, spacing and a leading "The".
+    function norm(t) {
+        t = String(t || '').toLowerCase();
+        if (t.normalize) t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        t = t.replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/^the /, '');
+        return t.replace(/ /g, '');
+    }
+    for (var k = 0; k < rows.length; k++) rows[k].setAttribute('data-nn', norm(rows[k].getAttribute('data-a')));
+    var none = document.getElementById('gbNone'), noneName = document.getElementById('gbNoneName'),
+        noneAdd = document.getElementById('gbNoneAdd');
+    if (noneAdd) noneAdd.addEventListener('click', function () {
+        var box = document.getElementById('gbAddName');
+        box.value = q.value.trim();
+        box.scrollIntoView({ block: 'center' });
+        box.focus();
+    });
     function run() {
-        var term = q.value.trim().toLowerCase(), genre = g.value, only = d.checked, split = s && s.checked, shown = 0;
+        var term = norm(q.value), genre = g.value, only = d.checked, split = s && s.checked, shown = 0;
         for (var i = 0; i < rows.length; i++) {
-            var r = rows[i], ok = (!term || r.getAttribute('data-n').indexOf(term) !== -1)
+            var r = rows[i], ok = (!term || r.getAttribute('data-nn').indexOf(term) !== -1)
                 && (!genre || r.getAttribute('data-g') === genre)
                 && (!only || r.getAttribute('data-d') === '1')
                 && (!split || r.getAttribute('data-m') !== '0')
@@ -179,6 +203,9 @@
             if (ok) shown++;
         }
         n.textContent = shown.toLocaleString() + ' of ' + rows.length.toLocaleString() + ' artists';
+        var miss = !shown && term && !genre && !only && !split && !f.checked;
+        none.style.display = miss ? '' : 'none';
+        if (miss) noneName.textContent = q.value.trim();
     }
     q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 120); });
     g.addEventListener('change', run);
