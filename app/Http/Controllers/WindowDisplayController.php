@@ -99,7 +99,7 @@ class WindowDisplayController extends Controller
         if (!$loc) {
             return ['walls' => [], 'cds' => [], 'built_at' => now()->format('M j, g:ia')];
         }
-        $out = Cache::remember('window_display:v3:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
+        $out = Cache::remember('window_display:v4:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
             $vinyl = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
             $out = [];
             for ($w = 1; $w <= $n; $w++) {
@@ -153,6 +153,8 @@ class WindowDisplayController extends Controller
                 }
             }
         }
+        // Pass 1: each title's website cover + release ids.
+        $cards = [];
         foreach ($out as $k => $rows) {
             if (!is_array($rows)) {
                 continue;
@@ -161,8 +163,7 @@ class WindowDisplayController extends Controller
                 if (!isset($r['ids'])) {
                     continue;
                 }
-                $img = '';
-                $src = 'none';
+                $webImg = '';
                 $webRelease = '';
                 $rejected = false;
                 foreach ($r['ids'] as $id) {
@@ -171,33 +172,65 @@ class WindowDisplayController extends Controller
                         continue;
                     }
                     $rejected = $rejected || $w['rejected'];
-                    if ($img === '' && !empty($w['image'])) {
-                        $img = (string) $w['image'];
-                        $src = 'website';
+                    if ($webImg === '' && !empty($w['image'])) {
+                        $webImg = (string) $w['image'];
                     }
                     if ($webRelease === '' && !empty($w['release'])) {
                         $webRelease = (string) $w['release'];
                     }
                 }
-                if ($img === '' && $r['erp_image'] !== '') {
-                    $img = $r['erp_image'];
-                    $src = 'erp';
-                }
-                $release = !$rejected && $r['release'] !== '' ? $r['release'] : $webRelease;
-                if ($img === '' && $release !== '') {
-                    $img = self::DISCOGS_IMG . 'release_id=' . rawurlencode($release);
-                    $src = 'discogs';
-                }
-                $upc = preg_replace('/\D+/', '', (string) $r['sku']);
-                if ($img === '' && !$rejected && strlen($upc) >= 11 && strlen($upc) <= 14 && $upc === trim((string) $r['sku'])) {
-                    $img = self::DISCOGS_IMG . 'upc=' . rawurlencode($upc);
-                    $src = 'upc';
-                }
-                $r['image'] = $img;
-                $r['cover'] = $src;
-                unset($r['ids'], $r['erp_image']);
-                $out[$k][$i] = $r;
+                $cards[] = ['k' => $k, 'i' => $i, 'web' => $webImg, 'wrel' => $webRelease, 'rejected' => $rejected,
+                    'title' => strtolower(preg_replace('/[^a-z0-9]+/i', '', $r['artist'] . '|' . $r['name']))];
             }
+        }
+
+        // A website cover used by 2+ different titles is an artist-level /
+        // compilation image, not this album's (Sarah 12/15: Bad and Thriller
+        // both showed the same MJ compilation). Same for a Discogs image of
+        // an artist/label rather than a release, or of a different release
+        // than the one we have on file.
+        $titlesByUrl = [];
+        foreach ($cards as $c) {
+            if ($c['web'] !== '') {
+                $titlesByUrl[self::urlKey($c['web'])][$c['title']] = true;
+            }
+        }
+
+        foreach ($cards as $c) {
+            $r = $out[$c['k']][$c['i']];
+            $erpRelease = $r['release'];
+            $img = '';
+            $src = 'none';
+            $webOk = $c['web'] !== '' && count($titlesByUrl[self::urlKey($c['web'])] ?? []) < 2
+                && self::discogsImageFits($c['web'], array_filter([$erpRelease, $c['wrel']]));
+            if ($c['web'] !== '' && !$webOk) {
+                $r['cover_replaced'] = true;
+            }
+            if ($webOk) {
+                $img = $c['web'];
+                $src = 'website';
+            }
+            // Fallbacks. The website's release id came with the same lookup
+            // as a bad website cover, so it's only trusted when the cover was.
+            $release = $erpRelease !== '' && !$c['rejected'] ? $erpRelease : ($webOk || $c['web'] === '' ? $c['wrel'] : '');
+            if ($img === '' && $release !== '') {
+                $img = self::DISCOGS_IMG . 'release_id=' . rawurlencode($release);
+                $src = 'discogs';
+            }
+            $upc = preg_replace('/\D+/', '', (string) $r['sku']);
+            if ($img === '' && !$c['rejected'] && strlen($upc) >= 11 && strlen($upc) <= 14 && $upc === trim((string) $r['sku'])) {
+                $img = self::DISCOGS_IMG . 'upc=' . rawurlencode($upc);
+                $src = 'upc';
+            }
+            if ($img === '' && $r['erp_image'] !== '' && count($titlesByUrl[self::urlKey($r['erp_image'])] ?? []) < 2) {
+                $img = $r['erp_image'];
+                $src = 'erp';
+            }
+            $r['image'] = $img;
+            $r['cover'] = $src;
+            list($r['artist'], $r['name']) = self::cleanTitle((string) $r['artist'], (string) $r['name']);
+            unset($r['ids'], $r['erp_image']);
+            $out[$c['k']][$c['i']] = $r;
         }
         return $out;
     }
@@ -308,5 +341,118 @@ class WindowDisplayController extends Controller
             unset($g['amt']);
             return $g;
         }, array_slice($rows, 0, $limit));
+    }
+
+    /** Image URL without query string / size params, for duplicate checks. */
+    private static function urlKey($url)
+    {
+        return strtolower(preg_replace('/[?#].*$/', '', (string) $url));
+    }
+
+    /**
+     * False when a Discogs image URL decodes to an artist/label image, or to
+     * a release other than the ones on file. Non-Discogs URLs pass.
+     */
+    public static function discogsImageFits($url, array $releaseIds)
+    {
+        if (stripos((string) $url, 'discogs') === false) {
+            return true;
+        }
+        $path = rawurldecode((string) $url);
+        if (!preg_match('#discogs-(?:database-)?images/([ALRM])-(\d+)#i', $path, $m)) {
+            foreach (explode('/', parse_url($path, PHP_URL_PATH) ?: '') as $seg) {
+                $seg = preg_replace('/\.(jpe?g|png|webp|gif)$/i', '', $seg);
+                if (strlen($seg) < 20) {
+                    continue;
+                }
+                $dec = base64_decode(strtr($seg, '-_', '+/'), false);
+                if ($dec && preg_match('#discogs-(?:database-)?images/([ALRM])-(\d+)#i', $dec, $m)) {
+                    break;
+                }
+                $m = null;
+            }
+        }
+        if (empty($m)) {
+            return true;
+        }
+        if (strtoupper($m[1]) !== 'R') {
+            return false;
+        }
+        $releaseIds = array_values(array_filter(array_map('strval', $releaseIds)));
+        return !$releaseIds || in_array((string) $m[2], $releaseIds, true);
+    }
+
+    /**
+     * Display artist + album title (Sarah 12/15): "JACKSON,MICHAEL / BAD"
+     * -> ["Michael Jackson", "Bad"]; "Frank Ocean - Channel Orange" ->
+     * ["Frank Ocean", "Channel Orange"]. All-caps text gets title-cased.
+     */
+    public static function cleanTitle($artist, $name)
+    {
+        $artist = trim($artist);
+        $name = trim($name);
+        $norm = function ($x) {
+            return strtolower(preg_replace('/[^a-z0-9]+/i', '', (string) $x));
+        };
+        $flip = function ($x) {
+            // "JACKSON,MICHAEL" -> "MICHAEL JACKSON"
+            if (preg_match('/^([^,]+),\s*([^,]+)$/', trim($x), $m)) {
+                return trim($m[2]) . ' ' . trim($m[1]);
+            }
+            return trim($x);
+        };
+        foreach ([' / ', ' - '] as $sep) {
+            $pos = strpos($name, $sep);
+            if ($pos === false) {
+                continue;
+            }
+            $pre = trim(substr($name, 0, $pos));
+            $rest = trim(substr($name, $pos + strlen($sep)));
+            if ($rest === '') {
+                continue;
+            }
+            $lastFirst = (bool) preg_match('/^[^,]+,\s*[^,]+$/', $pre);
+            $same = $artist !== '' && in_array($norm($artist), [$norm($pre), $norm($flip($pre))], true);
+            // "ARTIST / TITLE" (distributor style) is always artist first.
+            if ($lastFirst || $same || ($sep === ' / ' && $artist === '')) {
+                if (!$same) {
+                    $artist = $flip($pre);
+                }
+                $name = $rest;
+                // "Frank Ocean - Frank Ocean - Channel Orange"
+                if ($artist !== '' && stripos($name, $artist . ' - ') === 0) {
+                    $name = trim(substr($name, strlen($artist) + 3));
+                }
+                break;
+            }
+        }
+        return [self::titleCase($artist), self::titleCase($name)];
+    }
+
+    private static function titleCase($s)
+    {
+        if ($s === '' || preg_match('/[a-z]/', $s)) {
+            return $s; // has lowercase already: leave it as entered
+        }
+        $small = ['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'vs', 'with'];
+        $words = preg_split('/(\s+)/', $s, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $out = '';
+        $first = true;
+        foreach ($words as $w) {
+            if (trim($w) === '') {
+                $out .= $w;
+                continue;
+            }
+            $lower = mb_strtolower($w);
+            if (preg_match('/\d/', $w) || preg_match('/^\(?(LP|EP|CD|2LP|3LP|OST|DJ|MTV|USA|UK)\)?[,.]?$/', $w)) {
+                $out .= $w;
+            } elseif (!$first && in_array(trim($lower, '(),.'), $small, true)) {
+                $out .= $lower;
+            } else {
+                $out .= preg_replace_callback('/(^|[(\-"\'\/.])([a-z])/u', function ($m) { return $m[1] . mb_strtoupper($m[2]); }, $lower);
+            }
+            $first = false;
+        }
+        return $out;
     }
 }
