@@ -21,7 +21,7 @@
 @if(!empty($wtAlert))
 <div style="margin:8px 15px;padding:12px 16px;border-radius:10px;background:{{ $wtAlert['late'] ? '#b91c1c' : '#ea580c' }};color:#fff;font-size:15px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
     <span><strong>{{ $wtAlert['late'] ? 'Window display is overdue.' : 'You have the window display this week.' }}</strong>
-        Change the {{ $wtAlert['store'] === 'pico' ? 'endcaps' : 'windows' }}, walls and CD displays, then mark the task done with a photo.</span>
+        Change the {{ $wtAlert['store'] === 'pico' ? 'endcaps' : 'windows' }}, walls and CD displays, then mark the task done.</span>
     <span style="display:flex;gap:8px;">
         <a href="{{ url('/window-display?store=' . $wtAlert['store']) }}" style="background:#fff;color:#111827;padding:6px 12px;border-radius:6px;font-weight:600;text-decoration:none;">See the list</a>
         <a href="{{ action('TaskController@edit', $wtAlert['id']) }}" style="background:rgba(255,255,255,.18);color:#fff;padding:6px 12px;border-radius:6px;font-weight:600;text-decoration:none;border:1px solid #fff;">Mark done</a>

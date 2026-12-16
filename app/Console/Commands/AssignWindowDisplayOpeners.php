@@ -73,14 +73,14 @@ class AssignWindowDisplayOpeners extends Command
             if (!$task) {
                 $task = $hw->replicate();
                 $task->store = 'pico';
+                $task->requires_photo = 0; // Sarah 12/16: no photo needed
                 $task->description = "Every Monday at Pico. The list is picked from sales data (best sellers in stock at Pico over the last 3 weeks), so it is the same no matter who does it.\n\n"
                     . "1. Open the Window Display page: https://playlist.nivessa.com/window-display?store=pico\n"
                     . "2. Endcaps: put the titles under each Endcap on the two vinyl endcaps, #1 in the most visible spot. Leave titles that are already there; take out anything not on the list and put it back in its section.\n"
                     . "3. Walls: face out the titles under Walls on the walls, in the order shown.\n"
                     . "4. CDs: put the CDs under CD displays in the CD displays.\n"
                     . "5. Each card shows the section to pull it from and how many we have. If a title is not where it should be, skip it and note it on this task.\n"
-                    . "6. Take a photo of the endcaps and the walls and attach it here.\n\n"
-                    . "Done when: endcaps and walls match this week's list; take a photo.";
+                    . "\nDone when: endcaps and walls match this week's list.";
                 $task->save();
             }
 
