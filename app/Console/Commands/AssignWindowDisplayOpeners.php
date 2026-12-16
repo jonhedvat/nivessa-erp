@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Http\Controllers\TaskController;
 use App\PendingAssignmentText;
 use App\SlingShift;
 use App\WeeklyTask;
@@ -31,7 +32,7 @@ class AssignWindowDisplayOpeners extends Command
         $dry = (bool) $this->option('dry');
         $today = Carbon::today();
 
-        $hw = WeeklyTask::where('title', self::TITLE)->where('store', 'hollywood')->where('status', '!=', 'complete')->orderBy('id')->first();
+        $hw = WeeklyTask::where('title', self::TITLE)->where('store', 'hollywood')->whereNull('repeat_of')->where('repeat_weekly', true)->orderBy('id')->first();
         if (!$hw) {
             $this->line('No Hollywood window task found; nothing to do.');
             return 0;
@@ -39,7 +40,7 @@ class AssignWindowDisplayOpeners extends Command
 
         foreach (['hollywood', 'pico'] as $store) {
             $task = $store === 'hollywood' ? $hw
-                : WeeklyTask::where('title', self::TITLE)->where('store', 'pico')->where('status', '!=', 'complete')->orderBy('id')->first();
+                : WeeklyTask::where('title', self::TITLE)->where('store', 'pico')->whereNull('repeat_of')->where('repeat_weekly', true)->orderBy('id')->first();
 
             $shifts = SlingShift::with('user')
                 ->where('event_type', SlingShift::TYPE_SHIFT)
@@ -83,12 +84,32 @@ class AssignWindowDisplayOpeners extends Command
                 $task->save();
             }
 
-            $current = $task->assignees()->pluck('users.id')->map(function ($id) { return (int) $id; })->all();
-            if ($current === [$userId]) {
-                $this->line(strtoupper($store) . ": task #{$task->id} already with {$who}");
+            // The root carries the assignee into future weeks; this week's
+            // copy (made by the Tasks rollover) gets it too. Rolling over
+            // here first means this week's copy exists and starts today.
+            $task->assignees()->sync([$userId]);
+            try {
+                TaskController::myOpenAssignedTasks($task->business_id, $userId);
+            } catch (\Throwable $e) {
+                Log::info('AssignWindowDisplayOpeners rollover: ' . $e->getMessage());
+            }
+            $week = WeeklyTask::where(function ($q) use ($task) {
+                    $q->where('id', $task->id)->orWhere('repeat_of', $task->id);
+                })
+                ->where('status', '!=', 'complete')
+                ->whereDate('start_date', '<=', $today->toDateString())
+                ->orderByDesc('start_date')->first();
+            if (!$week) {
+                $this->line(strtoupper($store) . ": task #{$task->id} -> {$who} (no copy for this week yet)");
                 continue;
             }
-            $task->assignees()->sync([$userId]);
+            $current = $week->assignees()->pluck('users.id')->map(function ($id) { return (int) $id; })->all();
+            if ($current === [$userId]) {
+                $this->line(strtoupper($store) . ": task #{$week->id} already with {$who}");
+                continue;
+            }
+            $week->assignees()->sync([$userId]);
+            $task = $week;
             PendingAssignmentText::create([
                 'weekly_task_id' => $task->id,
                 'user_id' => $userId,

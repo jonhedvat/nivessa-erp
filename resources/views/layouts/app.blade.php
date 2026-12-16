@@ -78,6 +78,9 @@
                 @if(!$pos_layout && auth()->check() && auth()->user()->can('dashboard.data'))
                     @include('layouts.partials.shift-strip')
                 @endif
+                @if(!$pos_layout && auth()->check())
+                    @include('layouts.partials.window-task-alert')
+                @endif
                 @yield('content')
 
                 <div class='scrolltop no-print'>
