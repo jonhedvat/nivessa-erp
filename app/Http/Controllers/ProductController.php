@@ -7151,6 +7151,10 @@ class ProductController extends Controller
      */
     public function listToDiscogs($id)
     {
+        // Background Discogs jobs (street dates, kallax status, sales/listing
+        // syncs) share our ~60/min Discogs budget; tell them to step aside for
+        // 3 min so the person listing isn't stuck on 429s (Sarah 2026-12-16).
+        \Cache::put('discogs-interactive-until', time() + 180, 240);
         if (!$this->discogs()->isConfigured()) {
             return response()->json([
                 'success' => false,

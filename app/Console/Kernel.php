@@ -101,7 +101,8 @@ class Kernel extends ConsoleKernel
         })->name('instagram-dm-import')->everyMinute()->withoutOverlapping(5);
 
         // Kallax Not here / found again: Discogs listing off / back on sale, retried while Discogs is busy (Jon 12/14).
-        $schedule->command('nivessa:kallax-discogs-status --commit')->everyMinute()->withoutOverlapping(10);
+        // Steps aside while staff list/add on Discogs (discogs-interactive-until), Sarah 12/16.
+        $schedule->command('nivessa:kallax-discogs-status --commit')->everyMinute()->skip(function () { return (int) \Cache::get('discogs-interactive-until', 0) > time(); })->withoutOverlapping(10);
 
         // Discogs buyer messages + website contact messages into the Hub.
         $schedule->call(function () {
@@ -199,11 +200,13 @@ class Kernel extends ConsoleKernel
         // left behind it goes to Draft on Discogs (Sarah 2026-12-03). Paused
         // around the 06:00 full run so the two never import the same order.
         $schedule->command('nivessa:sync-discogs-sales --days=3 --commit --linked-only')
+            ->skip(function () { return (int) \Cache::get('discogs-interactive-until', 0) > time(); })
             ->everyTenMinutes()
             ->timezone('America/Los_Angeles')
             ->unlessBetween('05:55', '06:30')
             ->withoutOverlapping(30);
         $schedule->command('nivessa:discogs-erp-listings --commit')
+            ->skip(function () { return (int) \Cache::get('discogs-interactive-until', 0) > time(); })
             ->everyTenMinutes()
             ->withoutOverlapping(30);
         // Used records linked to Discogs keep their copy only in Discogs Warehouse,
@@ -276,6 +279,7 @@ class Kernel extends ConsoleKernel
         // Turned off 2026-10-19 (Sarah said no); /products/sealed-barcodes still works by hand.
 
         $schedule->command('discogs:backfill-street-dates --minutes=6 --commit')
+            ->skip(function () { return (int) \Cache::get('discogs-interactive-until', 0) > time(); })
             ->everyFifteenMinutes()
             ->timezone('America/Los_Angeles')
             ->withoutOverlapping(20);
