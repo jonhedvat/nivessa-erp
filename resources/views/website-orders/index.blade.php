@@ -459,6 +459,11 @@
       </div>
       <div style="margin-top:4px;font-size:13px;font-weight:600;color:#111;">{{ $wkPct }}% done{{ $wkPct >= 100 ? " \u{1F3C6}" : '' }}</div>
     </div>
+    @if(($tabCounts['week_refund_orders'] ?? 0) > 0)
+      <div style="font-size:14px;font-weight:600;color:#111;margin:-4px 0 12px 2px;">Refunded this week (website): {{ $tabCounts['week_refund_orders'] }} {{ $tabCounts['week_refund_orders'] === 1 ? 'order' : 'orders' }}, {{ $tabCounts['week_refund_items'] }} {{ $tabCounts['week_refund_items'] === 1 ? 'item' : 'items' }}, ${{ number_format((float) $tabCounts['week_refund_amt'], 2) }} <a href="{{ route('website-orders.index', ['tab' => 'refunded']) }}" style="margin-left:6px;">See them</a></div>
+    @else
+      <div style="font-size:14px;font-weight:600;color:#111;margin:-4px 0 12px 2px;">Refunded this week (website): none</div>
+    @endif
     @php $mgrWeb = (int) ($tabCounts['cant_find'] ?? 0); $mgrDg = (int) ($tabCounts['discogs_old'] ?? 0); $mgrN = $mgrWeb + $mgrDg; @endphp
     @if($mgrN > 0)
       <a href="{{ route('website-orders.index', ['payment_status' => 'completed', 'tab' => $mgrWeb > 0 ? 'cant_find' : 'discogs_old']) }}" style="display:flex;align-items:center;gap:10px;background:#fdecec;border:1px solid #f3a5a5;border-radius:10px;padding:11px 14px;margin-bottom:12px;color:#7a1414;text-decoration:none;font-size:15px;font-weight:700;">

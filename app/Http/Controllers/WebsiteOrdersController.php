@@ -407,6 +407,27 @@ class WebsiteOrdersController extends Controller
                 $tabCounts['week_open']++;
             }
         }
+        // Refunded this week (Mon-Sun LA): orders, items, $ (Sarah 12/16/26). Fully
+        // refunded orders aren't in the completed list, so read those too.
+        $tabCounts['week_refund_orders'] = 0; $tabCounts['week_refund_items'] = 0; $tabCounts['week_refund_amt'] = 0.0;
+        try {
+            $rfPool = $allOrders;
+            $rfResp = $this->cachedListGet('/erp/orders/console?limit=300&payment_status=refunded', 20);
+            if (($rfResp['success'] ?? false) && is_array($rfResp['data'] ?? null)) $rfPool = array_merge($rfPool, $rfResp['data']);
+            $rfSeen = [];
+            foreach ($rfPool as $ro) {
+                $rid = (string) ($ro['_id'] ?? '');
+                if ($rid === '' || isset($rfSeen[$rid]) || !self::isRefunded($ro)) continue;
+                $rfSeen[$rid] = true;
+                [$rAmt, $rLast] = self::refundSummary($ro);
+                $rAt = strtotime((string) ($rLast ?: ($ro['cancel_refund']['at'] ?? ($ro['updatedAt'] ?? '')))) ?: 0;
+                if ($rAt < $weekStart) continue;
+                $tabCounts['week_refund_orders']++;
+                $tabCounts['week_refund_amt'] += (float) $rAmt;
+                $full = ($ro['payment_status'] ?? '') === 'refunded';
+                foreach (($ro['items'] ?? []) as $rit) if ($full || !empty($rit['cancelled'])) $tabCounts['week_refund_items'] += (int) ($rit['quantity'] ?? 1);
+            }
+        } catch (\Throwable $e) {}
         // Almost done: shipping orders with only 1 item left to pull (Sarah, 2026-10-21: "something positive")
         $tabCounts['almost_done'] = 0;
         foreach ($allOrders as $ao) {
