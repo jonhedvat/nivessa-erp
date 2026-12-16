@@ -1,4 +1,4 @@
-# READ-ONLY (Sarah 12/16): Zak start-shift task list.
+# One-off (Sarah 12/16): Jon collaborator on Zak tasks.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $z = App\User::find(18); Auth::setUser($z); foreach (['pico', null] as $st) { $ts = App\Http\Controllers\TaskController::shiftTasks($z->business_id, 18, $st); echo "SHIFT store=" . json_encode($st) . " count=" . $ts->count() . " has138=" . ($ts->contains('id', 138) ? 'yes' : 'no') . " has372=" . ($ts->contains('id', 372) ? 'yes' : 'no') . "\n"; foreach ($ts as $t) echo "  #{$t->id} {$t->priority} {$t->title}\n"; }
+            $cols = Schema::getColumnListing('task_collaborators'); foreach ([372, 138] as $tid) { $isAssignee = DB::table('task_assignees')->where('task_id', $tid)->where('user_id', 1)->exists(); $exists = DB::table('task_collaborators')->where('task_id', $tid)->where('user_id', 1)->exists(); if (!$isAssignee && !$exists) { $row = ['task_id' => $tid, 'user_id' => 1]; if (in_array('created_at', $cols)) { $row['created_at'] = now(); $row['updated_at'] = now(); } DB::table('task_collaborators')->insert($row); } echo "COLLAB #$tid assignees=" . DB::table('task_assignees')->where('task_id', $tid)->pluck('user_id')->implode(',') . " collaborators=" . DB::table('task_collaborators')->where('task_id', $tid)->pluck('user_id')->implode(',') . "\n"; }
             PHP
             echo "=== done ==="
