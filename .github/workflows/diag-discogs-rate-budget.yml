@@ -39,38 +39,29 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ steps.flags.outputs.ssh_port }}
           script_stop: false
-          command_timeout: 400s
+          command_timeout: 300s
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
-            RED='s/(token=|Discogs token=|"token":")[A-Za-z0-9]+/\1REDACTED/g'
+            echo "=== running artisan ==="
+            ps -eo pid,etime,args | grep artisan | grep -v grep | grep -v "schedule:run" | cut -c1-120
+            for n in 1 2 3; do curl -s -o /dev/null -D - -A "NivessaPlaylist/1.0" https://api.discogs.com/releases/1 | grep -i "^HTTP\|ratelimit-used" | tr '\r\n' '  '; echo; sleep 5; done
             cat > /tmp/dg_probe.php <<'PHP'
             <?php
-            \Cache::put('discogs-interactive-until', time() + 200, 260);
             $s = (new \App\Utils\BusinessUtil())->getApiSettings(\DB::table('business')->value('id'))['discogs'] ?? [];
             $t = trim($s['token'] ?? '') ?: trim($s['user_token'] ?? '');
-            $probe = function () use ($t) {
+            for ($i = 0; $i < 3; $i++) {
               $h = [];
               $ch = curl_init('https://api.discogs.com/oauth/identity');
               curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
                 CURLOPT_HTTPHEADER => ['User-Agent: NivessaPlaylist/1.0', 'Authorization: Discogs token=' . $t],
                 CURLOPT_HEADERFUNCTION => function ($c, $l) use (&$h) { $p = explode(':', $l, 2); if (count($p) == 2) $h[strtolower(trim($p[0]))] = trim($p[1]); return strlen($l); }]);
               curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
-              fwrite(STDOUT, date('H:i:s') . " http=$code used=" . ($h['x-discogs-ratelimit-used'] ?? '?') . ' remaining=' . ($h['x-discogs-ratelimit-remaining'] ?? '?') . "\n");
-            };
-            fwrite(STDOUT, "ERP jobs paused; waiting 20s for them to step aside\n");
-            sleep(20);
-            for ($i = 0; $i < 9; $i++) { $probe(); sleep(10); }
+              fwrite(STDOUT, "PROBE " . date('H:i:s') . " http=$code used=" . ($h['x-discogs-ratelimit-used'] ?? '?') . ' remaining=' . ($h['x-discogs-ratelimit-remaining'] ?? '?') . "\n");
+              sleep(5);
+            }
             PHP
-            echo "=== who holds discogs sockets ==="
-            IPS=$(getent ahosts api.discogs.com | awk '{print $1}' | sort -u)
-            for n in 1 2 3 4 5; do for ip in $IPS; do (sudo -n ss -tanp 2>/dev/null || ss -tanp 2>/dev/null) | grep -F "$ip"; done | grep -o 'users:(("[^"]*",pid=[0-9]*' | sort | uniq -c; sleep 1; done
-            echo "=== ERP nginx: top paths last 3 min ==="
-            L=$(ls -t /var/log/nginx/*playlist*access*.log /var/log/nginx/access.log 2>/dev/null | head -1); echo "log: $L"
-            S=$(date -d '-3 min' '+%d/%b/%Y:%H:%M')
-            tail -20000 "$L" | awk -v s="$S" '$4 >= "["s' | awk '{print $7}' | sed -E 's/\?.*//; s/[0-9]{3,}/#/g' | sort | uniq -c | sort -rn | head -25
-            echo "=== ERP nginx: discogs-ish paths last 10 min, by client ==="
-            S=$(date -d '-10 min' '+%d/%b/%Y:%H:%M')
-            tail -60000 "$L" | awk -v s="$S" '$4 >= "["s' | grep -i "discogs\|kallax\|mass\|store-or\|sell-quote\|vinyl-worth\|lookup" | awk '{print $1, $7}' | sed -E 's/\?.*//; s/[0-9]{3,}/#/g' | sort | uniq -c | sort -rn | head -20
-            echo "=== website nginx: top paths last 3 min ==="
-            for W in $(ls -t /var/log/nginx/*nivessa*access*.log 2>/dev/null | grep -v playlist | head -2); do echo "log: $W"; S=$(date -d '-3 min' '+%d/%b/%Y:%H:%M'); tail -30000 "$W" | awk -v s="$S" '$4 >= "["s' | awk '{print $7}' | sed -E 's/\?.*//; s/[0-9]{3,}/#/g' | sort | uniq -c | sort -rn | head -15; done
+            php artisan tinker --no-ansi <<'T' 2>&1 | grep PROBE
+            require '/tmp/dg_probe.php';
+            T
+            rm -f /tmp/dg_probe.php
