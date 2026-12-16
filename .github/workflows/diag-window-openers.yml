@@ -47,5 +47,5 @@ jobs:
             cd /www/playlist.nivessa.com/app
             git log -1 --format='%h %s'
             php artisan window-display:assign-openers --dry
-            php artisan schedule:list 2>/dev/null | grep -i window || true
+            php artisan migrate:status 2>&1 | tail -4
             echo "=== done ==="
