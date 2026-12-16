@@ -17,10 +17,12 @@ use Illuminate\Support\Facades\DB;
  * the window, the rest on the walls (counts per store: WINDOWS, WALL_COUNT). Plus a smaller row of top-selling
  * CDs (sealed + used) in stock for the CD displays.
  *
- * Walls also take in-demand USED vinyl (Sarah 12/15: both stores face out
- * hot used stock on the walls): used titles that sold USED_MIN_SOLD+ times
- * here in the window and are in stock, ranked together with the sealed
- * wall titles by units sold. The window itself stays sealed only.
+ * Walls (and Pico's endcaps) also take in-demand USED vinyl (Sarah 12/15:
+ * both stores face out hot used stock on the walls): used titles that sold
+ * USED_MIN_SOLD+ copies at that store in the last USED_DAYS days and are in
+ * stock. Used copies are mostly one-offs, so they get a longer lookback and
+ * every USED_EVERY-th spot rather than competing on 3-week units sold.
+ * Hollywood's windows stay sealed only.
  *
  * Read-only. Staff see only their own store (same rule as Tasks:
  * OpeningChecklistController::storesForUser).
@@ -36,11 +38,16 @@ class WindowDisplayController extends Controller
     const CACHE_SECONDS = 900;
 
     /** Window displays per store, 12 sealed vinyl each (Sarah 2026-12-15). Pico has none yet. */
-    const WINDOWS = ['hollywood' => 2, 'pico' => 0];
+    const WINDOWS = ['hollywood' => 2, 'pico' => 2];
+    /** What each store calls its 12-record displays, and whether they're sealed only. Pico: 2 vinyl endcaps (Sarah 12/15). */
+    const DISPLAY_NAME = ['hollywood' => 'Window', 'pico' => 'Endcap'];
+    const DISPLAY_SEALED_ONLY = ['hollywood' => true, 'pico' => false];
 
     const CAT_VINYL_SEALED = [55];
     const CAT_VINYL_USED = [15];
     const USED_MIN_SOLD = 2; // one sale of a one-off used copy isn't demand
+    const USED_DAYS = 90;
+    const USED_EVERY = 3;    // every 3rd wall/endcap spot goes to a used title (when there is one)
     const CAT_CD = [11, 175]; // CD - Sealed, CD - Used
 
     public function index(Request $request)
@@ -63,6 +70,7 @@ class WindowDisplayController extends Controller
             'days' => self::DAYS,
             'sections' => self::sections($store),
             'noWindowNote' => self::windowsFor($store) === 0 ? $stores[$store] . ' has no window display yet.' : null,
+            'usedDays' => self::USED_DAYS,
         ]);
     }
 
@@ -71,15 +79,22 @@ class WindowDisplayController extends Controller
         return (int) (self::WINDOWS[$store] ?? 0);
     }
 
-    /** Sections in page order: Window 1..N (12 each), Walls (next 12), CDs. */
+    /** Sections in page order: Window/Endcap 1..N (12 each), Walls, CDs. */
     public static function sections($store)
     {
         $n = self::windowsFor($store);
+        $name = self::DISPLAY_NAME[$store] ?? 'Window';
+        $sealedOnly = self::DISPLAY_SEALED_ONLY[$store] ?? true;
+        $where = strtolower($name);
+        $usedHint = ' Used titles (marked USED) sold ' . self::USED_MIN_SOLD . '+ copies here in the last ' . self::USED_DAYS . ' days; face out a copy we have.';
         $out = [];
         for ($w = 1; $w <= $n; $w++) {
-            $out[] = ['key' => 'window' . $w, 'title' => ($n > 1 ? 'Window ' . $w : 'Window') . ': sealed vinyl', 'hint' => 'Put these in ' . ($n > 1 ? 'window ' . $w : 'the window') . ', the first one in the most visible spot. If a title is already there, leave it.', 'small' => false, 'offset' => ($w - 1) * self::WINDOW_COUNT];
+            $label = $n > 1 ? $name . ' ' . $w : $name;
+            $out[] = ['key' => 'window' . $w, 'title' => $label . ($sealedOnly ? ': sealed vinyl' : ': sealed + used vinyl'),
+                'hint' => 'Put these in ' . ($n > 1 ? $where . ' ' . $w : 'the ' . $where) . ', the first one in the most visible spot. If a title is already there, leave it.' . ($sealedOnly ? '' : $usedHint),
+                'small' => false, 'offset' => ($w - 1) * self::WINDOW_COUNT];
         }
-        $out[] = ['key' => 'walls', 'title' => 'Walls: sealed + used vinyl', 'hint' => 'Face these out on the walls, in this order. Used titles (marked USED) sold ' . self::USED_MIN_SOLD . '+ copies here; face out a copy we have.', 'small' => true, 'offset' => $n * self::WINDOW_COUNT];
+        $out[] = ['key' => 'walls', 'title' => 'Walls: sealed + used vinyl', 'hint' => 'Face these out on the walls, in this order.' . $usedHint, 'small' => true, 'offset' => $n * self::WINDOW_COUNT];
         $out[] = ['key' => 'cds', 'title' => 'CD displays', 'hint' => 'Best-selling CDs (sealed and used) in stock. Put these in the CD displays.', 'small' => true, 'offset' => 0];
         return $out;
     }
@@ -131,17 +146,34 @@ class WindowDisplayController extends Controller
     {
         $loc = self::locationId($business_id, $store);
         $n = self::windowsFor($store);
+        $sealedOnly = self::DISPLAY_SEALED_ONLY[$store] ?? true;
         if (!$loc) {
             return [];
         }
-        return Cache::remember('window_display:v5:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
-            $vinyl = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
-            $out = [];
-            for ($w = 1; $w <= $n; $w++) {
-                $out['window' . $w] = array_slice($vinyl, ($w - 1) * self::WINDOW_COUNT, self::WINDOW_COUNT);
+        return Cache::remember('window_display:v6:' . $business_id . ':' . $loc . ':' . $n . ':' . ($sealedOnly ? 's' : 'm') . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n, $sealedOnly) {
+            $sealed = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
+            $used = array_values(array_filter(self::topInStock($business_id, $loc, self::CAT_VINYL_USED, $n * self::WINDOW_COUNT + self::WALL_COUNT, self::USED_DAYS), function ($r) {
+                return $r['sold'] >= self::USED_MIN_SOLD;
+            }));
+            foreach ($sealed as $i => $r) {
+                $sealed[$i]['used'] = false;
             }
-            $out['walls'] = self::mergeWalls(array_slice($vinyl, $n * self::WINDOW_COUNT), array_slice($vinyl, 0, $n * self::WINDOW_COUNT),
-                self::topInStock($business_id, $loc, self::CAT_VINYL_USED, self::WALL_COUNT));
+            foreach ($used as $i => $r) {
+                $used[$i]['used'] = true;
+            }
+            $out = [];
+            if ($sealedOnly) {
+                for ($w = 1; $w <= $n; $w++) {
+                    $out['window' . $w] = array_splice($sealed, 0, self::WINDOW_COUNT);
+                }
+                $mixed = self::interleave($sealed, $used, self::WALL_COUNT);
+            } else {
+                $mixed = self::interleave($sealed, $used, $n * self::WINDOW_COUNT + self::WALL_COUNT);
+                for ($w = 1; $w <= $n; $w++) {
+                    $out['window' . $w] = array_splice($mixed, 0, self::WINDOW_COUNT);
+                }
+            }
+            $out['walls'] = array_slice($mixed, 0, self::WALL_COUNT);
             $out['cds'] = self::topInStock($business_id, $loc, self::CAT_CD, self::CD_COUNT);
             $out['built_at'] = now()->format('M j, g:ia');
             return $out;
@@ -149,34 +181,21 @@ class WindowDisplayController extends Controller
     }
 
     /**
-     * Sealed wall titles + used titles with real demand, ranked by units
-     * sold (sealed first on ties). A used title already in the window is
-     * skipped. Rows get 'used' => true/false.
+     * Sealed titles in sales order with a used title in every USED_EVERY-th
+     * spot (while used titles last). A used title that's also in the sealed
+     * list stays: the sealed and used copies are different stock.
      */
-    private static function mergeWalls(array $sealed, array $windowRows, array $used)
+    private static function interleave(array $sealed, array $used, $limit)
     {
-        $key = function ($r) {
-            return strtolower(preg_replace('/[^a-z0-9]+/i', '', $r['artist'] . '|' . $r['name']));
-        };
-        $inWindow = [];
-        foreach ($windowRows as $r) {
-            $inWindow[$key($r)] = true;
-        }
-        $rows = [];
-        foreach ($sealed as $r) {
-            $r['used'] = false;
-            $rows[] = $r;
-        }
-        foreach ($used as $r) {
-            if ($r['sold'] >= self::USED_MIN_SOLD && !isset($inWindow[$key($r)])) {
-                $r['used'] = true;
-                $rows[] = $r;
+        $out = [];
+        while (count($out) < $limit && ($sealed || $used)) {
+            if ($used && (!$sealed || (count($out) + 1) % self::USED_EVERY === 0)) {
+                $out[] = array_shift($used);
+            } else {
+                $out[] = array_shift($sealed);
             }
         }
-        usort($rows, function ($a, $b) {
-            return [$b['sold'], $a['used'] ? 0 : 1, $b['qty']] <=> [$a['sold'], $b['used'] ? 0 : 1, $a['qty']];
-        });
-        return array_slice($rows, 0, self::WALL_COUNT);
+        return $out;
     }
 
     /**
@@ -345,9 +364,9 @@ class WindowDisplayController extends Controller
             });
     }
 
-    public static function topInStock($business_id, $loc, array $categoryIds, $limit)
+    public static function topInStock($business_id, $loc, array $categoryIds, $limit, $days = self::DAYS)
     {
-        $since = Carbon::now()->subDays(self::DAYS)->toDateTimeString();
+        $since = Carbon::now()->subDays($days)->toDateTimeString();
         $net = 'tsl.quantity - COALESCE(tsl.quantity_returned, 0)';
 
         $sales = self::excludeJunk(DB::table('transaction_sell_lines as tsl')
