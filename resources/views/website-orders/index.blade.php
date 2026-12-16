@@ -354,6 +354,28 @@
   @media (max-width: 700px) { .wo-step { grid-template-columns:24px minmax(0, 1fr); } .wo-step .wo-card-pills { grid-column:2; } }
   .wo-step.wo-hot { background:#fff7e6; border-color:#f5c26b; }
   .wo-step.wo-hot .wo-step-num { color:#7a4a00 !important; }
+  .wo-tiles { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-bottom:14px; }
+  @media (max-width: 800px) { .wo-tiles { grid-template-columns:1fr; } }
+  .wo-tiles a.wo-tile { display:block !important; border-radius:12px !important; padding:12px 14px !important; text-decoration:none !important; border:1px solid !important; border-left-width:1px !important; }
+  .wo-tile-k { font-size:13px; font-weight:700; }
+  .wo-tile-v { font-size:24px; font-weight:800; margin:2px 0; }
+  .wo-tile-s { font-size:13px; font-weight:600; }
+  .wo-tiles a.wo-tile-red { background:#fdecec !important; border-color:#f3a5a5 !important; color:#7a1414 !important; }
+  .wo-tiles a.wo-tile-amber { background:#fff4dc !important; border-color:#f5c26b !important; color:#6b4300 !important; }
+  .wo-tiles a.wo-tile-gray { background:#f3f4f6 !important; border-color:#d1d5db !important; color:#111827 !important; }
+  .wo-tiles a.wo-tile * { color:inherit !important; }
+  .wo-week { border-color:#b7e4c0 !important; background:#f0faf2 !important; }
+  /* Steps list restyle (Sarah 12/16/26): numbered circles, row dividers, chip-style counts next to each step */
+  .wo-steps { padding:6px 8px !important; border-radius:12px !important; }
+  .wo-steps .wo-step { grid-template-columns:40px minmax(0, 560px) minmax(0, 1fr) !important; padding:12px 10px !important; border-radius:10px !important; }
+  .wo-steps .wo-step + .wo-step { margin-top:0 !important; border-top:1px solid #eef0f3; }
+  .wo-steps .wo-step.wo-hot + .wo-step, .wo-steps .wo-step + .wo-step.wo-hot { border-top-color:transparent; }
+  .wo-steps .wo-step .wo-step-num { width:30px !important; height:30px !important; flex:none !important; border-radius:50% !important; background:#1e40af !important; color:#fff !important; justify-content:center !important; font-size:14px !important; }
+  .wo-steps .wo-step.clear .wo-step-num { background:#16a34a !important; }
+  .wo-steps .wo-step.wo-hot .wo-step-num { background:#b45309 !important; color:#fff !important; }
+  .wo-steps .wo-step .wo-split { background:#eef2ff !important; border:1px solid #c7d2fe !important; border-radius:999px !important; padding:5px 6px 5px 14px !important; font-size:14px !important; color:#1e1b4b !important; }
+  .wo-steps .wo-step.wo-hot .wo-split { background:#fff !important; border-color:#f5c26b !important; color:#6b4300 !important; }
+  .wo-steps .wo-step .wo-card-pills { gap:10px !important; align-items:center; }
 </style>
 
 <div class="ev-wrap ev-wrap-wide">
@@ -462,27 +484,29 @@
       </div>
       <div style="margin-top:4px;font-size:13px;font-weight:600;color:#111;">{{ $wkPct }}% done{{ $wkPct >= 100 ? " \u{1F3C6}" : '' }}</div>
     </div>
-    @if(($tabCounts['week_refund_orders'] ?? 0) > 0)
-      <div style="font-size:14px;font-weight:600;color:#111;margin:-4px 0 12px 2px;">Refunded this week (website): {{ $tabCounts['week_refund_orders'] }} {{ $tabCounts['week_refund_orders'] === 1 ? 'order' : 'orders' }}, {{ $tabCounts['week_refund_items'] }} {{ $tabCounts['week_refund_items'] === 1 ? 'item' : 'items' }}, ${{ number_format((float) $tabCounts['week_refund_amt'], 2) }} <a href="{{ route('website-orders.index', ['tab' => 'refunded']) }}" style="margin-left:6px;">See them</a></div>
-    @else
-      <div style="font-size:14px;font-weight:600;color:#111;margin:-4px 0 12px 2px;">Refunded this week (website): none</div>
-    @endif
-    @php $mgrWeb = (int) ($tabCounts['cant_find'] ?? 0); $mgrDg = (int) ($tabCounts['discogs_old'] ?? 0); $mgrN = $mgrWeb + $mgrDg; @endphp
-    @if($mgrN > 0)
-      <a href="{{ route('website-orders.index', ['payment_status' => 'completed', 'tab' => $mgrWeb > 0 ? 'cant_find' : 'discogs_old']) }}" class="wo-mgr">
-        <span>&#128681;</span>
-        <span>These orders need manager attention: {{ $mgrN }} {{ $mgrN === 1 ? 'order' : 'orders' }}</span>
-        <span class="wo-mgr-sub">({{ $mgrWeb }} website, {{ $mgrDg }} Discogs)</span>
-        <span class="wo-mgr-go">Review &rarr;</span>
+    @php
+      $mgrWeb = (int) ($tabCounts['cant_find'] ?? 0); $mgrDg = (int) ($tabCounts['discogs_old'] ?? 0); $mgrN = $mgrWeb + $mgrDg;
+      $rfN = (int) ($tabCounts['week_refund_orders'] ?? 0); $alN = (int) ($tabCounts['almost_done'] ?? 0);
+    @endphp
+    <div class="wo-tiles">
+      <a class="wo-tile wo-tile-red" href="{{ route('website-orders.index', ['payment_status' => 'completed', 'tab' => $mgrWeb > 0 ? 'cant_find' : 'discogs_old']) }}">
+        <div class="wo-tile-k">&#128681; Needs manager attention</div>
+        <div class="wo-tile-v">{{ $mgrN }} {{ $mgrN === 1 ? 'order' : 'orders' }}</div>
+        <div class="wo-tile-s">{{ $mgrWeb }} website, {{ $mgrDg }} Discogs &middot; Review &rarr;</div>
       </a>
-    @endif
+      <a class="wo-tile wo-tile-amber" href="{{ route('website-orders.index', ['tab' => 'to_ship', 'almost' => 1]) }}">
+        <div class="wo-tile-k">&#9889; Almost done</div>
+        <div class="wo-tile-v">{{ $alN }} {{ $alN === 1 ? 'order' : 'orders' }}</div>
+        <div class="wo-tile-s">Just 1 more item each &middot; Finish {{ $alN === 1 ? 'it' : 'them' }} &rarr;</div>
+      </a>
+      <a class="wo-tile wo-tile-gray" href="{{ route('website-orders.index', ['tab' => 'refunded']) }}">
+        <div class="wo-tile-k">Refunded this week</div>
+        <div class="wo-tile-v">${{ number_format((float) ($tabCounts['week_refund_amt'] ?? 0), 2) }}</div>
+        <div class="wo-tile-s">{{ $rfN }} {{ $rfN === 1 ? 'order' : 'orders' }}, {{ (int) ($tabCounts['week_refund_items'] ?? 0) }} {{ ($tabCounts['week_refund_items'] ?? 0) == 1 ? 'item' : 'items' }} (website) &middot; See them &rarr;</div>
+      </a>
+    </div>
     <div class="wo-steps">
       {{-- Quick wins, clickable (Sarah, 2026-10-22) --}}
-      @if(($tabCounts['almost_done'] ?? 0) > 0)
-        <a href="{{ route('website-orders.index', ['tab' => 'to_ship', 'almost' => 1]) }}" class="wo-almost {{ request('almost') === '1' ? 'on' : '' }}">
-          <strong>Almost done: {{ $tabCounts['almost_done'] }} {{ $tabCounts['almost_done'] === 1 ? 'order needs' : 'orders need' }} just 1 more item.</strong> <span>Finish {{ $tabCounts['almost_done'] === 1 ? 'it' : 'them' }} &rarr;</span>
-        </a>
-      @endif
       @foreach($woSteps as $i => $st)
         @php
           $n = $woStepCount($st);
