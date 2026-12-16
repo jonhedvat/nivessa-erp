@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\DB;
  *             Suggest = cost x 1.40 (our typical sealed markup is 1.6x LP /
  *             1.8x CD, so 1.4x is the low end).
  *  - paid:    the last purchase invoice for this product (2 years) cost more
- *             than the shelf price. Suggest = paid x 1.25.
+ *             than the shelf price. Suggest = paid x 1.25, capped at the
+ *             distributor suggestion when a distributor carries it.
  *  - discogs: the overnight Discogs scan (diag-bin-underpriced) or a Mass Add
  *             Discogs lookup still in cache: realistic Discogs value 30%+ over
  *             our price. Realistic = cheapest copy listed when 3+ are for sale,
@@ -252,17 +253,22 @@ class UnderpricedSealedService
                 $sug = ceil($cost * self::FEED_SUGGEST_X);
                 if ($price < $cost * self::FEED_FLAG_X && $sug - $price >= self::MIN_GAP) {
                     $hits[] = ['rule' => 'distributor', 'suggest' => $sug,
-                        'why' => sprintf('%s wholesale cost $%s (checked %s); our price is %s%% over cost',
+                        'why' => sprintf('%s wholesale cost $%s (checked %s); our price is %s%% %s cost',
                             $best['supplier_label'] ?? $best['supplier_key'], number_format($cost, 2),
                             !empty($best['checked_at']) ? substr((string) $best['checked_at'], 0, 10) : 'n/a',
-                            number_format(($price / $cost - 1) * 100, 0))];
+                            number_format(abs($price / $cost - 1) * 100, 0), $price >= $cost ? 'over' : 'under')];
                 }
             }
 
-            // 3) We paid more than the price.
+            // 3) We paid more than the price. When a distributor sells it today,
+            // its current cost is the better yardstick (one pricey invoice for a
+            // $63-wholesale box set shouldn't push us to $123), so cap there.
             $x = $paid[$r->pid] ?? null;
             if ($x && (float) $x->c > 0 && $price < (float) $x->c) {
                 $sug = ceil((float) $x->c * self::PAID_SUGGEST_X);
+                if ($best) {
+                    $sug = min($sug, ceil((float) $best['cost'] * self::FEED_SUGGEST_X));
+                }
                 if ($sug - $price >= self::MIN_GAP) {
                     $hits[] = ['rule' => 'paid', 'suggest' => $sug,
                         'why' => sprintf('We paid $%s on %s (%s%s)', number_format((float) $x->c, 2), substr($x->d, 0, 10),
