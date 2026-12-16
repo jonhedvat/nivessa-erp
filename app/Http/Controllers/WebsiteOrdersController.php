@@ -105,7 +105,7 @@ class WebsiteOrdersController extends Controller
         // client-side after) so the 300-order window is filled with orders
         // that actually match, instead of getting crowded out by pending/
         // failed-payment orders and pushing real matches out of the window.
-        $resp = $this->websiteApi('GET', '/erp/orders/console?limit=300&includeArchived=1&payment_status=' . urlencode($paymentStatusFilter), null, 25);
+        $resp = $this->websiteApi('GET', '/erp/orders/console?limit=100&includeArchived=1&payment_status=' . urlencode($paymentStatusFilter), null, 25);
         $bridgeError = $resp === null || ($resp['success'] ?? true) === false;
         $allOrders = $bridgeError ? [] : ($resp['data'] ?? []);
         // Orders sent to the decision step show whatever their payment status (Sarah, 2026-10-22)

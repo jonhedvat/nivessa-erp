@@ -2004,6 +2004,9 @@
         var active = document.activeElement;
         if (active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) return;
         if (Date.now() < (window.woPickQuietUntil || 0)) return;
+        // Background tabs never refresh: every open tab pulling the order list
+        // each minute jammed the website on 12/16/26.
+        if (document.visibilityState !== 'visible') return;
         window.location.reload();
       }, 60000);
     })();
