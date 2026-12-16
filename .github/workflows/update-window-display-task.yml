@@ -1,6 +1,7 @@
-# WRITE (guarded): Hollywood has two windows (Sarah 2026-12-15). Rewrites
-# step 2 of task #358's description to say both windows, 12 each. Only
-# touches row 358 and only if it still has the old one-window step.
+# WRITE (guarded): keeps task #358's description in step with the Window
+# Display page (Sarah 2026-12-15): both windows 12 each; walls up to 48;
+# CDs go in the CD displays (up to 24). Only touches row 358, only if the
+# text changes.
 name: Update window display task
 
 on:
@@ -49,7 +50,7 @@ jobs:
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
             $t = DB::table('weekly_tasks')->where('id', 358)->first(); echo 'title=' . $t->title . "\n";
-            $d = preg_replace('/^2\. Window: .*$/m', "2. Windows: fill both windows, 12 each. Window 1 gets the 12 titles under Window 1: sealed vinyl, Window 2 gets the 12 under Window 2: sealed vinyl, the first one in each in the most visible spot. Leave titles that are already there; take out anything not on the list and put it back in its section.", $t->description); $d = str_replace('4. CDs: add the CDs under Window: CDs to the window.', '4. CDs: add the CDs under Window: CDs to the windows.', $d);
+            $d = preg_replace('/^3\. Walls: .*$/m', '3. Walls: face out the titles under Walls: sealed vinyl on the walls (up to 48), in the order shown.', $t->description); $d = preg_replace('/^4\. CDs: .*$/m', '4. CDs: put the CDs under CD displays in the CD displays (up to 24).', $d);
             if ($t->title === 'Change the window display + walls from the Window Display page' && $d !== $t->description) { echo 'updated=' . DB::table('weekly_tasks')->where('id', 358)->update(['description' => $d, 'updated_at' => now()]) . "\n"; } else { echo "SKIPPED (no change)\n"; }
             echo DB::table('weekly_tasks')->where('id', 358)->value('description') . "\n";
             echo 'copies=' . DB::table('weekly_tasks')->where('repeat_of', 358)->count() . "\n";

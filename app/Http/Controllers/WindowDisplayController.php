@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Per store: the best-selling SEALED VINYL titles at that store over the
  * last 3 weeks that are in stock at that store right now. The top 12 go in
- * the window, the next 12 on the walls. (Now per store: see WINDOWS.) Plus a smaller row of top-selling
- * CDs (sealed + used) in stock, since CDs go in the window too.
+ * the window, the rest on the walls (counts per store: WINDOWS, WALL_COUNT). Plus a smaller row of top-selling
+ * CDs (sealed + used) in stock for the CD displays.
  *
  * Read-only. Staff see only their own store (same rule as Tasks:
  * OpeningChecklistController::storesForUser).
@@ -24,8 +24,10 @@ class WindowDisplayController extends Controller
 {
     const DAYS = 21;
     const WINDOW_COUNT = 12;
-    const WALL_COUNT = 12;
-    const CD_COUNT = 8;
+    const WALL_COUNT = 48; // Sarah 12/15: the walls hold a lot of records
+    const CD_COUNT = 24;   // and so do the CD displays
+    const COVER_CACHE_SECONDS = 21600;
+    const DISCOGS_IMG = 'https://nivessa.com/api/v1/discogs-image?size=thumb&';
     const CACHE_SECONDS = 900;
 
     /** Window displays per store, 12 sealed vinyl each (Sarah 2026-12-15). Pico has none yet. */
@@ -70,10 +72,8 @@ class WindowDisplayController extends Controller
         for ($w = 1; $w <= $n; $w++) {
             $out[] = ['key' => 'window' . $w, 'title' => ($n > 1 ? 'Window ' . $w : 'Window') . ': sealed vinyl', 'hint' => 'Put these in ' . ($n > 1 ? 'window ' . $w : 'the window') . ', the first one in the most visible spot. If a title is already there, leave it.', 'small' => false, 'offset' => ($w - 1) * self::WINDOW_COUNT];
         }
-        $out[] = ['key' => 'walls', 'title' => 'Walls: sealed vinyl', 'hint' => 'Face these out on the walls.', 'small' => false, 'offset' => $n * self::WINDOW_COUNT];
-        $out[] = $n > 0
-            ? ['key' => 'cds', 'title' => 'Window: CDs', 'hint' => 'Best-selling CDs (sealed and used) in stock. Add these to the windows too.', 'small' => true, 'offset' => 0]
-            : ['key' => 'cds', 'title' => 'CDs', 'hint' => 'Best-selling CDs (sealed and used) in stock. Face these out.', 'small' => true, 'offset' => 0];
+        $out[] = ['key' => 'walls', 'title' => 'Walls: sealed vinyl', 'hint' => 'Face these out on the walls, in this order.', 'small' => true, 'offset' => $n * self::WINDOW_COUNT];
+        $out[] = ['key' => 'cds', 'title' => 'CD displays', 'hint' => 'Best-selling CDs (sealed and used) in stock. Put these in the CD displays.', 'small' => true, 'offset' => 0];
         return $out;
     }
 
@@ -99,7 +99,7 @@ class WindowDisplayController extends Controller
         if (!$loc) {
             return ['walls' => [], 'cds' => [], 'built_at' => now()->format('M j, g:ia')];
         }
-        return Cache::remember('window_display:v2:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
+        $out = Cache::remember('window_display:v3:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
             $vinyl = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
             $out = [];
             for ($w = 1; $w <= $n; $w++) {
@@ -110,6 +110,96 @@ class WindowDisplayController extends Controller
             $out['built_at'] = now()->format('M j, g:ia');
             return $out;
         });
+        return self::attachCovers($out);
+    }
+
+    /**
+     * Every card gets a cover (Sarah 12/15). The ERP has images for ~5% of
+     * sealed vinyl; nivessa.com has most (Discogs covers get pushed there).
+     * Order: website image (one batch call to the ERP bridge
+     * /erp/product-images, cached 6h, same call Shelf Count uses) -> ERP
+     * image -> Discogs cover by release id (ERP's, then the website's) via
+     * nivessa.com/api/v1/discogs-image -> that endpoint by UPC (sku) ->
+     * grey placeholder. 'cover' says which one was used.
+     */
+    public static function attachCovers(array $out)
+    {
+        $ids = [];
+        foreach ($out as $k => $rows) {
+            if (is_array($rows)) {
+                foreach ($rows as $r) {
+                    $ids = array_merge($ids, $r['ids'] ?? []);
+                }
+            }
+        }
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        sort($ids);
+        $web = [];
+        if ($ids) {
+            $ck = 'window_display:covers:' . md5(implode(',', $ids));
+            $web = Cache::get($ck);
+            if (!is_array($web)) {
+                $web = [];
+                try {
+                    $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/product-images', ['ids' => array_slice($ids, 0, 3000)], 20);
+                    if (is_array($resp) && ($resp['success'] ?? false) === true) {
+                        foreach (($resp['data'] ?? []) as $pid => $w) {
+                            $web[(int) $pid] = ['image' => $w['image'] ?? null, 'release' => $w['releaseId'] ?? null, 'rejected' => !empty($w['rejected'])];
+                        }
+                        Cache::put($ck, $web, self::COVER_CACHE_SECONDS);
+                    }
+                } catch (\Throwable $e) {
+                    \Log::info('WindowDisplay covers: ' . $e->getMessage());
+                }
+            }
+        }
+        foreach ($out as $k => $rows) {
+            if (!is_array($rows)) {
+                continue;
+            }
+            foreach ($rows as $i => $r) {
+                if (!isset($r['ids'])) {
+                    continue;
+                }
+                $img = '';
+                $src = 'none';
+                $webRelease = '';
+                $rejected = false;
+                foreach ($r['ids'] as $id) {
+                    $w = $web[(int) $id] ?? null;
+                    if (!$w) {
+                        continue;
+                    }
+                    $rejected = $rejected || $w['rejected'];
+                    if ($img === '' && !empty($w['image'])) {
+                        $img = (string) $w['image'];
+                        $src = 'website';
+                    }
+                    if ($webRelease === '' && !empty($w['release'])) {
+                        $webRelease = (string) $w['release'];
+                    }
+                }
+                if ($img === '' && $r['erp_image'] !== '') {
+                    $img = $r['erp_image'];
+                    $src = 'erp';
+                }
+                $release = !$rejected && $r['release'] !== '' ? $r['release'] : $webRelease;
+                if ($img === '' && $release !== '') {
+                    $img = self::DISCOGS_IMG . 'release_id=' . rawurlencode($release);
+                    $src = 'discogs';
+                }
+                $upc = preg_replace('/\D+/', '', (string) $r['sku']);
+                if ($img === '' && !$rejected && strlen($upc) >= 11 && strlen($upc) <= 14 && $upc === trim((string) $r['sku'])) {
+                    $img = self::DISCOGS_IMG . 'upc=' . rawurlencode($upc);
+                    $src = 'upc';
+                }
+                $r['image'] = $img;
+                $r['cover'] = $src;
+                unset($r['ids'], $r['erp_image']);
+                $out[$k][$i] = $r;
+            }
+        }
+        return $out;
     }
 
     /** Excludes RSD titles (no structured flag in the ERP, matched by name like ZeroStockRulesController), gift cards, bag fees, placeholders. */
@@ -156,7 +246,7 @@ class WindowDisplayController extends Controller
             ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
             ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
             ->whereIn('p.id', array_keys($soldById))
-            ->get(['p.id', 'p.name', 'p.artist', 'p.image', 'p.sku', 'p.bin_position', 'sc.name as genre', 'c.name as format']);
+            ->get(['p.id', 'p.name', 'p.artist', 'p.image', 'p.sku', 'p.bin_position', 'p.discogs_release_id', 'sc.name as genre', 'c.name as format']);
 
         // Group copies of the same title (twins / one row per condition)
         // so a title's sales across its product rows count together.
@@ -166,14 +256,17 @@ class WindowDisplayController extends Controller
             $key = strtolower(preg_replace('/[^a-z0-9]+/i', '', $artist . '|' . $p->name));
             if (!isset($groups[$key])) {
                 $groups[$key] = ['name' => $p->name, 'artist' => $artist, 'sold' => 0.0, 'amt' => 0.0, 'qty' => 0.0, 'ids' => [],
-                    'section' => $p->genre ?: '', 'bin' => '', 'image' => '', 'sku' => $p->sku, 'format' => $p->format ?: ''];
+                    'section' => $p->genre ?: '', 'bin' => '', 'image' => '', 'erp_image' => '', 'release' => '', 'cover' => 'none', 'sku' => $p->sku, 'format' => $p->format ?: ''];
             }
             $g = &$groups[$key];
             $g['sold'] += $soldById[(int) $p->id]['sold'];
             $g['amt'] += $soldById[(int) $p->id]['amt'];
             $g['ids'][] = (int) $p->id;
-            if ($g['image'] === '' && !empty($p->image)) {
-                $g['image'] = preg_match('#^https?://#i', $p->image) ? $p->image : asset('/uploads/img/' . rawurlencode($p->image));
+            if ($g['erp_image'] === '' && !empty($p->image)) {
+                $g['erp_image'] = preg_match('#^https?://#i', $p->image) ? $p->image : asset('/uploads/img/' . rawurlencode($p->image));
+            }
+            if ($g['release'] === '' && (int) $p->discogs_release_id > 0) {
+                $g['release'] = (string) (int) $p->discogs_release_id;
             }
             if ($g['section'] === '' && $p->genre) {
                 $g['section'] = $p->genre;
@@ -212,7 +305,7 @@ class WindowDisplayController extends Controller
         return array_map(function ($g) {
             $g['sold'] = (int) round($g['sold']);
             $g['qty'] = (int) round($g['qty']);
-            unset($g['ids'], $g['amt']);
+            unset($g['amt']);
             return $g;
         }, array_slice($rows, 0, $limit));
     }

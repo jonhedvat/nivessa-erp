@@ -12,7 +12,10 @@
 .wd-h { font-size: 17px; font-weight: 600; margin: 22px 0 4px; }
 .wd-hint { color: #6d6e6f; font-size: 12px; margin-bottom: 10px; }
 .wd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.wd-grid.wd-small { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.wd-grid.wd-small { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.wd-small .wd-body { font-size: 11px; padding: 5px 6px 6px; line-height: 1.25; }
+.wd-small .wd-meta { margin-top: 2px; }
+.wd-small .wd-rank { font-size: 11px; min-width: 20px; height: 20px; line-height: 20px; top: 4px; left: 4px; }
 .wd-card { border: 1px solid #edeae9; border-radius: 8px; background: #fff; overflow: hidden; display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid; }
 .wd-cover { position: relative; aspect-ratio: 1 / 1; background: #f3f2f1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: #6d6e6f; font-size: 12px; overflow: hidden; }
 .wd-cover img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
@@ -28,7 +31,8 @@
     .main-sidebar, .main-header, .main-footer, .as-nav, .wd-stores, .wd-print, .no-print { display: none !important; }
     .content-wrapper { margin-left: 0 !important; }
     .wd-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
-    .wd-grid.wd-small { grid-template-columns: repeat(8, 1fr); }
+    .wd-grid.wd-small { grid-template-columns: repeat(8, 1fr); gap: 4px; }
+    .wd-small .wd-body { font-size: 9px; padding: 3px 4px; }
     .wd-body { font-size: 10px; padding: 4px 5px; }
     .wd-h { margin-top: 12px; }
 }
