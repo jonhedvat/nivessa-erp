@@ -62,7 +62,7 @@ class ChannelProfitController extends Controller
             abort(403, 'This report is admin-only.');
         }
         $business_id = (int) $request->session()->get('user.business_id');
-        $key = 'channel_profit_v2_' . $business_id . '_' . date('Y-m-d');
+        $key = 'channel_profit_v3_' . $business_id . '_' . date('Y-m-d');
         if ($request->get('refresh')) {
             Cache::forget($key);
         }
@@ -86,6 +86,45 @@ class ChannelProfitController extends Controller
         return view('report.channel_profit', ['d' => $d, 'labels' => self::$channels]);
     }
 
+    /**
+     * Website + Discogs item revenue per month from nivessa.com's order
+     * records (GET /api/v1/order/channel-items, X-API-Key, read-only).
+     * Returns [channel][Y-m] => revenue/orders/units/cancelled, or null if
+     * the website can't be reached (the report then falls back to ERP sales).
+     */
+    public static function orderRecords(string $from, string $toExclusive)
+    {
+        $base = rtrim((string) config('nivessa.website_api_url', 'https://nivessa.com'), '/');
+        $key = trim((string) config('nivessa.website_api_key'));
+        if ($key === '') return null;
+        try {
+            $ch = curl_init($base . '/api/v1/order/channel-items?start_date=' . urlencode($from) . '&end_date=' . urlencode($toExclusive));
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 25,
+                CURLOPT_HTTPHEADER => ['X-API-Key: ' . $key, 'Accept: application/json', 'User-Agent: NivessaERP/1.0'],
+            ]);
+            $body = curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            $j = is_string($body) ? json_decode($body, true) : null;
+            if ($code !== 200 || empty($j['success']) || !isset($j['rows'])) {
+                \Log::warning('channel-profit order records: HTTP ' . $code . ' ' . substr((string) $body, 0, 200));
+                return null;
+            }
+            $out = ['web' => [], 'discogs' => []];
+            foreach ($j['rows'] as $r) {
+                $out[$r['channel']][$r['month']] = [
+                    'revenue' => (float) $r['revenue'], 'orders' => (int) $r['orders'], 'units' => (float) $r['units'],
+                    'cancelled' => (float) ($r['cancelled'] ?? 0), 'cancelled_orders' => (int) ($r['cancelled_orders'] ?? 0),
+                ];
+            }
+            return $out;
+        } catch (\Throwable $e) {
+            \Log::warning('channel-profit order records: ' . $e->getMessage());
+            return null;
+        }
+    }
+
     /** All the numbers; static so a read-only diag can call it. */
     public static function compute(int $business_id): array
     {
@@ -106,7 +145,12 @@ class ChannelProfitController extends Controller
             if (!$warehouse && strpos($n, 'discogs') !== false) $warehouse = (int) $id;
         }
 
+        // 'void' = ERP sales whose website / Discogs order was cancelled or
+        // refunded (the order-status mirror sets web_order_status) but the
+        // sale was never reversed. Left out of every channel.
         $bucket = "CASE
+            WHEN t.web_order_status IN ('cancelled', 'refunded', 'refund_pending') AND (t.channel = 'discogs' OR t.source = 'discogs') THEN 'void_discogs'
+            WHEN t.web_order_status IN ('cancelled', 'refunded', 'refund_pending') THEN 'void_web'
             WHEN t.is_whatnot = 1 OR t.channel = 'whatnot' THEN 'whatnot'
             WHEN t.channel = 'discogs' OR t.source = 'discogs' THEN 'discogs'
             WHEN t.source = 'nivessa_rental' THEN 'rental'
@@ -141,6 +185,42 @@ class ChannelProfitController extends Controller
                   AND t.transaction_date >= ? AND l.parent_sell_line_id IS NULL
             ) z GROUP BY b, m";
         $raw = DB::select($sql, [$business_id, $from]);
+
+        // Website + Discogs revenue, orders and units come from the website's
+        // own order records (net of cancellations): the ERP copies of web
+        // orders include duplicate bookings and cancelled orders, and Discogs
+        // sales are booked on a placeholder. ERP rows stay only for the cost
+        // ratio. ERP sales replaced this way are NOT added to store revenue.
+        $orderRec = self::orderRecords($from, Carbon::now($tz)->startOfMonth()->addMonth()->toDateString());
+        $erpBooked = [];
+        $byKey = [];
+        foreach ($raw as $r) {
+            $byKey[$r->b . '|' . $r->m] = $r;
+            if (in_array($r->b, ['web', 'discogs', 'void_web', 'void_discogs'], true)) {
+                $erpBooked[$r->m][$r->b] = ['revenue' => (float) $r->revenue, 'orders' => (int) $r->orders, 'units' => (float) $r->units];
+            }
+        }
+        if ($orderRec !== null) {
+            foreach ($months as $m) {
+                foreach (['web', 'discogs'] as $ch) {
+                    $rec = $orderRec[$ch][$m] ?? ['revenue' => 0, 'orders' => 0, 'units' => 0];
+                    $r = $byKey[$ch . '|' . $m] ?? null;
+                    $ratio = ($r && (float) $r->rev_known > 0) ? (float) $r->cogs_known / (float) $r->rev_known : null;
+                    if (!$r) {
+                        if ($rec['revenue'] <= 0) continue;
+                        $r = (object) ['b' => $ch, 'm' => $m];
+                        $raw[] = $r;
+                    }
+                    $r->revenue = $rec['revenue'];
+                    $r->orders = $rec['orders'];
+                    $r->units = $rec['units'];
+                    $r->rev_known = 0;
+                    $r->cogs_known = 0;
+                    $r->from_orders = true;
+                    if ($ch === 'web') $r->ratio = $ratio;
+                }
+            }
+        }
 
         // Discogs Warehouse placeholder sales have no cost, and warehouse stock
         // mostly has no purchase price either (bulk buys), so use what used
@@ -222,8 +302,11 @@ class ChannelProfitController extends Controller
             $revKnown = (float) $r->rev_known;
             $cogsKnown = (float) $r->cogs_known;
             $revUnknown = max(0, $rev - $revKnown);
+            if (strpos($r->b, 'void') === 0) continue;
             if ($r->b === 'discogs' && $discogsRatio !== null) {
                 $ratio = $discogsRatio;
+            } elseif (isset($r->ratio) && $r->ratio !== null) {
+                $ratio = $r->ratio;
             } else {
                 $ratio = $revKnown > 0 ? $cogsKnown / $revKnown : 0;
             }
@@ -272,6 +355,7 @@ class ChannelProfitController extends Controller
                 'fee_note'  => $feeNote,
                 'host_pay'  => $hostPay,
                 'net'       => $gp - $fees - $hostPay,
+                'from_orders' => !empty($r->from_orders),
             ];
         }
 
@@ -319,6 +403,8 @@ class ChannelProfitController extends Controller
             'total_last3'     => $sum($last3),
             'last3'           => $last3,
             'discogs_ratio'   => $discogsRatio,
+            'order_records'   => $orderRec,
+            'erp_booked'      => $erpBooked,
             'wn_fee_rate'     => $wnMeasured,
             'stream_months'   => array_keys($streams),
             'generated_at'    => now()->toDateTimeString(),

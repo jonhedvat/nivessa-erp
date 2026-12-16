@@ -130,7 +130,7 @@
                             <td>${{ number_format($r['avg_order'], 2) }}</td>
                             <td>{{ number_format($r['units']) }}</td>
                             <td>{{ $money($r['cogs']) }}{!! ($r['cogs_est'] > 0.05 * max(1, $r['cogs'])) ? $est : '' !!}</td>
-                            <td>{{ number_format($r['coverage']) }}%</td>
+                            <td>{!! $r['from_orders'] ? 'order records' . $est : number_format($r['coverage']) . '%' !!}</td>
                             <td>{{ $money($r['gp']) }}</td>
                             <td>{{ number_format($r['margin'], 1) }}%</td>
                             <td title="{{ $r['fee_note'] }}">{{ $money($r['fees']) }}{!! $r['fees_est'] ? $est : '' !!}</td>
@@ -146,9 +146,36 @@
     </div>
 
     <div class="cp-card">
+        <h2>Website and Discogs: order records vs what the ERP has booked</h2>
+        @if($d['order_records'] === null)
+            <p class="cp-neg"><strong>The website's order records could not be reached, so website and Discogs above are the ERP's own sales (cancelled/refunded orders left out, duplicate bookings not caught).</strong></p>
+        @endif
+        <div class="cp-scroll">
+        <table class="cp-table">
+            <thead><tr><th>Month</th><th>Website: order records</th><th>ERP booked</th><th>ERP for cancelled/refunded orders</th><th>Discogs: order records</th><th>ERP booked</th><th>ERP for cancelled/refunded orders</th></tr></thead>
+            <tbody>
+            @foreach($d['months'] as $m)
+                @php $rec = $d['order_records'] ?? []; $eb = $d['erp_booked'][$m] ?? []; @endphp
+                <tr>
+                    <td>{{ $mlabel($m) }}</td>
+                    <td>{{ isset($rec['web'][$m]) ? $money($rec['web'][$m]['revenue']) . ' (' . $rec['web'][$m]['orders'] . ')' : '-' }}</td>
+                    <td>{{ isset($eb['web']) ? $money($eb['web']['revenue']) . ' (' . $eb['web']['orders'] . ')' : '-' }}</td>
+                    <td>{{ isset($eb['void_web']) ? $money($eb['void_web']['revenue']) . ' (' . $eb['void_web']['orders'] . ')' : '-' }}</td>
+                    <td>{{ isset($rec['discogs'][$m]) ? $money($rec['discogs'][$m]['revenue']) . ' (' . $rec['discogs'][$m]['orders'] . ')' : '-' }}</td>
+                    <td>{{ isset($eb['discogs']) ? $money($eb['discogs']['revenue']) . ' (' . $eb['discogs']['orders'] . ')' : '-' }}</td>
+                    <td>{{ isset($eb['void_discogs']) ? $money($eb['void_discogs']['revenue']) . ' (' . $eb['void_discogs']['orders'] . ')' : '-' }}</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+        <p class="cp-muted" style="margin-top:8px;">Revenue (orders). The report uses the order records: paid website orders and Discogs orders, item prices only, with cancelled orders and cancelled items taken out. The ERP numbers are shown only to explain the gap: some website orders were booked into the ERP more than once, and sales for cancelled or refunded orders were never reversed. None of these ERP sales are counted in Pico or Hollywood store revenue. COGS for website and Discogs is estimated from the ERP cost ratio.</p>
+    </div>
+
+    <div class="cp-card">
         <h2>How the numbers are worked out</h2>
         <ul class="cp-notes">
-            <li><strong>Channels.</strong> Whatnot = sales marked Whatnot. Discogs = Discogs orders (the Discogs Warehouse plus store items sold on Discogs). Website = nivessa.com orders booked into the ERP (website orders, prepaid pickups). Space rentals = venue bookings. Pico and Hollywood store = everything else rung at that store.</li>
+            <li><strong>Channels.</strong> Whatnot = sales marked Whatnot. Discogs and Website = revenue, orders and units from nivessa.com's own order records, net of cancellations (see the table above); the ERP's copies of those sales are left out of every other channel. Space rentals = venue bookings. Pico and Hollywood store = everything else rung at that store.</li>
             <li><strong>COGS.</strong> Cost from the purchase the item came from where the sale is linked to one, else the item's purchase price. "Cost known" is the share of revenue that has a cost. The rest (register-glitch items, sodas, stickers, manual items) gets the same cost ratio as the rest of that channel that month <sup class="cp-est">est</sup>.</li>
             <li><strong>Discogs COGS is an estimate.</strong> Discogs Warehouse sales are booked on one placeholder product with no cost, and most warehouse stock has no purchase price, so Discogs uses what used items cost us when they sell in the stores{{ $d['discogs_ratio'] !== null ? ' (' . number_format($d['discogs_ratio'] * 100, 1) . '% of the sale price)' : '' }}. Used items bought in bulk often carry little or no cost in the ERP, so this ratio is low and Discogs profit (and the used-heavy Pico margin) is likely overstated: read it as a ceiling, not the real figure.</li>
             <li><strong>Fees.</strong> Stores: Clover fees as booked in expenses, split between Pico and Hollywood by revenue (they are mostly booked to one store). Whatnot: {{ $d['wn_fee_rate'] !== null ? 'what Whatnot kept on the orders in its payout report (' . number_format($d['wn_fee_rate'] * 100, 1) . '% of item price)' : '8% commission + 2.9% + 30c per order' }} <sup class="cp-est">est</sup>. Discogs: 9% selling fee + 2.9% + 30c payments <sup class="cp-est">est</sup>. Website: 2.9% + 30c card fee <sup class="cp-est">est</sup>.</li>
