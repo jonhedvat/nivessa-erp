@@ -62,19 +62,30 @@ jobs:
             sleep(20);
             for ($i = 0; $i < 9; $i++) { $probe(); sleep(10); }
             PHP
-            echo "whoami: $(whoami)"
-            IPS=$(getent ahosts api.discogs.com | awk '{print $1}' | sort -u | tr '\n' ' ')
-            echo "discogs ips: $IPS"
-            for n in 1 2 3 4 5 6; do
-              echo "--- sample $n $(date +%T)"
-              for ip in $IPS; do (ss -tnp 2>/dev/null; sudo -n ss -tnp 2>/dev/null) | grep -F "$ip" ; done | grep -o 'users:(([^)]*' | sort | uniq -c
-              sleep 2
-            done
-            echo "=== node processes + cwd ==="
-            for p in $(pgrep -f "node"); do echo "$p $(readlink /proc/$p/cwd 2>/dev/null || sudo -n readlink /proc/$p/cwd 2>/dev/null) $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-120)"; done
-            echo "=== pm2 lists ==="
-            for h in /www/nivessa.com-api/.pm2 /www/nivessa.com-frontend/.pm2; do PM2_HOME=$h pm2 jlist 2>/dev/null | python3 -c "import sys,json;[print(a['name'],a['pid'],a['pm2_env'].get('status'),a['pm2_env'].get('pm_out_log_path'),a['pm2_env'].get('restart_time')) for a in json.load(sys.stdin)]" 2>&1 | head; done
-            for f in $(ls -t /www/nivessa.com-api/.pm2/logs/*.log /root/.pm2/logs/*.log 2>/dev/null | head -4); do
-              echo "--- $f"; tail -4000 "$f" | grep -ci "discogs\|429\|too quickly"
-              tail -4000 "$f" | grep -i "discogs\|429\|too quickly" | sed -E 's/(token=|Discogs token=)[A-Za-z0-9]+/\1REDACTED/g' | sed -E 's/[0-9]+/#/g' | cut -c1-150 | sort | uniq -c | sort -rn | head -20
-            done
+            echo "=== sockets to discogs (all states) ==="
+            IPS=$(getent ahosts api.discogs.com | awk '{print $1}' | sort -u)
+            for n in 1 2 3; do for ip in $IPS; do ss -tan | grep -F "$ip"; done | awk '{print $1}' | sort | uniq -c; echo "-- $n"; sleep 3; done
+            echo "=== php/node processes ==="
+            ps -eo pid,etime,args | grep -E "artisan|node" | grep -v grep | grep -v "schedule:run" | cut -c1-140
+            echo "=== no-token request (IP bucket) ==="
+            for n in 1 2 3; do curl -s -o /dev/null -D - -A "NivessaPlaylist/1.0" https://api.discogs.com/releases/1 | grep -i "^HTTP\|ratelimit" | tr '\r\n' '  '; echo; sleep 5; done
+            echo "=== token request (token bucket) ==="
+            cat > /tmp/dg_probe.php <<'PHP'
+            <?php
+            $s = (new \App\Utils\BusinessUtil())->getApiSettings(\DB::table('business')->value('id'))['discogs'] ?? [];
+            $t = trim($s['token'] ?? '') ?: trim($s['user_token'] ?? '');
+            for ($i = 0; $i < 3; $i++) {
+              $h = [];
+              $ch = curl_init('https://api.discogs.com/releases/1');
+              curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
+                CURLOPT_HTTPHEADER => ['User-Agent: NivessaPlaylist/1.0', 'Authorization: Discogs token=' . $t],
+                CURLOPT_HEADERFUNCTION => function ($c, $l) use (&$h) { $p = explode(':', $l, 2); if (count($p) == 2) $h[strtolower(trim($p[0]))] = trim($p[1]); return strlen($l); }]);
+              curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+              fwrite(STDOUT, date('H:i:s') . " http=$code limit=" . ($h['x-discogs-ratelimit'] ?? '?') . " used=" . ($h['x-discogs-ratelimit-used'] ?? '?') . ' remaining=' . ($h['x-discogs-ratelimit-remaining'] ?? '?') . "\n");
+              sleep(5);
+            }
+            PHP
+            php artisan tinker --no-ansi <<'T' 2>&1 | grep -E "http="
+            require '/tmp/dg_probe.php';
+            T
+            rm -f /tmp/dg_probe.php
