@@ -94,12 +94,40 @@ class WindowDisplayController extends Controller
      */
     public static function build($business_id, $store)
     {
+        $out = self::rawBuild($business_id, $store);
+        if (!isset($out['cds'])) {
+            return ['walls' => [], 'cds' => [], 'built_at' => now()->format('M j, g:ia')];
+        }
+        // Covers are checked against BOTH stores' cards, so a website image
+        // shared by two different titles is caught even across stores.
+        foreach (array_keys(self::WINDOWS) as $other) {
+            if ($other === $store) {
+                continue;
+            }
+            foreach (self::rawBuild($business_id, $other) as $k => $rows) {
+                if (is_array($rows)) {
+                    $out['x_' . $other . '_' . $k] = $rows;
+                }
+            }
+        }
+        $out = self::attachCovers($out);
+        foreach (array_keys($out) as $k) {
+            if (strpos($k, 'x_') === 0) {
+                unset($out[$k]);
+            }
+        }
+        return $out;
+    }
+
+    /** One store's ranked rows (no covers yet), cached. [] if the store has no location. */
+    private static function rawBuild($business_id, $store)
+    {
         $loc = self::locationId($business_id, $store);
         $n = self::windowsFor($store);
         if (!$loc) {
-            return ['walls' => [], 'cds' => [], 'built_at' => now()->format('M j, g:ia')];
+            return [];
         }
-        $out = Cache::remember('window_display:v4:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
+        return Cache::remember('window_display:v4:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
             $vinyl = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
             $out = [];
             for ($w = 1; $w <= $n; $w++) {
@@ -110,7 +138,6 @@ class WindowDisplayController extends Controller
             $out['built_at'] = now()->format('M j, g:ia');
             return $out;
         });
-        return self::attachCovers($out);
     }
 
     /**
