@@ -459,6 +459,15 @@
       </div>
       <div style="margin-top:4px;font-size:13px;font-weight:600;color:#111;">{{ $wkPct }}% done{{ $wkPct >= 100 ? " \u{1F3C6}" : '' }}</div>
     </div>
+    @php $mgrWeb = (int) ($tabCounts['cant_find'] ?? 0); $mgrDg = (int) ($tabCounts['discogs_old'] ?? 0); $mgrN = $mgrWeb + $mgrDg; @endphp
+    @if($mgrN > 0)
+      <a href="{{ route('website-orders.index', ['payment_status' => 'completed', 'tab' => $mgrWeb > 0 ? 'cant_find' : 'discogs_old']) }}" style="display:flex;align-items:center;gap:10px;background:#fdecec;border:1px solid #f3a5a5;border-radius:10px;padding:11px 14px;margin-bottom:12px;color:#7a1414;text-decoration:none;font-size:15px;font-weight:700;">
+        <span>&#128681;</span>
+        <span>These orders need manager attention: {{ $mgrN }} {{ $mgrN === 1 ? 'order' : 'orders' }}</span>
+        <span style="font-weight:600;">({{ $mgrWeb }} website, {{ $mgrDg }} Discogs)</span>
+        <span style="margin-left:auto;text-decoration:underline;">Review &rarr;</span>
+      </a>
+    @endif
     <div class="wo-steps">
       {{-- Quick wins, clickable (Sarah, 2026-10-22) --}}
       @if(($tabCounts['almost_done'] ?? 0) > 0)
