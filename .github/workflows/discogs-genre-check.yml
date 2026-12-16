@@ -9,7 +9,7 @@ on:
   schedule:
     # Same slot as the old discogs-genre-backfill schedule (turned off), so the
     # Discogs rate limit share doesn't grow.
-    - cron: '*/20 * * * *'
+    - cron: '*/20 7-16 * * *'  # 11pm-9am Pacific (PST); window job also checks
   workflow_dispatch:
     inputs:
       minutes:
@@ -38,7 +38,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  window:
+    # Heavy Discogs jobs only 11pm-9am Pacific (Sarah 2026-12-16: they starved the
+    # list button). GitHub can start scheduled runs hours late, so check the clock.
+    # Hand-started runs (workflow_dispatch) always go.
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.w.outputs.ok }}
+    steps:
+      - id: w
+        run: |
+          H=$(TZ=America/Los_Angeles date +%-H)
+          if [ "${{ github.event_name }}" != "schedule" ] || [ "$H" -ge 23 ] || [ "$H" -lt 9 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; echo "Skipping: $H:00 Pacific is store hours"; fi
+
   backfill:
+    needs: window
+    if: needs.window.outputs.ok == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Resolve SSH port

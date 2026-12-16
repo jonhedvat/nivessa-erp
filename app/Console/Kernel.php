@@ -282,6 +282,7 @@ class Kernel extends ConsoleKernel
             ->skip(function () { return (int) \Cache::get('discogs-interactive-until', 0) > time(); })
             ->everyFifteenMinutes()
             ->timezone('America/Los_Angeles')
+            ->unlessBetween('09:00', '23:00') // overnight only (Sarah 12/16)
             ->withoutOverlapping(20);
 
         // QuickBooks → ERP expense sync. Runs every 30 min so Sabina's QB
