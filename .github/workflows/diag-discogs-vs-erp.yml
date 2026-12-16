@@ -1,4 +1,4 @@
-# READ-ONLY (Sarah 12/16): task pages render with new picker.
+# READ-ONLY (Sarah 12/16): task 138 status.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $u = App\User::find(8); foreach (['/tasks/372/edit', '/tasks/create'] as $path) { Auth::setUser($u); $r = app(Illuminate\Contracts\Http\Kernel::class)->handle(Illuminate\Http\Request::create($path, 'GET')); $h = $r->getContent(); echo "PAGE $path " . $r->getStatusCode() . " picker=" . (strpos($h, 'minimumInputLength: 1') !== false ? 'yes' : 'no') . " collab=" . (strpos($h, 'task_collaborators') !== false ? 'yes' : 'no') . "\n"; }
+            $t = DB::table('weekly_tasks')->find(138); echo "T138 status={$t->status} updated={$t->updated_at} end={$t->end_date} completed_at=" . ($t->completed_at ?? 'n/a') . " completed_by=" . ($t->completed_by ?? 'n/a') . "\n"; echo "DESC " . json_encode(substr((string) $t->description, 0, 400)) . "\n"; if (Schema::hasTable('task_notes')) foreach (DB::table('task_notes')->where('task_id', 138)->orderByDesc('id')->limit(4)->get() as $n) echo "NOTE {$n->created_at} " . json_encode(substr((string) ($n->note ?? $n->body ?? ''), 0, 200)) . "\n";
             PHP
             echo "=== done ==="
