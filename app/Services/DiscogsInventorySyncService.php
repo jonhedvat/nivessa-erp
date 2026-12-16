@@ -74,6 +74,12 @@ class DiscogsInventorySyncService
         }
         $started = !empty($prog['started']) && $resumeFrom ? $prog['started'] : now()->toDateTimeString();
         do {
+            // Staff listing/adding on Discogs right now get the shared budget
+            // first (Sarah 12/16: list button stuck on "Discogs is busy").
+            for ($w = 0; $w < 120 && (int) \Cache::get('discogs-interactive-until', 0) > time(); $w++) {
+                if ($w === 0) $log("page {$page}: staff are using Discogs, pausing");
+                sleep(5);
+            }
             $resp = null;
             for ($try = 0; $try < $retries; $try++) {
                 $resp = $svc->fetchInventoryPage($username, $page, 100, 'For Sale');
