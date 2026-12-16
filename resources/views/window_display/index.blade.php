@@ -21,6 +21,7 @@
 .wd-artist { font-weight: 600; color: #1e1f21; }
 .wd-title { color: #1e1f21; }
 .wd-meta { color: #6d6e6f; margin-top: 4px; }
+.wd-note { margin: 14px 0 0; padding: 8px 12px; background: #fff8e1; border: 1px solid #f1e3a8; border-radius: 6px; font-size: 13px; color: #1e1f21; }
 .wd-empty { color: #6d6e6f; font-size: 13px; padding: 10px 0; }
 .wd-print { border: 1px solid #d5d5d5; background: #fff; border-radius: 6px; padding: 5px 12px; font-size: 13px; }
 @media print {
@@ -54,10 +55,14 @@
         </div>
     @endif
 
+    @if($noWindowNote)
+        <div class="wd-note">{{ $noWindowNote }}</div>
+    @endif
+
     @foreach($sections as $sec)
         <div class="wd-h">{{ $sec['title'] }}</div>
         <div class="wd-hint">{{ $sec['hint'] }}</div>
-        @if(empty($data[$sec['key']]))
+        @if(empty($data[$sec['key']] ?? []))
             <div class="wd-empty">Nothing sold and in stock in the last {{ $days / 7 }} weeks.</div>
         @else
             <div class="wd-grid {{ $sec['small'] ? 'wd-small' : '' }}">

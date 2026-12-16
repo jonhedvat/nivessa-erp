@@ -1,0 +1,57 @@
+# WRITE (guarded): Hollywood has two windows (Sarah 2026-12-15). Rewrites
+# step 2 of task #358's description to say both windows, 12 each. Only
+# touches row 358 and only if it still has the old one-window step.
+name: Update window display task
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-write
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Update task 358 description (guarded)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 90s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $t = DB::table('weekly_tasks')->where('id', 358)->first(); echo 'title=' . $t->title . "\n";
+            $d = preg_replace('/^2\. Window: .*$/m', "2. Windows: fill both windows, 12 each. Window 1 gets the 12 titles under Window 1: sealed vinyl, Window 2 gets the 12 under Window 2: sealed vinyl, the first one in each in the most visible spot. Leave titles that are already there; take out anything not on the list and put it back in its section.", $t->description); $d = str_replace('4. CDs: add the CDs under Window: CDs to the window.', '4. CDs: add the CDs under Window: CDs to the windows.', $d);
+            if ($t->title === 'Change the window display + walls from the Window Display page' && $d !== $t->description) { echo 'updated=' . DB::table('weekly_tasks')->where('id', 358)->update(['description' => $d, 'updated_at' => now()]) . "\n"; } else { echo "SKIPPED (no change)\n"; }
+            echo DB::table('weekly_tasks')->where('id', 358)->value('description') . "\n";
+            echo 'copies=' . DB::table('weekly_tasks')->where('repeat_of', 358)->count() . "\n";
+            PHP
+            echo "=== done ==="

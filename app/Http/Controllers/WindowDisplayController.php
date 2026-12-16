@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Per store: the best-selling SEALED VINYL titles at that store over the
  * last 3 weeks that are in stock at that store right now. The top 12 go in
- * the window, the next 12 on the walls. Plus a smaller row of top-selling
+ * the window, the next 12 on the walls. (Now per store: see WINDOWS.) Plus a smaller row of top-selling
  * CDs (sealed + used) in stock, since CDs go in the window too.
  *
  * Read-only. Staff see only their own store (same rule as Tasks:
@@ -27,6 +27,9 @@ class WindowDisplayController extends Controller
     const WALL_COUNT = 12;
     const CD_COUNT = 8;
     const CACHE_SECONDS = 900;
+
+    /** Window displays per store, 12 sealed vinyl each (Sarah 2026-12-15). Pico has none yet. */
+    const WINDOWS = ['hollywood' => 2, 'pico' => 0];
 
     const CAT_VINYL_SEALED = [55];
     const CAT_CD = [11, 175]; // CD - Sealed, CD - Used
@@ -49,12 +52,29 @@ class WindowDisplayController extends Controller
             'storeLabel' => $stores[$store],
             'data' => $data,
             'days' => self::DAYS,
-            'sections' => [
-                ['key' => 'window', 'title' => 'Window: sealed vinyl', 'hint' => 'Put these in the window, #1 most visible. If a title is already in the window, leave it.', 'small' => false, 'offset' => 0],
-                ['key' => 'walls', 'title' => 'Walls: sealed vinyl', 'hint' => 'Face these out on the walls.', 'small' => false, 'offset' => self::WINDOW_COUNT],
-                ['key' => 'cds', 'title' => 'Window: CDs', 'hint' => 'Best-selling CDs (sealed and used) in stock. Add these to the window too.', 'small' => true, 'offset' => 0],
-            ],
+            'sections' => self::sections($store),
+            'noWindowNote' => self::windowsFor($store) === 0 ? $stores[$store] . ' has no window display yet.' : null,
         ]);
+    }
+
+    public static function windowsFor($store)
+    {
+        return (int) (self::WINDOWS[$store] ?? 0);
+    }
+
+    /** Sections in page order: Window 1..N (12 each), Walls (next 12), CDs. */
+    public static function sections($store)
+    {
+        $n = self::windowsFor($store);
+        $out = [];
+        for ($w = 1; $w <= $n; $w++) {
+            $out[] = ['key' => 'window' . $w, 'title' => ($n > 1 ? 'Window ' . $w : 'Window') . ': sealed vinyl', 'hint' => 'Put these in ' . ($n > 1 ? 'window ' . $w : 'the window') . ', the first one in the most visible spot. If a title is already there, leave it.', 'small' => false, 'offset' => ($w - 1) * self::WINDOW_COUNT];
+        }
+        $out[] = ['key' => 'walls', 'title' => 'Walls: sealed vinyl', 'hint' => 'Face these out on the walls.', 'small' => false, 'offset' => $n * self::WINDOW_COUNT];
+        $out[] = $n > 0
+            ? ['key' => 'cds', 'title' => 'Window: CDs', 'hint' => 'Best-selling CDs (sealed and used) in stock. Add these to the windows too.', 'small' => true, 'offset' => 0]
+            : ['key' => 'cds', 'title' => 'CDs', 'hint' => 'Best-selling CDs (sealed and used) in stock. Face these out.', 'small' => true, 'offset' => 0];
+        return $out;
     }
 
     /** Location id for 'pico' / 'hollywood' (name match, like StoreSections). */
@@ -69,24 +89,26 @@ class WindowDisplayController extends Controller
     }
 
     /**
-     * ['window' => [...], 'walls' => [...], 'cds' => [...], 'built_at' => ...]
+     * ['window1' => [...], 'window2' => [...] (one per window), 'walls' => [...], 'cds' => [...], 'built_at' => ...]
      * Each row: name, artist, sold, qty, section, bin, image, sku, format.
      */
     public static function build($business_id, $store)
     {
         $loc = self::locationId($business_id, $store);
+        $n = self::windowsFor($store);
         if (!$loc) {
-            return ['window' => [], 'walls' => [], 'cds' => [], 'built_at' => now()->format('M j, g:ia')];
+            return ['walls' => [], 'cds' => [], 'built_at' => now()->format('M j, g:ia')];
         }
-        return Cache::remember('window_display:v1:' . $business_id . ':' . $loc . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc) {
-            $vinyl = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, self::WINDOW_COUNT + self::WALL_COUNT);
-            $cds = self::topInStock($business_id, $loc, self::CAT_CD, self::CD_COUNT);
-            return [
-                'window' => array_slice($vinyl, 0, self::WINDOW_COUNT),
-                'walls' => array_slice($vinyl, self::WINDOW_COUNT, self::WALL_COUNT),
-                'cds' => $cds,
-                'built_at' => now()->format('M j, g:ia'),
-            ];
+        return Cache::remember('window_display:v2:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
+            $vinyl = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
+            $out = [];
+            for ($w = 1; $w <= $n; $w++) {
+                $out['window' . $w] = array_slice($vinyl, ($w - 1) * self::WINDOW_COUNT, self::WINDOW_COUNT);
+            }
+            $out['walls'] = array_slice($vinyl, $n * self::WINDOW_COUNT, self::WALL_COUNT);
+            $out['cds'] = self::topInStock($business_id, $loc, self::CAT_CD, self::CD_COUNT);
+            $out['built_at'] = now()->format('M j, g:ia');
+            return $out;
         });
     }
 
