@@ -1,0 +1,54 @@
+# READ-ONLY: Discogs live listing counts vs ERP Discogs Warehouse stock (Sarah 12/16: is the count accurate?).
+name: Diag Discogs vs ERP inventory
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+      - name: Compare counts (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 300s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $svc = new App\Services\DiscogsService(1); $u = App\Services\DiscogsInventorySyncService::username($svc, 'nivessa');
+            foreach (['For Sale', 'Draft', 'Violation', 'Suspended'] as $st) { $r = $svc->fetchInventoryPage($u, 1, 1, $st); echo "DISCOGS $st listings: " . ($r['pagination']['items'] ?? ('? ' . ($r['error'] ?? ''))) . "\n"; sleep(2); }
+            $loc = (int) DB::table('business_locations')->where('business_id', 1)->where('name', 'like', '%Discogs%')->orderBy('id')->value('id'); echo "warehouse loc=$loc\n";
+            $w = DB::table('variation_location_details as v')->join('variations as va', 'va.id', '=', 'v.variation_id')->join('products as p', 'p.id', '=', 'va.product_id')->where('v.location_id', $loc)->where('v.qty_available', '>', 0)->where('p.is_inactive', 0);
+            echo "ERP warehouse: products in stock=" . (clone $w)->count() . " copies=" . (clone $w)->sum('v.qty_available') . "\n";
+            echo "ERP warehouse with qty>1: " . (clone $w)->where('v.qty_available', '>', 1)->count() . "\n";
+            echo "ERP warehouse DG- sku in stock=" . (clone $w)->where('p.sku', 'like', 'DG-%')->count() . "\n";
+            if (Schema::hasTable('discogs_erp_listings')) { foreach (DB::table('discogs_erp_listings')->select('status', DB::raw('count(*) c'))->groupBy('status')->get() as $r) echo "erp-button listings {$r->status}: {$r->c}\n"; }
+            $last = Cache::get('discogs_inventory_sync_last'); echo 'last sync: ' . json_encode($last) . "\n";
+            PHP
+            echo "=== done ==="
