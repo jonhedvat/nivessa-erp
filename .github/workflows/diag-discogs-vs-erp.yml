@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $u = App\User::find(8); Auth::setUser($u); foreach ([1, 2] as $loc) foreach (['vinyl-new', 'cd-new', 'vinyl-used', 'cd-used'] as $k) { try { $v = app(App\Http\Controllers\ShelfCountController::class)->index(Illuminate\Http\Request::create('/reports/shelf-count', 'GET', ['location_id' => $loc, 'kind' => $k])); $o = $v->getData()['overall'] ?? null; echo "PROG loc=$loc $k " . ($o ? "{$o['counted']} of {$o['titles']}" : 'n/a') . "\n"; } catch (\Throwable $e) { echo "PROG loc=$loc $k ERR " . substr($e->getMessage(), 0, 120) . "\n"; } } foreach (DB::table('business_locations')->pluck('name', 'id') as $id => $n) echo "LOC $id $n\n";
+            $u = App\User::find(8); Auth::setUser($u); foreach ([1, 2] as $loc) foreach (['vinyl-new', 'cd-new', 'vinyl-used', 'cd-used'] as $k) { try { $v = app(App\Http\Controllers\ShelfCountController::class)->index((function () use ($loc, $k) { $q = Illuminate\Http\Request::create('/reports/shelf-count', 'GET', ['location_id' => $loc, 'kind' => $k]); $q->setLaravelSession(app('session.store')); return $q; })()); $o = $v->getData()['overall'] ?? null; echo "PROG loc=$loc $k " . ($o ? "{$o['counted']} of {$o['titles']}" : 'n/a') . "\n"; } catch (\Throwable $e) { echo "PROG loc=$loc $k ERR " . substr($e->getMessage(), 0, 120) . "\n"; } } foreach (DB::table('business_locations')->pluck('name', 'id') as $id => $n) echo "LOC $id $n\n";
             PHP
             echo "=== done ==="
