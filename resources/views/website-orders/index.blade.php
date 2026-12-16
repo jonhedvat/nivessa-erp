@@ -572,7 +572,10 @@
     @if(!$woLookup && in_array($activeTab, ['to_ship', 'pickup', 'ready_ship'], true))
       {{-- Pick order (Sarah, 2026-10-21): newest, 1-item orders, or biggest $ first --}}
       @php
-        $woSorts = ['' => 'Due date (most overdue first)', 'placed:desc' => 'Newest orders', 'items:asc' => 'Fewest items', 'total:desc' => 'Highest $'];
+        // To Ship / Ready to Ship default to newest first (Sarah, 2026-12-16); Pickup stays oldest first
+        $woSorts = $activeTab === 'pickup'
+          ? ['' => 'Due date (most overdue first)', 'placed:desc' => 'Newest orders', 'items:asc' => 'Fewest items', 'total:desc' => 'Highest $']
+          : ['' => 'Newest orders', 'placed:asc' => 'Oldest first (most overdue)', 'items:asc' => 'Fewest items', 'total:desc' => 'Highest $'];
         $woSortNow = $sortKey === '' ? '' : $sortKey . ':' . $sortDir;
       @endphp
       {{-- One plain Sort by dropdown (Sarah, 2026-10-21: the buttons were confusing) --}}
