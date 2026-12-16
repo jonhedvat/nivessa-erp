@@ -1,0 +1,45 @@
+# 2026-12-15: where is this item? Per SKU: stock per location, bin/kallax,
+# recent sales and stock moves. For web "Can't Find" orders. Read-only.
+name: Diag SKU whereabouts
+
+on:
+  workflow_dispatch:
+    inputs:
+      skus:
+        description: Comma-separated SKUs
+        required: true
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Check
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          SKUS: ${{ github.event.inputs.skus }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: SKUS
+          script_stop: false
+          command_timeout: 300s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export SKUS
+            php artisan tinker --no-ansi <<'PHP'
+            $skus = array_filter(array_map('trim', explode(',', getenv('SKUS'))));
+            $locs = \DB::table('business_locations')->pluck('name', 'id');
+            foreach ($skus as $s) { $ps = \DB::table('products')->where('business_id', 1)->where(function ($q) use ($s) { $q->where('sku', $s)->orWhere('sku', preg_replace('/^POS-/', '', $s)); })->get(); if ($ps->isEmpty()) { $v = \DB::table('variations')->where('sub_sku', $s)->first(); if ($v) { $ps = \DB::table('products')->where('id', $v->product_id)->get(); } } if ($ps->isEmpty() && preg_match('/^POS-(\d+)$/', $s, $m)) { $ps = \DB::table('products')->where('id', $m[1])->get(); } echo "\n### SKU $s -> " . $ps->count() . " product(s)\n"; foreach ($ps as $p) { echo "  P#{$p->id} {$p->name} | listing_location=" . ($p->listing_location ?? '-') . " | bin=" . ($p->bin_position ?? '-') . " | active=" . ($p->is_inactive ? 'no' : 'yes') . "\n"; foreach (\DB::table('variation_location_details')->where('product_id', $p->id)->get() as $d) { echo "    stock @" . ($locs[$d->location_id] ?? $d->location_id) . " = " . (float) $d->qty_available . "\n"; } foreach (\DB::table('transaction_sell_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->where('l.product_id', $p->id)->orderByDesc('t.transaction_date')->limit(4)->get(['t.transaction_date', 't.location_id', 't.invoice_no', 't.status', 'l.quantity', 't.created_by']) as $r) { echo "    SOLD " . $r->transaction_date . " @" . ($locs[$r->location_id] ?? $r->location_id) . " inv=" . $r->invoice_no . " qty=" . (float) $r->quantity . " status=" . $r->status . " by=" . $r->created_by . "\n"; } foreach (\DB::table('purchase_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->where('l.product_id', $p->id)->orderByDesc('t.transaction_date')->limit(4)->get(['t.transaction_date', 't.location_id', 't.type', 'l.quantity', 't.created_by']) as $r) { echo "    IN  " . $r->transaction_date . " @" . ($locs[$r->location_id] ?? $r->location_id) . " " . $r->type . " qty=" . (float) $r->quantity . " by=" . $r->created_by . "\n"; } } }
+            PHP
