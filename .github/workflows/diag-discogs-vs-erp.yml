@@ -1,4 +1,4 @@
-# One-off (Sarah 12/16): reopen sealed Pico count #138, used count #372 second.
+# READ-ONLY (Sarah 12/16): Zak start-shift task list.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $a = DB::table('weekly_tasks')->where('id', 138)->where('status', 'complete')->update(['status' => 'in_progress', 'end_date' => '2026-12-31', 'updated_at' => now()] + (Schema::hasColumn('weekly_tasks', 'completed_at') ? ['completed_at' => null] : []) + (Schema::hasColumn('weekly_tasks', 'completed_by') ? ['completed_by' => null] : [])); $t372 = DB::table('weekly_tasks')->find(372); $b = DB::table('weekly_tasks')->where('id', 372)->update(['priority' => 'medium', 'description' => "Second priority: start this after the sealed Pico count (task #138) is done.\n\n" . $t372->description, 'updated_at' => now()]); foreach ([138, 372] as $id) { $t = DB::table('weekly_tasks')->find($id); echo "DONE #$id status={$t->status} prio={$t->priority} end={$t->end_date}\n"; } echo "ROWS $a $b\n";
+            $z = App\User::find(18); Auth::setUser($z); foreach (['pico', null] as $st) { $ts = App\Http\Controllers\TaskController::shiftTasks($z->business_id, 18, $st); echo "SHIFT store=" . json_encode($st) . " count=" . $ts->count() . " has138=" . ($ts->contains('id', 138) ? 'yes' : 'no') . " has372=" . ($ts->contains('id', 372) ? 'yes' : 'no') . "\n"; foreach ($ts as $t) echo "  #{$t->id} {$t->priority} {$t->title}\n"; }
             PHP
             echo "=== done ==="
