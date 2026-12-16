@@ -48,13 +48,14 @@ jobs:
             cd /www/playlist.nivessa.com/app
             git log -1 --format='%h %s'
             php artisan tinker --no-ansi <<'PHP'
-            foreach (DB::table('categories')->where('business_id',1)->where('parent_id',0)->whereNull('deleted_at')->where(function($q){ $q->where('name','like','%vinyl%')->orWhere('name','like','%CD%'); })->get(['id','name']) as $c) { echo "CAT {$c->id} {$c->name}\n"; }
-            foreach (DB::table('business_locations')->where('business_id',1)->get(['id','name']) as $l) { echo "LOC {$l->id} {$l->name}\n"; }
-            foreach (DB::table('users')->where('first_name','like','%manol%')->orWhere('last_name','like','%manol%')->get(['id','first_name','last_name','status','allow_login','home_store','phone']) as $u) { echo "USER {$u->id} {$u->first_name} {$u->last_name} status={$u->status} login={$u->allow_login} home={$u->home_store}\n"; }
-            foreach (DB::table('users')->where('business_id',1)->where('first_name','like','jon%')->get(['id','first_name','last_name','status']) as $u) { echo "JON {$u->id} {$u->first_name} {$u->last_name} {$u->status}\n"; }
-            echo implode(',', Schema::getColumnListing('products')) . "\n";
-            echo implode(',', Schema::getColumnListing('weekly_tasks')) . "\n";
-            foreach (DB::table('weekly_tasks')->where('title','like','%window%')->get(['id','title','store','repeat_weekly','task_type']) as $t) { echo "EXISTING {$t->id} {$t->title} {$t->store}\n"; }
-            echo 'products with image: ' . DB::table('products')->where('business_id',1)->where('category_id',55)->whereNotNull('image')->where('image','!=','')->count() . ' of ' . DB::table('products')->where('business_id',1)->where('category_id',55)->count() . "\n";
+            foreach (DB::table('users')->where('business_id',1)->where(function($q){ $q->where('first_name','like','%mano%')->orWhere('last_name','like','%mano%')->orWhere('username','like','%mano%')->orWhere('email','like','%mano%')->orWhere('surname','like','%mano%'); })->get() as $u) { echo "USER {$u->id} {$u->surname} {$u->first_name} {$u->last_name} user={$u->username} status={$u->status} login={$u->allow_login} home={$u->home_store}\n"; }
+            if (Schema::hasTable('sling_shifts')) { echo 'SLINGCOLS ' . implode(',', Schema::getColumnListing('sling_shifts')) . "\n"; }
+            foreach (['pico','hollywood'] as $s) { Cache::forget('window_display:v1:1:' . App\Http\Controllers\WindowDisplayController::locationId(1, $s) . ':' . date('Ymd')); try { $d = App\Http\Controllers\WindowDisplayController::build(1, $s); echo strtoupper($s) . " window=" . count($d['window']) . " walls=" . count($d['walls']) . " cds=" . count($d['cds']) . "\n"; foreach (array_slice($d['window'], 0, 5) as $i => $r) { echo '  V' . ($i+1) . ' ' . $r['artist'] . ' - ' . $r['name'] . ' | sold ' . $r['sold'] . ' | qty ' . $r['qty'] . ' | ' . $r['section'] . ' | img ' . ($r['image'] !== '' ? 'y' : 'n') . "\n"; } foreach (array_slice($d['cds'], 0, 5) as $i => $r) { echo '  CD' . ($i+1) . ' ' . $r['artist'] . ' - ' . $r['name'] . ' | sold ' . $r['sold'] . ' | qty ' . $r['qty'] . ' | ' . $r['format'] . "\n"; } } catch (\Throwable $e) { echo "BUILD $s FAIL " . $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine() . "\n"; } }
+            PHP
+            php artisan tinker --no-ansi <<'PHP'
+            $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; $_SERVER['HTTP_USER_AGENT'] = 'test-harness'; $_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['HTTP_HOST'] = 'playlist.nivessa.com'; $_SERVER['SERVER_NAME'] = 'playlist.nivessa.com';
+            Auth::loginUsingId(1); request()->setLaravelSession(app('session.store')); app('session.store')->start();
+            (new App\Http\Middleware\SetSessionData())->handle(request(), function ($r) { return $r; });
+            foreach (['pico','hollywood'] as $s) { $rq = Illuminate\Http\Request::create('/window-display', 'GET', ['store' => $s]); $rq->setLaravelSession(app('session.store')); try { $html = app(App\Http\Controllers\WindowDisplayController::class)->index($rq)->render(); echo "RENDER $s: PASS (" . strlen($html) . " bytes) cards=" . substr_count($html, 'class="wd-card"') . ' title=' . (str_contains($html, 'Window Display: ') ? 'y' : 'n') . "\n"; } catch (\Throwable $e) { echo "RENDER $s: FAIL " . get_class($e) . ': ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine() . "\n"; } }
             PHP
             echo "=== done ==="
