@@ -1,0 +1,62 @@
+# WRITE (one-time, guarded): creates Manolo's weekly Monday "Change the
+# window display + walls" task through TaskController@store (so it queues
+# his assignment text like any task made in the UI). Skips if a task with
+# this title already exists. Prints the result either way.
+name: Create window display task
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-write
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Create task (guarded)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; $_SERVER['HTTP_USER_AGENT'] = 'task-create'; $_SERVER['REQUEST_METHOD'] = 'POST'; $_SERVER['HTTP_HOST'] = 'playlist.nivessa.com'; $_SERVER['SERVER_NAME'] = 'playlist.nivessa.com';
+            Auth::loginUsingId(1); request()->setLaravelSession(app('session.store')); app('session.store')->start();
+            (new App\Http\Middleware\SetSessionData())->handle(request(), function ($r) { return $r; });
+            $title = 'Change the window display + walls from the Window Display page';
+            $manolo = (int) DB::table('users')->where('id', 22)->where('first_name', 'Manolo')->value('id'); echo "manolo=" . var_export($manolo, true) . "\n";
+            $exists = DB::table('weekly_tasks')->where('title', $title)->count(); echo "existing=$exists\n";
+            $rq = Illuminate\Http\Request::create('/tasks', 'POST', ['title' => $title, 'description' => "Every Monday at Hollywood. The list is picked from sales data (best-selling sealed vinyl + CDs in stock at Hollywood over the last 3 weeks), so it is the same no matter who does it.\n\n1. Open the Window Display page: https://playlist.nivessa.com/window-display?store=hollywood\n2. Window: put the 12 sealed vinyl titles under Window: sealed vinyl in the window, #1 in the most visible spot. Leave titles that are already there; take out anything not on the list and put it back in its section.\n3. Walls: face out the 12 titles under Walls: sealed vinyl on the walls.\n4. CDs: add the CDs under Window: CDs to the window.\n5. Each card shows the section to pull it from and how many we have. If a title is not where it should be, skip it and note it on this task.\n6. Take a photo of the window and the walls and attach it here.\n\nDone when: window and walls match this week's list; take a photo.", 'start_date' => '2026-12-21', 'task_type' => 'daily', 'repeat_weekly' => 1, 'store' => 'hollywood', 'priority' => 'high', 'requires_photo' => 1, 'assignees' => [22]]); $rq->setLaravelSession(app('session.store'));
+            if ($exists === 0 && $manolo === 22) { try { app(App\Http\Controllers\TaskController::class)->store($rq); echo "CREATED\n"; } catch (\Throwable $e) { echo "CREATE FAIL " . get_class($e) . ': ' . $e->getMessage() . (method_exists($e, 'errors') ? json_encode($e->errors()) : '') . "\n"; } } else { echo "SKIPPED\n"; }
+            foreach (DB::table('weekly_tasks')->where('title', $title)->get() as $t) { echo "TASK id={$t->id} type={$t->task_type} repeat_weekly={$t->repeat_weekly} store={$t->store} priority={$t->priority} photo={$t->requires_photo} start={$t->start_date} end={$t->end_date} status={$t->status} created_by={$t->created_by} assignees=" . DB::table('task_assignees')->where('task_id', $t->id)->pluck('user_id')->implode(',') . " pending_texts=" . DB::table('pending_assignment_texts')->where('weekly_task_id', $t->id)->count() . "\n"; echo $t->description . "\n"; }
+            PHP
+            echo "=== done ==="
