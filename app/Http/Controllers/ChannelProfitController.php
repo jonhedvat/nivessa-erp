@@ -191,7 +191,8 @@ class ChannelProfitController extends Controller
         // orders include duplicate bookings and cancelled orders, and Discogs
         // sales are booked on a placeholder. ERP rows stay only for the cost
         // ratio. ERP sales replaced this way are NOT added to store revenue.
-        $orderRec = self::orderRecords($from, Carbon::now($tz)->startOfMonth()->addMonth()->toDateString());
+        // Never calls the live website (Sarah 12/16/26: this report must not touch nivessa.com or anything sensitive). ERP sales only.
+        $orderRec = null;
         $erpBooked = [];
         $byKey = [];
         foreach ($raw as $r) {
