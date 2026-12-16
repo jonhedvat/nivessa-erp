@@ -353,6 +353,25 @@ class UnderpricedSealedService
             $out[] = $r;
         }
         usort($out, function ($a, $b) { return $b['gap'] <=> $a['gap'] ?: $b['total_gap'] <=> $a['total_gap']; });
+        // Who priced it (Sarah 12/16/26): whoever priced it at receiving, else who added it to the ERP.
+        try {
+            $pids = array_values(array_unique(array_filter(array_map(function ($r) { return (int) ($r['product_id'] ?? 0); }, $out))));
+            $names = [];
+            $who = [];
+            if ($pids) {
+                if (\Schema::hasTable('receiving_items')) {
+                    foreach (\DB::table('receiving_items')->whereIn('product_id', $pids)->whereNotNull('priced_by')->orderBy('priced_at')->get(['product_id', 'priced_by']) as $ri) $who[(int) $ri->product_id] = [(int) $ri->priced_by, false];
+                }
+                foreach (\DB::table('products')->whereIn('id', $pids)->get(['id', 'created_by']) as $pr) if (!isset($who[(int) $pr->id]) && $pr->created_by) $who[(int) $pr->id] = [(int) $pr->created_by, true];
+                $uids = array_values(array_unique(array_map(function ($w) { return $w[0]; }, $who)));
+                foreach (\DB::table('users')->whereIn('id', $uids)->get(['id', 'first_name', 'last_name']) as $u) $names[(int) $u->id] = trim($u->first_name . ' ' . mb_substr((string) $u->last_name, 0, 1));
+            }
+            foreach ($out as &$o) {
+                $w = $who[(int) ($o['product_id'] ?? 0)] ?? null;
+                $o['priced_by'] = $w ? (($names[$w[0]] ?? 'Unknown') . ($w[1] ? ' (added it)' : '')) : '';
+            }
+            unset($o);
+        } catch (\Throwable $e) {}
         return $out;
     }
 }
