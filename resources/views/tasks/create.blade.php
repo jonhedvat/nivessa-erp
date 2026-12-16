@@ -268,4 +268,15 @@
     updateRepeatTodayFields();
 })();
 </script>
+<script>
+// People pickers work like Asana (Sarah 12/16/26): no long list, type a name and pick it.
+$(window).on('load', function () {
+    $('#task_assignees, #task_collaborators').each(function () {
+        var $s = $(this);
+        if ($s.hasClass('select2-hidden-accessible')) $s.select2('destroy');
+        $s.select2({ width: '100%', placeholder: $s.data('placeholder'), minimumInputLength: 1, closeOnSelect: true,
+            language: { inputTooShort: function () { return 'Type a name'; } } });
+    });
+});
+</script>
 @stop
