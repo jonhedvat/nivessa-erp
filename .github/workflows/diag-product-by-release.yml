@@ -1,0 +1,64 @@
+# Read-only (2026-12-16): ERP products for a Discogs release id + stock per location.
+name: Diag product by Discogs release
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Discogs release id"
+        required: true
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Lookup
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          REL: ${{ github.event.inputs.release }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          envs: REL
+          script: |
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/rel_lookup.php <<'PHP'
+            <?php
+            $rel = (int) getenv('REL');
+            $ps = \DB::table('products')->where('discogs_release_id', $rel)->whereNull('deleted_at')->get(['id','name','sku','discogs_listing_id','listing_location','condition','updated_at']);
+            echo "OUT products for release $rel: " . count($ps) . "\n";
+            foreach ($ps as $p) {
+              echo "OUT #{$p->id} {$p->name} sku={$p->sku} listing={$p->discogs_listing_id} loc={$p->listing_location} cond={$p->condition} upd={$p->updated_at}\n";
+              foreach (\DB::table('variation_location_details as v')->join('business_locations as l','l.id','=','v.location_id')->where('v.product_id',$p->id)->get(['l.id','l.name','v.qty_available']) as $r) echo "OUT    {$r->name} (loc {$r->id}): {$r->qty_available}\n";
+            }
+            PHP
+            php artisan tinker --no-ansi <<'T' 2>&1 | grep OUT
+            require '/tmp/rel_lookup.php';
+            T
+            rm -f /tmp/rel_lookup.php
