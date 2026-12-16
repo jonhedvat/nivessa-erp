@@ -236,6 +236,22 @@ class DiscogsService
         return $url;
     }
 
+    /**
+     * Background jobs (artisan/cron/GitHub workflows) wait while staff are using
+     * Discogs (list button, Mass Add set discogs-interactive-until), so the
+     * person in the ERP gets the shared ~60/min budget. Web requests never wait.
+     * Sarah 2026-12-16: list button stuck on "Discogs is busy" behind the genre
+     * check / inventory sync workflows.
+     */
+    protected function yieldToStaff()
+    {
+        if (!app()->runningInConsole()) return;
+        for ($i = 0; $i < 60; $i++) { // at most 5 min
+            if ((int) \Cache::get('discogs-interactive-until', 0) <= time()) return;
+            sleep(5);
+        }
+    }
+
     public function callApi($url, $method = 'GET', $data = [])
     {
         // Discogs rate-limits authenticated apps to ~60 requests/min and returns
@@ -251,6 +267,7 @@ class DiscogsService
         while (true) {
             $attempt++;
             try {
+                $this->yieldToStaff();
                 $ch = curl_init();
 
                 curl_setopt($ch, CURLOPT_URL, $url);
@@ -458,6 +475,7 @@ class DiscogsService
      */
     protected function listingRequest($method, $listingId, array $body = null)
     {
+        $this->yieldToStaff();
         $ch = curl_init($this->baseUrl . 'marketplace/listings/' . rawurlencode((string) $listingId));
         $headers = [
             'User-Agent: NivessaPlaylist/1.0 +https://playlist.nivessa.com',
@@ -486,6 +504,7 @@ class DiscogsService
     /** Seller username for this token (GET /oauth/identity), or ''. */
     public function identityUsername()
     {
+        $this->yieldToStaff();
         $ch = curl_init($this->baseUrl . 'oauth/identity');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 6);
@@ -602,6 +621,7 @@ class DiscogsService
         $url = $this->baseUrl . 'users/' . rawurlencode($username) . '/inventory?' . http_build_query($params);
 
         try {
+            $this->yieldToStaff();
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $url);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -669,6 +689,7 @@ class DiscogsService
         $url = $this->baseUrl . 'marketplace/orders?' . http_build_query($params);
 
         try {
+            $this->yieldToStaff();
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $url);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
