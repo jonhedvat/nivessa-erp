@@ -1,4 +1,4 @@
-# READ-ONLY (Sarah 12/16): shelf count progress by store.
+# One-off (Sarah 12/16): reopen sealed Pico count #138, used count #372 second.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $u = App\User::find(8); Auth::setUser($u); foreach ([1, 2] as $loc) foreach (['vinyl-new', 'cd-new', 'vinyl-used', 'cd-used'] as $k) { try { $v = app(App\Http\Controllers\ShelfCountController::class)->index((function () use ($loc, $k) { $q = Illuminate\Http\Request::create('/reports/shelf-count', 'GET', ['location_id' => $loc, 'kind' => $k]); app('session.store')->put('user.business_id', App\User::find(8)->business_id); app('session.store')->put('business', App\Business::find(App\User::find(8)->business_id)); $q->setLaravelSession(app('session.store')); return $q; })()); $o = $v->getData()['overall'] ?? null; echo "PROG loc=$loc $k " . ($o ? "{$o['counted']} of {$o['titles']}" : 'n/a') . "\n"; } catch (\Throwable $e) { echo "PROG loc=$loc $k ERR " . substr($e->getMessage(), 0, 120) . "\n"; } } foreach (DB::table('business_locations')->pluck('name', 'id') as $id => $n) echo "LOC $id $n\n";
+            $a = DB::table('weekly_tasks')->where('id', 138)->where('status', 'complete')->update(['status' => 'in_progress', 'end_date' => '2026-12-31', 'updated_at' => now()] + (Schema::hasColumn('weekly_tasks', 'completed_at') ? ['completed_at' => null] : []) + (Schema::hasColumn('weekly_tasks', 'completed_by') ? ['completed_by' => null] : [])); $t372 = DB::table('weekly_tasks')->find(372); $b = DB::table('weekly_tasks')->where('id', 372)->update(['priority' => 'medium', 'description' => "Second priority: start this after the sealed Pico count (task #138) is done.\n\n" . $t372->description, 'updated_at' => now()]); foreach ([138, 372] as $id) { $t = DB::table('weekly_tasks')->find($id); echo "DONE #$id status={$t->status} prio={$t->priority} end={$t->end_date}\n"; } echo "ROWS $a $b\n";
             PHP
             echo "=== done ==="
