@@ -1,0 +1,45 @@
+# 2026-12-15: who works where — Sling shifts per person per location, last N days. Read-only.
+name: Diag staff by store (Sling)
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Days back
+        default: '30'
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Check
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DAYS: ${{ github.event.inputs.days }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: DAYS
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DAYS
+            php artisan tinker --no-ansi <<'PHP'
+            $d = (int) (getenv('DAYS') ?: 30);
+            echo 'LAST_SYNC ' . \DB::table('sling_shifts')->max('last_synced_at') . "\n";
+            $rows = \DB::table('sling_shifts')->where('event_type','shift')->where('dtstart','>=',now()->subDays($d))->where('dtstart','<=',now()->addDays(7))->selectRaw('user_name, location_name, position_name, count(*) n, round(sum(hours),1) h')->groupBy('user_name','location_name','position_name')->orderBy('user_name')->get();
+            foreach ($rows as $r) { echo str_pad($r->user_name,24) . ' | ' . str_pad($r->location_name,22) . ' | ' . str_pad($r->position_name,22) . ' | shifts=' . $r->n . ' hrs=' . $r->h . "\n"; }
+            PHP
