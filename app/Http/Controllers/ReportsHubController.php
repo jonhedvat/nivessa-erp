@@ -62,6 +62,7 @@ class ReportsHubController extends Controller
                     ['key' => 'stock-expiry',          'name' => 'Stock Expiry',          'icon' => 'fa-calendar-times',     'action' => 'ReportController@getStockExpiryReport',       'desc' => 'Items nearing expiry.'],
                     ['key' => 'dead-stock',            'name' => 'Dead Stock',            'icon' => 'fa-snowflake',          'action' => 'ReportController@deadStockReport',            'desc' => 'Items on hand that haven\'t sold in X days.'],
                     ['key' => 'selling-below-cost',    'name' => 'Selling Below Cost',    'icon' => 'fa-arrow-down',         'action' => 'ReportController@sellingBelowCostReport',     'desc' => 'Items whose sell price is currently below what we paid.'],
+                    ['key' => 'underpriced-sealed',    'name' => 'Underpriced Sealed',    'icon' => 'fa-tag',                'action' => 'UnderpricedSealedReportController@index',     'desc' => 'In-stock sealed items at Pico + Hollywood priced under our own sales, distributor cost, what we paid or Discogs. Suggested price, $ gap, CSV + print to walk the floor.', 'admin_only' => true],
                 ],
             ],
             'products' => [
