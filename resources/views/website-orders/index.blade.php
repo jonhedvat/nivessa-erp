@@ -256,6 +256,15 @@
   .wo-pick-inline .wo-pick-btns button { flex:0 0 auto !important; padding:4px 8px; font-size:12px; line-height:1.2; }
   /* Priority work list (Sarah, 2026-10-21) */
   .wo-steps { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:12px 14px; margin-bottom:16px; }
+  .wo-who { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px; }
+  .wo-who-btn { padding:6px 14px; border-radius:999px; border:1.5px solid #cbd5e1; background:#fff; color:#000 !important; font-size:15px; font-weight:700; text-decoration:none; }
+  .wo-who-btn.on { background:#dbeafe; border-color:#93c5fd; }
+  .wo-next { display:block; margin:0 0 14px; padding:16px 18px; border-radius:12px; background:#1e3a8a; color:#fff !important; text-decoration:none !important; }
+  .wo-next-label { display:block; font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#fff; }
+  .wo-next-title { display:block; font-size:24px; font-weight:800; margin-top:4px; color:#fff; }
+  .wo-next-title b { display:inline-block; margin-left:8px; padding:0 10px; border-radius:999px; background:#fff; color:#1e3a8a; font-size:20px; }
+  .wo-next-why { display:block; font-size:15px; margin-top:4px; color:#fff; }
+  .wo-next-go { display:inline-block; margin-top:10px; padding:8px 16px; border-radius:8px; background:#fff; color:#1e3a8a; font-size:16px; font-weight:800; }
   .wo-steps-head { font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:.03em; color:#000; margin-bottom:8px; }
   .wo-step { display:flex; align-items:center; gap:12px; padding:9px 10px; border-radius:8px; border:1px solid transparent; flex-wrap:wrap; }
   .wo-step + .wo-step { margin-top:4px; }
@@ -410,15 +419,35 @@
     @php
       // Steps by who does them (Sarah, 2026-10-21): Nick owns the warehouse,
       // the Hollywood cashier pulls the store floor and rechecks bins.
+      // 'who' = whose list a step is on; a pill's 4th value narrows it further
+      // (Sarah 12/16/26: the page was "super confusing for nick", so each
+      // person now sees only their own steps and one "Do this next").
       $woSteps = [
-        ['title' => 'Pull pickup orders', 'why' => 'The customer is coming in for these.', 'pills' => [['HW Warehouse', 'pickup', 'warehouse'], ['HW Store', 'pickup', 'hollywood'], ['Pico', 'pickup', 'pico']]],
-        ['title' => 'Pack and ship', 'why' => 'Everything is pulled. Pack it and print the label.', 'pills' => [['HW Warehouse', 'ready_ship', 'warehouse'], ['HW Store', 'ready_ship', 'hollywood'], ['Pico', 'ready_ship', 'pico']]],
-        ['title' => 'Nick: pull from the warehouse', 'why' => 'Website and Discogs items in the Hollywood warehouse bins.', 'pills' => [['HW Warehouse', 'to_ship', 'warehouse']], 'route' => 'warehouse', 'bar' => ['warehouse']],
-        ['title' => 'Hollywood cashier: store floor and rechecks', 'why' => 'Pull what\'s on the sales floor, then check the bins for what Pico couldn\'t find.', 'pills' => [['Store floor', 'to_ship', 'hollywood'], ['Recheck bins', 'recheck_hw', null]], 'bar' => ['hollywood']],
-        ['title' => 'Pico cashier: pull at Pico', 'why' => 'Items on the Pico floor.', 'pills' => [['Pico', 'to_ship', 'pico']], 'bar' => ['pico']],
-        ['title' => 'Waiting on the customer', 'why' => 'Pulled and ready for pickup, or not in stock yet. Nothing to pull.', 'info' => true, 'pills' => [['Ready for pickup', 'ready_pickup', null], ['Preorders', 'preorders', null]]],
-        ['title' => 'Jon, Luis or Fatteen: modify, substitute or refund decision', 'why' => 'Nick could not find these, or the order needs fixing. Jon, Luis or Fatteen looks again and decides.', 'pills' => [['Orders', 'cant_find', null], ['Discogs to check', 'discogs_old', null]]],
+        ['title' => 'Pull pickup orders', 'why' => 'The customer is coming in for these.', 'who' => ['nick', 'hw', 'pico'], 'pills' => [['HW Warehouse', 'pickup', 'warehouse', 'nick'], ['HW Store', 'pickup', 'hollywood', 'hw'], ['Pico', 'pickup', 'pico', 'pico']]],
+        ['title' => 'Pack and ship', 'why' => 'Everything is pulled. Pack it and print the label.', 'who' => ['nick'], 'pills' => [['HW Warehouse', 'ready_ship', 'warehouse'], ['HW Store', 'ready_ship', 'hollywood'], ['Pico', 'ready_ship', 'pico']]],
+        ['title' => 'Nick: pull from the warehouse', 'why' => 'Website and Discogs items in the Hollywood warehouse bins.', 'who' => ['nick'], 'pills' => [['HW Warehouse', 'to_ship', 'warehouse']], 'route' => 'warehouse', 'bar' => ['warehouse']],
+        ['title' => 'Hollywood cashier: store floor and rechecks', 'why' => 'Pull what\'s on the sales floor, then check the bins for what Pico couldn\'t find.', 'who' => ['hw'], 'pills' => [['Store floor', 'to_ship', 'hollywood'], ['Recheck bins', 'recheck_hw', null]], 'bar' => ['hollywood']],
+        ['title' => 'Pico cashier: pull at Pico', 'why' => 'Items on the Pico floor.', 'who' => ['pico'], 'pills' => [['Pico', 'to_ship', 'pico']], 'bar' => ['pico']],
+        ['title' => 'Waiting on the customer', 'why' => 'Pulled and ready for pickup, or not in stock yet. Nothing to pull.', 'who' => ['mgr'], 'info' => true, 'pills' => [['Ready for pickup', 'ready_pickup', null], ['Preorders', 'preorders', null]]],
+        ['title' => 'Jon, Luis or Fatteen: modify, substitute or refund decision', 'why' => 'Nick could not find these, or the order needs fixing. Jon, Luis or Fatteen looks again and decides.', 'who' => ['mgr'], 'pills' => [['Orders', 'cant_find', null], ['Discogs to check', 'discogs_old', null]]],
       ];
+      $woWhoNames = ['nick' => 'Nick', 'hw' => 'Hollywood cashier', 'pico' => 'Pico cashier', 'mgr' => 'Jon, Luis, Fatteen', 'all' => 'Everyone'];
+      $woWho = (string) request('who', '');
+      if (!isset($woWhoNames[$woWho])) {
+        $woWho = (string) session('wo_who', '');
+        if (!isset($woWhoNames[$woWho])) {
+          $woFirst = strtolower(trim((string) (auth()->user()->first_name ?? '')));
+          $woWho = $woFirst === 'nick' ? 'nick' : (in_array($woFirst, ['jonathan', 'jon', 'luis', 'fatteen', 'sarah'], true) ? 'all' : 'all');
+        }
+      }
+      session(['wo_who' => $woWho]);
+      if ($woWho !== 'all') {
+        $woSteps = array_values(array_filter(array_map(function ($st) use ($woWho) {
+          if (!in_array($woWho, $st['who'], true)) return null;
+          $st['pills'] = array_values(array_filter($st['pills'], fn($p) => !isset($p[3]) || $p[3] === $woWho));
+          return $st['pills'] ? $st : null;
+        }, $woSteps)));
+      }
       $woPillCount = function ($p) use ($tabCounts) {
         if ($p[2] === null) return (int) ($tabCounts[$p[1]] ?? 0);
         return (int) ($tabCounts[$p[1] . '_' . $p[2]] ?? 0);
@@ -445,8 +474,33 @@
     <div class="wo-week">
       <div class="wo-week-line"><strong>{{ $wkN > 0 ? 'Nice work! ' : '' }}{{ $wkN }} {{ $wkN === 1 ? 'order' : 'orders' }} shipped this week</strong> <span>${{ number_format((float) ($tabCounts['week_shipped_amt'] ?? 0), 2) }}</span></div>
     </div>
+    <div class="wo-who">
+      <span class="wo-more-label">Whose list:</span>
+      @foreach($woWhoNames as $wk => $wn)
+        <a href="{{ route('website-orders.index', ['who' => $wk]) }}" class="wo-who-btn {{ $woWho === $wk ? 'on' : '' }}">{{ $wn }}</a>
+      @endforeach
+    </div>
+    @php
+      $woNext = $woStartAt !== null ? $woSteps[$woStartAt] : null;
+      if ($woNext) {
+        $woNextPill = $woNext['pills'][0];
+        foreach ($woNext['pills'] as $p) if ($woPillCount($p) > 0) { $woNextPill = $p; break; }
+        $woNextN = $woStepCount($woNext);
+        $woNextUrl = !empty($woNext['route']) ? route('website-orders.pickRoute', ['store' => $woNext['route']]) : route('website-orders.index', array_merge($baseQuery, ['tab' => $woNextPill[1], 'location' => $woNextPill[2]]));
+      }
+    @endphp
+    @if($woNext)
+      <a href="{{ $woNextUrl }}" class="wo-next">
+        <span class="wo-next-label">Do this next</span>
+        <span class="wo-next-title">{{ $woNext['title'] }} <b>{{ $woNextN }}</b></span>
+        <span class="wo-next-why">{{ $woNext['why'] }}</span>
+        <span class="wo-next-go">{{ !empty($woNext['route']) ? 'Start pick route' : 'Open the list' }} &rarr;</span>
+      </a>
+    @else
+      <div class="wo-banner ok">Nothing on {{ $woWho === 'all' ? 'the' : $woWhoNames[$woWho] . "'s" }} list right now. All caught up.</div>
+    @endif
     <div class="wo-steps">
-      <div class="wo-steps-head">Do these in order, top to bottom</div>
+      <div class="wo-steps-head">{{ $woWho === 'all' ? 'Everything, in order' : $woWhoNames[$woWho] . "'s list, in order" }}</div>
       {{-- Quick wins, clickable (Sarah, 2026-10-22) --}}
       @if(($tabCounts['almost_done'] ?? 0) > 0)
         <a href="{{ route('website-orders.index', ['tab' => 'to_ship', 'almost' => 1]) }}" class="wo-almost {{ request('almost') === '1' ? 'on' : '' }}">
