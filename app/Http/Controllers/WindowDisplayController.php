@@ -33,9 +33,9 @@ class WindowDisplayController extends Controller
     const WINDOW_COUNT = 12;
     const WALL_COUNT = 48; // Sarah 12/15: the walls hold a lot of records
     const CD_COUNT = 24;   // and so do the CD displays
-    const COVER_CACHE_SECONDS = 21600;
+    const COVER_CACHE_SECONDS = 86400; // Sarah 12/16: refresh once a day
     const DISCOGS_IMG = 'https://nivessa.com/api/v1/discogs-image?size=thumb&';
-    const CACHE_SECONDS = 900;
+    const CACHE_SECONDS = 86400; // once a day (the cache key also changes at midnight)
 
     /** Window displays per store, 12 sealed vinyl each (Sarah 2026-12-15). Pico has none yet. */
     const WINDOWS = ['hollywood' => 2, 'pico' => 2];

@@ -367,6 +367,14 @@ class Kernel extends ConsoleKernel
         // few minutes before the assignee's next Sling shift starts (see
         // SendPendingAssignmentTexts). No live API calls, just reads
         // sling_shifts, so every-5-minutes is cheap.
+        // Monday 7am: the weekly window display task at each store goes to
+        // whoever opens that store (Manolo when he's on in the morning).
+        // After the 6am Sling refresh; texts still wait for store open.
+        $schedule->command('window-display:assign-openers')
+            ->weeklyOn(1, '7:00')
+            ->timezone('America/Los_Angeles')
+            ->withoutOverlapping(10);
+
         $schedule->command('notify:pending-assignment-texts')
             ->everyFiveMinutes()
             ->withoutOverlapping(5);
