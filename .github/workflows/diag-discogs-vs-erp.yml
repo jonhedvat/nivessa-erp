@@ -41,9 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $b = DB::table('transactions')->where('business_id', 1)->where('type', 'sell')->where('status', 'final')->whereBetween('transaction_date', ['2026-11-01', '2026-11-30 23:59:59'])->where(function ($q) { $q->where('additional_notes', 'like', 'Website order %')->orWhere('import_source', 'nivessa_web')->orWhere('additional_notes', 'like', 'Discogs order %')->orWhere('import_source', 'discogs'); });
-            foreach ((clone $b)->selectRaw("IF(additional_notes LIKE 'Discogs order %' OR import_source='discogs','discogs','website') ch, COALESCE(web_order_status,'-') st, COALESCE(shipping_status,'-') ss, COUNT(*) n")->groupBy('ch', 'st', 'ss')->get() as $r) echo "NOV {$r->ch} tag={$r->st} shipping={$r->ss}: {$r->n}\n";
-            echo "NOV pickup-ish notes: " . (clone $b)->where(function ($q) { $q->where('additional_notes', 'like', '%pickup%')->orWhere('additional_notes', 'like', '%pick up%')->orWhere('shipping_details', 'like', '%pickup%'); })->count() . "\n";
-            foreach ((clone $b)->where(function ($q) { $q->where('additional_notes', 'like', 'Website order %')->orWhere('import_source', 'nivessa_web'); })->limit(3)->get(['id', 'additional_notes', 'shipping_details', 'shipping_status', 'web_order_status']) as $r) echo "SAMPLE " . json_encode($r) . "\n";
+            Auth::loginUsingId(8); $t = microtime(true); try { $v = app(App\Http\Controllers\WebsiteOrdersController::class)->nextOrder(request()); $dd = $v->getData(); $h = $v->render(); echo "NEXT ok " . round(microtime(true) - $t, 1) . "s total=" . $dd['total'] . " web=" . $dd['webCount'] . " week=" . $dd['weekShipped'] . " bytes=" . strlen($h) . "\n"; $o = $dd['order']; if ($o) { echo "FIRST {$o['source']} {$o['title']} | {$o['who']}\n"; foreach ($o['lines'] as $l) echo "  LINE {$l['name']} | where=" . $l['where'] . " | img=" . (empty($l['img']) ? 'NO' : 'yes') . "\n"; } } catch (\Throwable $e) { echo "NEXT FAIL " . $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
             PHP
             echo "=== done ==="

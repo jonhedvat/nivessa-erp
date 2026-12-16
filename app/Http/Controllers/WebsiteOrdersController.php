@@ -72,6 +72,73 @@ class WebsiteOrdersController extends Controller
     const PICKUP_SLA_WARN_HOURS = 24;
     const PICKUP_SLA_OVERDUE_HOURS = 48;
 
+    /**
+     * One order at a time for Nick (Sarah 2026-12-16: the Orders page is
+     * overwhelming). Website orders first, oldest first, then Discogs. Reads
+     * the same data as the Orders page; it never changes an order itself:
+     * the buttons open the order on the Orders page, where packing, labels and
+     * Can't find already work.
+     */
+    public function nextOrder(Request $request)
+    {
+        if (!auth()->user()->can('product.create') && !auth()->user()->can('sell.create')) {
+            abort(403, 'Unauthorized action.');
+        }
+        $sub = Request::create('/website-orders', 'GET', ['tab' => 'to_ship']);
+        $sub->setUserResolver(function () { return auth()->user(); });
+        $view = $this->index($sub);
+        $d = method_exists($view, 'getData') ? $view->getData() : [];
+        $erp = $d['erpLocations'] ?? [];
+        $queue = [];
+        $web = array_values(array_filter((array) ($d['orders'] ?? []), fn($o) => !empty($o['items'])));
+        usort($web, fn($a, $b) => strtotime($a['createdAt'] ?? '') <=> strtotime($b['createdAt'] ?? ''));
+        foreach ($web as $o) {
+            $addr = $o['shippingAddress'][0] ?? [];
+            $lines = [];
+            foreach ($o['items'] as $it) {
+                if (!empty($it['cancelled']) || (empty($it['product_id']) && !empty($it['gift_card_amount'])) || ($it['is_gift_card'] ?? false) === true) continue;
+                $pid = (int) ($it['product_id']['posProductId'] ?? 0);
+                $lines[] = [
+                    'img' => ($it['product_id']['image'] ?? null) ?: ($it['product_image'] ?? null),
+                    'name' => $it['product_id']['name'] ?? ($it['product_name'] ?? 'Item'),
+                    'artist' => ($it['product_id']['artist'] ?? null) ?: ($it['product_artist'] ?? null),
+                    'format' => $it['product_id']['format'] ?? null,
+                    'qty' => (int) ($it['quantity'] ?? 1),
+                    'where' => empty($it['product_id']) ? '' : self::pullSpot($it, $erp[$pid] ?? null),
+                ];
+            }
+            if (!$lines) continue;
+            $queue[] = ['source' => 'Website', 'title' => 'Order #' . ($o['orderNumber'] ?? substr((string) ($o['_id'] ?? ''), -6)),
+                'who' => trim(($o['display_name'] ?? (($addr['name'] ?? null) ?: ($o['user_id']['name'] ?? 'Guest'))) . (!empty($addr['city']) ? ', ' . $addr['city'] . ' ' . ($addr['state'] ?? '') : '')),
+                'placed' => $o['createdAt'] ?? null, 'lines' => $lines,
+                'open' => url('/website-orders?order=' . ($o['_id'] ?? ''))];
+        }
+        $dg = (array) ($d['discogsToShip'] ?? []);
+        usort($dg, fn($a, $b) => strtotime($a['order_date'] ?? '') <=> strtotime($b['order_date'] ?? ''));
+        $dgErp = self::erpLocations(array_map(fn($x) => ['items' => array_map(fn($it) => ['product_id' => ['posProductId' => $it['erp_product_id'] ?? null]], $x['items'] ?? [])], $dg));
+        foreach ($dg as $o) {
+            $lines = [];
+            foreach (($o['items'] ?? []) as $it) {
+                $pid = (int) ($it['erp_product_id'] ?? 0);
+                $lines[] = ['img' => $it['image'] ?? null, 'name' => $it['name'] ?? 'Item', 'artist' => $it['artist'] ?? null, 'format' => $it['format'] ?? null,
+                    'qty' => (int) ($it['quantity'] ?? 1),
+                    'where' => self::pullSpot(['discogs_code' => $it['location'] ?? null, 'location' => ['zone' => (string) ($it['zone'] ?? '')], 'product_id' => ['posProductId' => $pid]], $pid ? ($dgErp[$pid] ?? null) : null)];
+            }
+            if (!$lines) continue;
+            $queue[] = ['source' => 'Discogs', 'title' => 'Discogs order ' . ($o['id'] ?? ''), 'who' => (string) ($o['buyer'] ?? ''),
+                'placed' => $o['order_date'] ?? null, 'lines' => $lines,
+                'open' => url('/website-orders?tab=to_ship&q=' . urlencode((string) ($o['id'] ?? '')))];
+        }
+        $webCount = count(array_filter($queue, fn($q) => $q['source'] === 'Website'));
+        $i = max(0, min((int) $request->query('n', 0), max(0, count($queue) - 1)));
+        $tc = $d['tabCounts'] ?? [];
+        return view('website-orders.next', [
+            'order' => $queue[$i] ?? null, 'pos' => $i, 'total' => count($queue), 'webCount' => $webCount,
+            'weekShipped' => (int) ($tc['week_shipped'] ?? 0), 'weekOpen' => (int) ($tc['week_open'] ?? 0),
+            'bridgeError' => $d['bridgeError'] ?? false,
+        ]);
+    }
+
     public function index(Request $request)
     {
         if (!auth()->user()->can('product.create') && !auth()->user()->can('sell.create')) {

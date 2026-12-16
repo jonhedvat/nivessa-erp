@@ -1172,6 +1172,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/website-orders/morning-pulls-preview', 'WebsiteOrdersController@morningPullsPreview')->name('website-orders.morningPullsPreview');
     Route::get('/website-orders/shipping-summary-preview', 'WebsiteOrdersController@shippingSummaryPreview')->name('website-orders.shippingSummaryPreview');
     Route::get('/website-orders/pick-route', 'WebsiteOrdersController@pickRoute')->name('website-orders.pickRoute');
+    Route::get('/website-orders/next', 'WebsiteOrdersController@nextOrder')->name('website-orders.next');
     Route::get('/website-orders/all', 'WebsiteOrdersController@allOrders')->name('website-orders.all');
     Route::get('/website-orders/bin-check', 'WebsiteOrdersController@binCheck')->name('website-orders.binCheck');
     Route::post('/website-orders/bin-check/apply', 'WebsiteOrdersController@binCheckApply')->name('website-orders.binCheckApply');
