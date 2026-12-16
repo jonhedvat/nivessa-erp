@@ -70,7 +70,7 @@ jobs:
               echo "== product $pid, line at $store ==\n";
               if (!$x) { echo "  NO RESULT\n"; continue; }
               if ($x['own']) echo "  OWN: {$x['own']['loc']} ERP {$x['own']['qty']}, " . $W::countLine($x['own']['count']) . "\n";
-              foreach ($x['others'] as $o) echo "  OTHER: {$o['loc']} x{$o['qty']} | {$o['where']}" . ($o['twin'] ? " | twin #{$o['twin']}" : '') . " | " . $W::countLine($o['count']) . "\n";
+              foreach ($x['others'] as $o) echo "  OTHER: {$o['loc']} x{$o['qty']} | {$o['where']}" . ($o['twin'] ? " | twin #" . implode(',', $o['twin']) : '') . " | " . $W::countLine($o['count']) . "\n";
               if (!$x['others']) echo "  OTHER: none\n";
             }
             $t0 = microtime(true);
@@ -80,9 +80,9 @@ jobs:
             echo "STUCK: error=" . ($s['error'] ?? 'none') . " items=" . count($s['items']) . "\n";
             foreach ($s['items'] as $i) {
               $id = (string) $i['_id']; $e = $s['erp'][$id] ?? []; $cp = $s['copies'][$id] ?? null;
-              echo "  " . substr((string) ($i['order_date'] ?? ''), 0, 10) . " " . ($i['order_number'] ?? '') . " " . ($i['order_source'] ?? '') . " | " . ($e['artist'] ?? '') . " - " . ($e['album'] ?? '') . " | pid " . ($e['product_id'] ?? '-') . " | zone " . ($i['zone'] ?? '-');
+              echo "  " . substr((string) ($i['order_date'] ?? ''), 0, 10) . " " . ($i['order_number'] ?? '') . " " . ($i['order_source'] ?? '') . " [" . ($i['order_status'] ?? '?') . "/" . ($i['web_order_status'] ?? '-') . "/" . ($i['web_payment_status'] ?? '-') . "/" . ($i['fulfillment_method'] ?? '-') . "] | " . ($e['artist'] ?? '') . " - " . ($e['album'] ?? '') . " | pid " . ($e['product_id'] ?? '-') . " | zone " . ($i['zone'] ?? '-');
               echo " | own: " . ($cp && $cp['own'] ? $cp['own']['loc'] . ' ' . $cp['own']['qty'] . ', ' . $W::countLine($cp['own']['count']) : '-');
-              echo " | others: " . ($cp ? implode('; ', array_map(fn($o) => $o['loc'] . ' x' . $o['qty'] . ' ' . $o['where'], $cp['others'])) : 'n/a') . "\n";
+              echo " | others: " . ($cp ? implode('; ', array_map(fn($o) => $o['loc'] . ' x' . $o['qty'] . ' ' . $o['where'] . ' (' . $W::countLine($o['count']) . ')', $cp['others'])) : 'n/a') . "\n";
             }
             PHP
             echo "=== done ==="

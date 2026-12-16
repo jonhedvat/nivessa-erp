@@ -44,6 +44,7 @@
             @if($skDate)<span class="age">{{ $skDate->diffInDays(now()) }}d</span>@endif
             <a href="{{ route('wa.warehouse.show', $it['order_id'] ?? '') }}">{{ ($it['order_number'] ?? '') ?: ($it['external_order_id'] ?? '') }}</a>
             · {{ $it['order_source'] ?? '' }} · {{ $it['customer_name'] ?? '' }}@if($skDate) · ordered {{ $skDate->format('M j') }}@endif
+            @if(!empty($it['fulfillment_method'])) · {{ $it['fulfillment_method'] === 'pickup' ? 'Pickup' : 'Ship' }}@endif
           </div>
           <div class="m">
             @if($skE['category']){{ $skE['category'] }}@if($skE['subcategory']) › {{ $skE['subcategory'] }}@endif @endif

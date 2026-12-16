@@ -16,7 +16,7 @@
       @foreach($cpOthers as $o)
         <li>
           <b>{{ $o['loc'] }}</b> × {{ $o['qty'] }} · <span class="pk-copies-where">{{ $o['where'] }}</span>
-          @if($o['twin'])<span class="wh-pill purple">other listing #{{ $o['twin'] }}</span>@endif
+          @if($o['twin'])<span class="wh-pill purple">{{ count($o['twin']) === 1 ? 'other listing' : 'other listings' }} #{{ implode(', #', $o['twin']) }}</span>@endif
           <div class="pk-copies-cnt @if($o['count'] && $o['count']['qty'] === 0) zero @endif">{{ ucfirst($cpWC::countLine($o['count'])) }}</div>
         </li>
       @endforeach

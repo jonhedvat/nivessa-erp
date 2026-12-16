@@ -336,7 +336,7 @@ class WarehouseController extends Controller
         if (!$pids) return [];
         try {
             $bid = (int) request()->session()->get('user.business_id');
-            $locs = DB::table('business_locations')->when($bid, fn($q) => $q->where('business_id', $bid))->pluck('name', 'id')->all();
+            $locs = array_map(fn($n) => ucwords((string) $n), DB::table('business_locations')->when($bid, fn($q) => $q->where('business_id', $bid))->pluck('name', 'id')->all());
             $cols = ['p.id', 'p.name', 'p.artist', 'p.sku', 'p.bin_position', 'p.listing_location', 'c.name as category', 'sc.name as subcategory'];
             $prodQ = fn() => DB::table('products as p')
                 ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
@@ -432,12 +432,24 @@ class WarehouseController extends Controller
                 if ($l === $ownLoc || $q <= 0 || !isset($locs[$l])) continue;
                 $others[] = ['loc' => (string) $locs[$l], 'qty' => (int) round($q), 'where' => $where($base[$pid], $l), 'twin' => null, 'count' => $countAt($l, $pid)];
             }
+            // Twins in the same place and section are one entry (qty added up, newest count kept).
+            $tw = [];
             foreach (($twins[$pid] ?? []) as $tid => $t) {
                 foreach (($stock[$tid] ?? []) as $l => $q) {
                     if ($q <= 0 || !isset($locs[$l])) continue;
-                    $others[] = ['loc' => (string) $locs[$l], 'qty' => (int) round($q), 'where' => $where($t, $l), 'twin' => $tid, 'count' => $countAt($l, $tid)];
+                    $w = $where($t, $l);
+                    $k = $l . '|' . $w;
+                    $c = $countAt($l, $tid);
+                    if (!isset($tw[$k])) {
+                        $tw[$k] = ['loc' => (string) $locs[$l], 'qty' => 0, 'where' => $w, 'twin' => [], 'count' => $c];
+                    } elseif ($c && (!$tw[$k]['count'] || strcmp((string) $c['at'], (string) $tw[$k]['count']['at']) > 0)) {
+                        $tw[$k]['count'] = $c;
+                    }
+                    $tw[$k]['qty'] += (int) round($q);
+                    $tw[$k]['twin'][] = $tid;
                 }
             }
+            $others = array_merge($others, array_values($tw));
             $out[$iid] = ['own' => $own, 'others' => $others];
         }
         return $out;
