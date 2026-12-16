@@ -4,6 +4,7 @@
 @section('content')
 <section class="content-header">
     <h1>Sales by Channel <small>revenue &amp; gross profit per location &amp; channel</small></h1>
+    <p><a href="{{ url('/reports/channel-profit') }}">Profit by Channel: month by month with COGS, fees and Whatnot per show &rarr;</a></p>
 </section>
 
 <section class="content">

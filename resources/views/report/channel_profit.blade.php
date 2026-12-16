@@ -1,0 +1,159 @@
+@extends('layouts.app')
+@section('title', 'Profit by Channel')
+
+@section('content')
+@php
+    $money = function ($v) { return ($v < 0 ? '-$' : '$') . number_format(abs($v)); };
+    $mlabel = function ($m) { return \Carbon\Carbon::parse($m . '-01')->format('M Y'); };
+    $order = ['pico', 'hollywood', 'web', 'discogs', 'whatnot', 'rental', 'other'];
+    $est = '<sup class="cp-est" title="Estimate">est</sup>';
+@endphp
+<style>
+.cp-wrap { max-width: 1280px; }
+.cp-card { background:#fff; border:1px solid #e5e1d8; border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+.cp-card h1 { font-size:22px; font-weight:800; margin:0 0 4px; }
+.cp-card h2 { font-size:17px; font-weight:800; margin:0 0 10px; }
+.cp-sub { color:#5a5045; margin:0; line-height:1.5; }
+.cp-table { width:100%; border-collapse:collapse; font-size:14px; }
+.cp-table th { background:#f7f1e3; text-align:right; padding:7px 9px; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#5a5045; white-space:nowrap; border-bottom:2px solid #dfd2b3; }
+.cp-table th:first-child, .cp-table td:first-child { text-align:left; }
+.cp-table td { padding:7px 9px; border-top:1px solid #ece3cf; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.cp-table tr.cp-month td { background:#fcfaf4; font-weight:800; text-align:left; }
+.cp-table tr.cp-total td { font-weight:800; border-top:2px solid #dfd2b3; }
+.cp-neg { color:#8a3a2e; }
+.cp-est { color:#8e8273; font-size:10px; margin-left:2px; }
+.cp-muted { color:#8e8273; font-size:13px; }
+.cp-notes li { margin-bottom:4px; color:#5a5045; }
+.cp-scroll { overflow-x:auto; }
+@media print { .no-print { display:none !important; } .cp-card { border:none; padding:0; } }
+</style>
+
+<section class="content cp-wrap">
+    <div class="cp-card">
+        <h1>Profit by Channel</h1>
+        <p class="cp-sub">Pico, Hollywood, website, Discogs and Whatnot, month by month for the last {{ count($d['months']) }} months ({{ $mlabel($d['current_month']) }} is month to date). Revenue is before tax. Numbers marked <sup class="cp-est">est</sup> are estimates (see the notes at the bottom).</p>
+        <p class="cp-muted no-print" style="margin-top:8px;">Updated {{ \Carbon\Carbon::parse($d['generated_at'])->diffForHumans() }} ·
+            <a href="{{ url('/reports/channel-profit?refresh=1') }}">Refresh</a> ·
+            <a href="{{ url('/reports/channel-profit?export=csv') }}">Download CSV</a> ·
+            <a href="{{ url('/reports/sales-by-channel') }}">Sales by Channel (any date range)</a> ·
+            <a href="{{ url('/reports/whatnot-seller') }}">Whatnot seller report</a></p>
+    </div>
+
+    <div class="cp-card">
+        <h2>Last 3 full months ({{ $mlabel($d['last3'][0] ?? $d['current_month']) }} to {{ $mlabel(end($d['last3']) ?: $d['current_month']) }})</h2>
+        <div class="cp-scroll">
+        <table class="cp-table">
+            <thead><tr><th>Channel</th><th>Revenue</th><th>Orders</th><th>Avg order</th><th>Units</th><th>COGS</th><th>Gross profit</th><th>Margin</th><th>Fees</th><th>Host pay</th><th>Profit after fees</th></tr></thead>
+            <tbody>
+            @php $tot = ['revenue' => 0, 'orders' => 0, 'units' => 0, 'cogs' => 0, 'gp' => 0, 'fees' => 0, 'host_pay' => 0, 'net' => 0]; @endphp
+            @foreach($order as $ch)
+                @if(isset($d['total_last3'][$ch]))
+                    @php $r = $d['total_last3'][$ch]; foreach ($tot as $k => $v) { $tot[$k] += $r[$k]; } @endphp
+                    <tr>
+                        <td><strong>{{ $labels[$ch] }}</strong></td>
+                        <td>{{ $money($r['revenue']) }}</td>
+                        <td>{{ number_format($r['orders']) }}</td>
+                        <td>${{ number_format($r['avg_order'], 2) }}</td>
+                        <td>{{ number_format($r['units']) }}</td>
+                        <td>{{ $money($r['cogs']) }}{!! ($r['cogs_est'] > 0.05 * max(1, $r['cogs'])) ? $est : '' !!}</td>
+                        <td>{{ $money($r['gp']) }}</td>
+                        <td>{{ number_format($r['margin'], 1) }}%</td>
+                        <td>{{ $money($r['fees']) }}{!! $r['fees_est'] ? $est : '' !!}</td>
+                        <td>{{ $r['host_pay'] > 0 ? $money($r['host_pay']) : '' }}</td>
+                        <td class="{{ $r['net'] < 0 ? 'cp-neg' : '' }}"><strong>{{ $money($r['net']) }}</strong></td>
+                    </tr>
+                @endif
+            @endforeach
+            <tr class="cp-total">
+                <td>All channels</td>
+                <td>{{ $money($tot['revenue']) }}</td>
+                <td>{{ number_format($tot['orders']) }}</td>
+                <td>${{ number_format($tot['orders'] ? $tot['revenue'] / $tot['orders'] : 0, 2) }}</td>
+                <td>{{ number_format($tot['units']) }}</td>
+                <td>{{ $money($tot['cogs']) }}</td>
+                <td>{{ $money($tot['gp']) }}</td>
+                <td>{{ number_format($tot['revenue'] ? 100 * $tot['gp'] / $tot['revenue'] : 0, 1) }}%</td>
+                <td>{{ $money($tot['fees']) }}</td>
+                <td>{{ $money($tot['host_pay']) }}</td>
+                <td>{{ $money($tot['net']) }}</td>
+            </tr>
+            </tbody>
+        </table>
+        </div>
+        <p class="cp-muted" style="margin-top:8px;">Profit after fees = gross profit minus channel fees and Whatnot host pay. Rent, payroll and other overhead are not taken out.</p>
+    </div>
+
+    <div class="cp-card">
+        <h2>Whatnot: is a stream worth it?</h2>
+        <div class="cp-scroll">
+        <table class="cp-table">
+            <thead><tr><th>Month</th><th>Revenue</th><th>Orders</th><th>Gross profit</th><th>Fees</th><th>Host pay</th><th>Profit after fees</th><th>Shows</th><th>Hours live</th><th>Revenue / show</th><th>Revenue / hour</th><th>Profit / hour</th></tr></thead>
+            <tbody>
+            @foreach($d['months'] as $m)
+                @php $r = $d['rows'][$m]['whatnot'] ?? null; $w = $d['whatnot'][$m]; @endphp
+                <tr>
+                    <td>{{ $mlabel($m) }}{{ $m === $d['current_month'] ? ' (so far)' : '' }}</td>
+                    <td>{{ $r ? $money($r['revenue']) : '-' }}</td>
+                    <td>{{ $r ? number_format($r['orders']) : '-' }}</td>
+                    <td>{{ $r ? $money($r['gp']) : '-' }}</td>
+                    <td>{{ $r ? $money($r['fees']) : '-' }}{!! ($r && $r['fees_est']) ? $est : '' !!}</td>
+                    <td>{{ $r ? $money($r['host_pay']) : '-' }}</td>
+                    <td class="{{ ($r && $r['net'] < 0) ? 'cp-neg' : '' }}">{{ $r ? $money($r['net']) : '-' }}</td>
+                    <td>{{ $w['shows'] ?? '-' }}</td>
+                    <td>{{ $w['hours'] ?? '-' }}</td>
+                    <td>{{ $w['rev_per_show'] !== null ? $money($w['rev_per_show']) : '-' }}</td>
+                    <td>{{ $w['rev_per_hour'] !== null ? $money($w['rev_per_hour']) : '-' }}</td>
+                    <td class="{{ ($w['net_per_hour'] ?? 0) < 0 ? 'cp-neg' : '' }}">{{ $w['net_per_hour'] !== null ? $money($w['net_per_hour']) : '-' }}</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+        <p class="cp-muted" style="margin-top:8px;">Whatnot = sales marked Whatnot in the ERP (rung up by store staff or entered on the seller link). Shows and hours come from the Whatnot stream log imported on the Whatnot seller report{{ count($d['stream_months']) ? ' (' . implode(', ', array_map($mlabel, $d['stream_months'])) . ')' : '' }}; months without a log show "-". Host pay is what was booked to "Whatnot Host Commission" that month, so it lands when he is paid, not when he streamed. Staff often ring Whatnot sales at sticker, so revenue can differ from what Whatnot paid out.</p>
+    </div>
+
+    <div class="cp-card">
+        <h2>Month by month</h2>
+        <div class="cp-scroll">
+        <table class="cp-table">
+            <thead><tr><th>Channel</th><th>Revenue</th><th>Orders</th><th>Avg order</th><th>Units</th><th>COGS</th><th>Cost known</th><th>Gross profit</th><th>Margin</th><th>Fees</th><th>Host pay</th><th>Profit after fees</th></tr></thead>
+            <tbody>
+            @foreach(array_reverse($d['months']) as $m)
+                <tr class="cp-month"><td colspan="12">{{ $mlabel($m) }}{{ $m === $d['current_month'] ? ' (month to date)' : '' }}</td></tr>
+                @foreach($order as $ch)
+                    @if(isset($d['rows'][$m][$ch]))
+                        @php $r = $d['rows'][$m][$ch]; @endphp
+                        <tr>
+                            <td>{{ $labels[$ch] }}</td>
+                            <td>{{ $money($r['revenue']) }}</td>
+                            <td>{{ number_format($r['orders']) }}</td>
+                            <td>${{ number_format($r['avg_order'], 2) }}</td>
+                            <td>{{ number_format($r['units']) }}</td>
+                            <td>{{ $money($r['cogs']) }}{!! ($r['cogs_est'] > 0.05 * max(1, $r['cogs'])) ? $est : '' !!}</td>
+                            <td>{{ number_format($r['coverage']) }}%</td>
+                            <td>{{ $money($r['gp']) }}</td>
+                            <td>{{ number_format($r['margin'], 1) }}%</td>
+                            <td title="{{ $r['fee_note'] }}">{{ $money($r['fees']) }}{!! $r['fees_est'] ? $est : '' !!}</td>
+                            <td>{{ $r['host_pay'] > 0 ? $money($r['host_pay']) : '' }}</td>
+                            <td class="{{ $r['net'] < 0 ? 'cp-neg' : '' }}">{{ $money($r['net']) }}</td>
+                        </tr>
+                    @endif
+                @endforeach
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+    </div>
+
+    <div class="cp-card">
+        <h2>How the numbers are worked out</h2>
+        <ul class="cp-notes">
+            <li><strong>Channels.</strong> Whatnot = sales marked Whatnot. Discogs = Discogs orders (the Discogs Warehouse plus store items sold on Discogs). Website = nivessa.com orders booked into the ERP (website orders, prepaid pickups). Space rentals = venue bookings. Pico and Hollywood store = everything else rung at that store.</li>
+            <li><strong>COGS.</strong> Cost from the purchase the item came from where the sale is linked to one, else the item's purchase price. "Cost known" is the share of revenue that has a cost. The rest (register-glitch items, sodas, stickers, manual items) gets the same cost ratio as the rest of that channel that month <sup class="cp-est">est</sup>.</li>
+            <li><strong>Discogs COGS is an estimate.</strong> Discogs Warehouse sales are booked on one placeholder product with no cost, so they use the warehouse's cost-to-price ratio on what is on its shelves now{{ $d['warehouse_ratio'] !== null ? ' (' . number_format($d['warehouse_ratio'] * 100, 1) . '% of price)' : '' }}.</li>
+            <li><strong>Fees.</strong> Stores: Clover fees as booked in expenses. Whatnot: {{ $d['wn_fee_rate'] !== null ? 'what Whatnot kept on the orders in its payout report (' . number_format($d['wn_fee_rate'] * 100, 1) . '% of item price)' : '8% commission + 2.9% + 30c per order' }} <sup class="cp-est">est</sup>. Discogs: 9% selling fee + 2.9% + 30c payments <sup class="cp-est">est</sup>. Website: 2.9% + 30c card fee <sup class="cp-est">est</sup>.</li>
+            <li><strong>Not included:</strong> rent, staff wages (other than Whatnot host pay), shipping labels and packaging.</li>
+        </ul>
+    </div>
+</section>
+@endsection

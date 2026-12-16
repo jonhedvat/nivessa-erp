@@ -1,4 +1,4 @@
-# READ-ONLY: runs scripts/diag/channel_aging_probe.php on prod (channel mix, stock age sizes).
+# READ-ONLY: runs scripts/diag/channel_aging_probe.php on prod (Profit by Channel + Old Stock Plan verify: lint, blade, numbers, render).
 name: Diag channel aging probe
 
 on:

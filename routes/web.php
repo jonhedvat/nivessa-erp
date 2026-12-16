@@ -1502,6 +1502,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/revenue-by-employee-barcoding', 'ReportController@revenueByEmployeeBarcoding')->name('reports.revenue-by-employee-barcoding');
     Route::get('/reports/revenue-by-employee-barcoding/{user_id}', 'ReportController@revenueByEmployeeBarcodingDetail')->name('reports.revenue-by-employee-barcoding.detail');
     Route::get('/reports/dead-stock', 'ReportController@deadStockReport');
+    Route::get('/reports/dead-stock/aging-plan', 'OldStockPlanController@index');
     Route::get('/reports/selling-below-cost', 'ReportController@sellingBelowCostReport');
     Route::get('/reports/underpriced-sealed', 'UnderpricedSealedReportController@index')->name('reports.underpriced-sealed');
     // One Whatnot report (Sarah 10/25): the old Whatnot Sales page now opens
@@ -1515,6 +1516,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/whatnot/import-statement', 'ImportWhatnotStatementController@index')->name('whatnot.import-statement');
     Route::post('/whatnot/import-statement', 'ImportWhatnotStatementController@store');
     Route::get('/reports/sales-by-channel', 'ReportController@salesByChannel');
+    Route::get('/reports/channel-profit', 'ChannelProfitController@index');
     Route::get('/reports/cogs-audit', 'CogsAuditController@index');
     Route::get('/reports/archer-performance', 'ReportController@archerPerformance');
     Route::get('/reports/archer-performance/filtered', 'ReportController@archerPerformanceFiltered')->name('reports.archer-performance.filtered');

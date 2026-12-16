@@ -112,6 +112,10 @@ body.ds-v2 .ds-pager .pagination > .active > span {
 
 <section class="content">
     <div class="ds-card">
+        <div style="margin-bottom:12px;">
+            <a href="{{ action('ReportController@deadStockReport') }}" class="ds-btn" style="display:inline-block;line-height:42px;text-decoration:none;">Dead stock list</a>
+            <a href="{{ url('/reports/dead-stock/aging-plan') }}" class="ds-btn ghost" style="text-decoration:none;">Aging plan (put online / mark down / bargain bin)</a>
+        </div>
         <h1 class="ds-h1">Dead Stock</h1>
         <p class="ds-sub">Items that have been in stock longer than <strong>{{ $days }} days</strong> and haven't sold in that time. Oldest first. Click a column name to sort.</p>
     </div>

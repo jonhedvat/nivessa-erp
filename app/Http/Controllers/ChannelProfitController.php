@@ -1,0 +1,315 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\WhatnotSeller;
+use App\Utils\BusinessUtil;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Profit by channel (Jon 2026-12-15): Pico store, Hollywood store, website,
+ * Discogs, Whatnot - month by month for the last 6 months, so the owner can
+ * see which channel actually makes money and whether Whatnot is worth more
+ * streamers.
+ *
+ * Everything is read from ERP tables (sell lines), not live APIs, so every
+ * channel is measured the same way. Revenue = line price x net qty, before
+ * tax. COGS = cost from the purchase-line mapping (FIFO) where the sale has
+ * one, else the variation's default purchase price. Revenue with no known
+ * cost gets the same cost ratio as the rest of that channel+month (an
+ * estimate). Discogs Warehouse sales are booked on one placeholder product,
+ * so Discogs COGS is estimated from the warehouse's in-stock cost/price
+ * ratio. Fees: Clover fees are booked expenses per store; Whatnot fees come
+ * from Whatnot's own payout report where it has them; Discogs and web fees
+ * are standard-rate estimates. Whatnot host pay = booked "Whatnot Host
+ * Commission" expenses. Admin-only.
+ */
+class ChannelProfitController extends Controller
+{
+    const MONTHS = 6;
+    const CACHE_MINUTES = 30;
+
+    // Standard-rate fee estimates (used only where nothing is recorded).
+    const DISCOGS_FEE_PCT = 0.09;     // Discogs selling fee
+    const CARD_FEE_PCT = 0.029;       // card processing (Discogs Payments / web checkout)
+    const CARD_FEE_FIXED = 0.30;      // per order
+    const WHATNOT_FEE_PCT = 0.109;    // 8% commission + 2.9% processing (if no payout data)
+    const WHATNOT_FEE_FIXED = 0.30;
+
+    public static $channels = [
+        'pico'      => 'Pico store',
+        'hollywood' => 'Hollywood store',
+        'web'       => 'Website (nivessa.com)',
+        'discogs'   => 'Discogs',
+        'whatnot'   => 'Whatnot',
+        'rental'    => 'Space rentals',
+        'other'     => 'Other',
+    ];
+
+    protected $businessUtil;
+
+    public function __construct(BusinessUtil $businessUtil)
+    {
+        $this->businessUtil = $businessUtil;
+    }
+
+    public function index(Request $request)
+    {
+        if (!$this->businessUtil->is_admin(auth()->user())) {
+            abort(403, 'This report is admin-only.');
+        }
+        $business_id = (int) $request->session()->get('user.business_id');
+        $key = 'channel_profit_v1_' . $business_id . '_' . date('Y-m-d');
+        if ($request->get('refresh')) {
+            Cache::forget($key);
+        }
+        $d = Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), function () use ($business_id) {
+            return self::compute($business_id);
+        });
+
+        if ($request->input('export') === 'csv') {
+            return response()->streamDownload(function () use ($d) {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, ['Month', 'Channel', 'Revenue (ex tax)', 'Orders', 'Units', 'Avg order', 'COGS', 'COGS estimated part', 'Gross profit', 'Margin %', 'Fees', 'Fees estimated?', 'Host pay', 'Profit after fees', 'Cost coverage %']);
+                foreach ($d['months'] as $m) {
+                    foreach ($d['rows'][$m] ?? [] as $ch => $r) {
+                        fputcsv($out, [$m, self::$channels[$ch], round($r['revenue'], 2), $r['orders'], $r['units'], round($r['avg_order'], 2), round($r['cogs'], 2), round($r['cogs_est'], 2), round($r['gp'], 2), round($r['margin'], 1), round($r['fees'], 2), $r['fees_est'] ? 'estimate' : 'booked', round($r['host_pay'], 2), round($r['net'], 2), round($r['coverage'], 0)]);
+                    }
+                }
+                fclose($out);
+            }, 'channel-profit-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv']);
+        }
+
+        return view('report.channel_profit', ['d' => $d, 'labels' => self::$channels]);
+    }
+
+    /** All the numbers; static so a read-only diag can call it. */
+    public static function compute(int $business_id): array
+    {
+        $tz = 'America/Los_Angeles';
+        $start = Carbon::now($tz)->startOfMonth()->subMonths(self::MONTHS - 1);
+        $from = $start->toDateString();
+        $months = [];
+        for ($i = 0; $i < self::MONTHS; $i++) {
+            $months[] = $start->copy()->addMonths($i)->format('Y-m');
+        }
+
+        $locs = DB::table('business_locations')->where('business_id', $business_id)->pluck('name', 'id')->all();
+        $pico = 0; $hw = 0; $warehouse = 0;
+        foreach ($locs as $id => $name) {
+            $n = strtolower($name);
+            if (!$pico && strpos($n, 'pico') !== false) $pico = (int) $id;
+            if (!$hw && strpos($n, 'hollywood') !== false) $hw = (int) $id;
+            if (!$warehouse && strpos($n, 'discogs') !== false) $warehouse = (int) $id;
+        }
+
+        $bucket = "CASE
+            WHEN t.is_whatnot = 1 OR t.channel = 'whatnot' THEN 'whatnot'
+            WHEN t.channel = 'discogs' OR t.source = 'discogs' THEN 'discogs'
+            WHEN t.source = 'nivessa_rental' THEN 'rental'
+            WHEN t.source = 'nivessa_web' OR t.channel IN ('web', 'prepaid_pickup')
+                 OR LOWER(CONCAT(COALESCE(t.staff_note, ''), ' ', COALESCE(t.additional_notes, ''))) LIKE '%website order%' THEN 'web'
+            WHEN t.location_id = " . (int) $pico . " THEN 'pico'
+            WHEN t.location_id = " . (int) $hw . " THEN 'hollywood'
+            ELSE 'other' END";
+
+        // One pass over the window's sell lines: revenue, units, cost where known.
+        $sql = "SELECT b, m,
+                COUNT(DISTINCT tid) orders,
+                SUM(CASE WHEN is_fee = 0 THEN nq ELSE 0 END) units,
+                SUM(nq * up) revenue,
+                SUM(CASE WHEN uc IS NOT NULL THEN nq * up ELSE 0 END) rev_known,
+                SUM(CASE WHEN uc IS NOT NULL THEN nq * uc ELSE 0 END) cogs_known
+            FROM (
+                SELECT $bucket b, DATE_FORMAT(t.transaction_date, '%Y-%m') m, t.id tid,
+                    (l.quantity - COALESCE(l.quantity_returned, 0)) nq, l.unit_price up,
+                    (COALESCE(p.name, l.product_name, '') LIKE '%bag fee%') is_fee,
+                    COALESCE(
+                        (SELECT SUM(x.quantity * pl.purchase_price) / NULLIF(SUM(x.quantity), 0)
+                           FROM transaction_sell_lines_purchase_lines x
+                           JOIN purchase_lines pl ON pl.id = x.purchase_line_id
+                          WHERE x.sell_line_id = l.id),
+                        NULLIF(v.default_purchase_price, 0)) uc
+                FROM transaction_sell_lines l
+                JOIN transactions t ON t.id = l.transaction_id
+                LEFT JOIN variations v ON v.id = l.variation_id
+                LEFT JOIN products p ON p.id = l.product_id
+                WHERE t.business_id = ? AND t.type = 'sell' AND t.status = 'final'
+                  AND t.transaction_date >= ? AND l.parent_sell_line_id IS NULL
+            ) z GROUP BY b, m";
+        $raw = DB::select($sql, [$business_id, $from]);
+
+        // Discogs Warehouse placeholder sales: cost ratio of what's on its shelves.
+        $wr = $warehouse ? DB::selectOne("SELECT SUM(vld.qty_available * v.default_purchase_price) c, SUM(vld.qty_available * v.sell_price_inc_tax) r
+              FROM variation_location_details vld JOIN variations v ON v.id = vld.variation_id
+             WHERE vld.location_id = ? AND vld.qty_available > 0 AND v.deleted_at IS NULL
+               AND v.default_purchase_price > 0 AND v.sell_price_inc_tax > 0", [$warehouse]) : null;
+        $warehouseRatio = ($wr && $wr->r > 0) ? (float) $wr->c / (float) $wr->r : null;
+
+        // Booked expenses by month: Clover fees per store, Whatnot host pay, Whatnot fees.
+        $exp = DB::select("SELECT DATE_FORMAT(t.transaction_date, '%Y-%m') m, t.location_id loc, LOWER(ec.name) cat, SUM(t.final_total) amt
+              FROM transactions t JOIN expense_categories ec ON ec.id = t.expense_category_id
+             WHERE t.business_id = ? AND t.type = 'expense' AND t.transaction_date >= ?
+               AND (ec.name LIKE '%clover%' OR ec.name LIKE '%whatnot%')
+             GROUP BY m, loc, cat", [$business_id, $from]);
+        $clover = []; $host = []; $wnFees = [];
+        foreach ($exp as $e) {
+            if (strpos($e->cat, 'clover') !== false) {
+                $clover[$e->m][(int) $e->loc] = ($clover[$e->m][(int) $e->loc] ?? 0) + (float) $e->amt;
+            } elseif (strpos($e->cat, 'host') !== false || strpos($e->cat, 'commission') !== false && strpos($e->cat, 'wage') !== false) {
+                $host[$e->m] = ($host[$e->m] ?? 0) + (float) $e->amt;
+            } elseif (strpos($e->cat, 'fee') !== false) {
+                $wnFees[$e->m] = ($wnFees[$e->m] ?? 0) + (float) $e->amt;
+            }
+        }
+
+        // Whatnot's own payout report (imported CSVs): item price vs what we got.
+        $wnRate = []; $wnRateAll = [0.0, 0.0];
+        try {
+            foreach (WhatnotSeller::whatnotOrders() as $o) {
+                if (($o['type'] ?? '') !== 'ORDER_EARNINGS' || (float) ($o['earned'] ?? 0) <= 0 || (float) ($o['price'] ?? 0) <= 0) continue;
+                $mm = substr((string) $o['date'], 0, 7);
+                $wnRate[$mm][0] = ($wnRate[$mm][0] ?? 0) + (float) $o['price'];
+                $wnRate[$mm][1] = ($wnRate[$mm][1] ?? 0) + (float) $o['earned'];
+                $wnRateAll[0] += (float) $o['price'];
+                $wnRateAll[1] += (float) $o['earned'];
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('channel-profit whatnot orders: ' . $e->getMessage());
+        }
+        $wnMeasured = $wnRateAll[0] > 0 ? max(0, 1 - $wnRateAll[1] / $wnRateAll[0]) : null;
+
+        // Whatnot shows (stream log imported from Whatnot).
+        $streams = [];
+        try {
+            foreach (WhatnotSeller::streams() as $st) {
+                $mm = substr((string) $st['start'], 0, 7);
+                $streams[$mm]['n'] = ($streams[$mm]['n'] ?? 0) + 1;
+                $streams[$mm]['min'] = ($streams[$mm]['min'] ?? 0) + (int) $st['minutes'];
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('channel-profit streams: ' . $e->getMessage());
+        }
+
+        // Clover fees by store; any not tied to Pico/HW split by store revenue.
+        $rows = [];
+        $storeRev = [];
+        foreach ($raw as $r) {
+            if (in_array($r->b, ['pico', 'hollywood'], true)) $storeRev[$r->m][$r->b] = (float) $r->revenue;
+        }
+        foreach ($raw as $r) {
+            $rev = (float) $r->revenue;
+            $revKnown = (float) $r->rev_known;
+            $cogsKnown = (float) $r->cogs_known;
+            $revUnknown = max(0, $rev - $revKnown);
+            if ($r->b === 'discogs' && $warehouseRatio !== null) {
+                $ratio = $warehouseRatio;
+            } else {
+                $ratio = $revKnown > 0 ? $cogsKnown / $revKnown : 0;
+            }
+            $cogsEst = $revUnknown * $ratio;
+            $cogs = $cogsKnown + $cogsEst;
+            $gp = $rev - $cogs;
+            $orders = (int) $r->orders;
+
+            $fees = 0.0; $feesEst = false; $feeNote = '';
+            if ($r->b === 'pico' || $r->b === 'hollywood') {
+                $locId = $r->b === 'pico' ? $pico : $hw;
+                $fees = (float) ($clover[$r->m][$locId] ?? 0);
+                $unassigned = 0.0;
+                foreach ($clover[$r->m] ?? [] as $l => $amt) {
+                    if ($l !== $pico && $l !== $hw) $unassigned += $amt;
+                }
+                if ($unassigned > 0) {
+                    $tot = array_sum($storeRev[$r->m] ?? []);
+                    $fees += $tot > 0 ? $unassigned * $rev / $tot : 0;
+                }
+                $feeNote = 'Clover fees (booked)';
+            } elseif ($r->b === 'whatnot') {
+                if (!empty($wnFees[$r->m])) {
+                    $fees = $wnFees[$r->m]; $feeNote = 'Whatnot fees (booked)';
+                } elseif (!empty($wnRate[$r->m][0])) {
+                    $fees = $rev * max(0, 1 - $wnRate[$r->m][1] / $wnRate[$r->m][0]); $feesEst = true; $feeNote = "rate from that month's Whatnot payout report";
+                } elseif ($wnMeasured !== null) {
+                    $fees = $rev * $wnMeasured; $feesEst = true; $feeNote = 'rate from Whatnot payout report (' . round($wnMeasured * 100, 1) . '%)';
+                } else {
+                    $fees = $rev * self::WHATNOT_FEE_PCT + $orders * self::WHATNOT_FEE_FIXED; $feesEst = true; $feeNote = '8% + 2.9% + 30c standard';
+                }
+            } elseif ($r->b === 'discogs') {
+                $fees = $rev * (self::DISCOGS_FEE_PCT + self::CARD_FEE_PCT) + $orders * self::CARD_FEE_FIXED; $feesEst = true; $feeNote = '9% Discogs + 2.9% + 30c payments';
+            } elseif ($r->b === 'web') {
+                $fees = $rev * self::CARD_FEE_PCT + $orders * self::CARD_FEE_FIXED; $feesEst = true; $feeNote = '2.9% + 30c card';
+            }
+            $hostPay = $r->b === 'whatnot' ? (float) ($host[$r->m] ?? 0) : 0.0;
+
+            $rows[$r->m][$r->b] = [
+                'revenue'   => $rev,
+                'orders'    => $orders,
+                'units'     => (float) $r->units,
+                'avg_order' => $orders > 0 ? $rev / $orders : 0,
+                'cogs'      => $cogs,
+                'cogs_est'  => $cogsEst,
+                'coverage'  => $rev > 0 ? 100 * $revKnown / $rev : 100,
+                'gp'        => $gp,
+                'margin'    => $rev > 0 ? 100 * $gp / $rev : 0,
+                'fees'      => $fees,
+                'fees_est'  => $feesEst,
+                'fee_note'  => $feeNote,
+                'host_pay'  => $hostPay,
+                'net'       => $gp - $fees - $hostPay,
+            ];
+        }
+
+        // Whatnot per-show numbers (only months with a stream log).
+        $whatnot = [];
+        foreach ($months as $m) {
+            $r = $rows[$m]['whatnot'] ?? null;
+            $s = $streams[$m] ?? null;
+            $whatnot[$m] = [
+                'shows'          => $s['n'] ?? null,
+                'hours'          => $s ? round($s['min'] / 60, 1) : null,
+                'rev_per_show'   => ($r && $s && $s['n']) ? $r['revenue'] / $s['n'] : null,
+                'rev_per_hour'   => ($r && $s && $s['min']) ? $r['revenue'] / ($s['min'] / 60) : null,
+                'net_per_hour'   => ($r && $s && $s['min']) ? $r['net'] / ($s['min'] / 60) : null,
+            ];
+        }
+
+        // Channel totals for the window and the last 3 full months.
+        $sum = function ($ms) use ($rows) {
+            $t = [];
+            foreach ($ms as $m) {
+                foreach ($rows[$m] ?? [] as $ch => $r) {
+                    foreach (['revenue', 'orders', 'units', 'cogs', 'cogs_est', 'gp', 'fees', 'host_pay', 'net'] as $k) {
+                        $t[$ch][$k] = ($t[$ch][$k] ?? 0) + $r[$k];
+                    }
+                    $t[$ch]['fees_est'] = ($t[$ch]['fees_est'] ?? false) || $r['fees_est'];
+                }
+            }
+            foreach ($t as $ch => &$x) {
+                $x['margin'] = $x['revenue'] > 0 ? 100 * $x['gp'] / $x['revenue'] : 0;
+                $x['avg_order'] = $x['orders'] > 0 ? $x['revenue'] / $x['orders'] : 0;
+            }
+            return $t;
+        };
+        $current = Carbon::now($tz)->format('Y-m');
+        $full = array_values(array_filter($months, function ($m) use ($current) { return $m !== $current; }));
+        $last3 = array_slice($full, -3);
+
+        return [
+            'months'          => $months,
+            'current_month'   => $current,
+            'rows'            => $rows,
+            'whatnot'         => $whatnot,
+            'total_all'       => $sum($months),
+            'total_last3'     => $sum($last3),
+            'last3'           => $last3,
+            'warehouse_ratio' => $warehouseRatio,
+            'wn_fee_rate'     => $wnMeasured,
+            'stream_months'   => array_keys($streams),
+            'generated_at'    => now()->toDateTimeString(),
+        ];
+    }
+}

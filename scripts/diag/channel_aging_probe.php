@@ -1,31 +1,53 @@
 <?php
-// READ-ONLY probe #2: website identification, uncovered cost lines, Whatnot fees. No writes.
+// READ-ONLY verify: Profit by Channel + Old Stock Plan. Compiles the views,
+// computes the numbers, and renders both pages as an admin (array session, no writes).
 require __DIR__ . '/../../vendor/autoload.php';
 $app = require __DIR__ . '/../../bootstrap/app.php';
+$kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
+foreach (['Http/Controllers/ChannelProfitController.php', 'Http/Controllers/OldStockPlanController.php', 'Http/Controllers/ReportsHubController.php'] as $f) { $o = []; exec('php -l ' . escapeshellarg(app_path($f)) . ' 2>&1', $o, $rc); echo "[lint] $f exit=$rc " . implode(' ', $o) . "\n"; }
+foreach (['report/channel_profit.blade.php', 'report/old_stock_plan.blade.php', 'report/dead_stock_report.blade.php', 'report/sales_by_channel.blade.php'] as $f) {
+    try { $c = app('blade.compiler')->compileString(file_get_contents(resource_path('views/' . $f))); $tmp = tempnam(sys_get_temp_dir(), 'bl') . '.php'; file_put_contents($tmp, $c); $o = []; exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $rc); unlink($tmp); echo "[blade] $f exit=$rc " . implode(' ', $o) . "\n"; } catch (\Throwable $e) { echo "[blade] $f THREW " . $e->getMessage() . "\n"; }
+}
 $bid = (int) DB::table('business')->value('id');
-$from = now()->subMonths(6)->startOfMonth()->toDateString();
-echo "== website-ish sells by month (contact Website Customer / note website order / blank channel)\n";
-foreach (DB::select("SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') m, t.location_id loc, COALESCE(t.channel,'') ch, (c.name='Website Customer') wc, (LOWER(CONCAT(COALESCE(t.staff_note,''),' ',COALESCE(t.additional_notes,''))) LIKE '%website order%') wo, (t.invoice_no LIKE 'WEB%' OR t.ref_no LIKE 'WEB%' OR t.ref_no LIKE '%web%') wref, COUNT(*) n, ROUND(SUM(t.final_total)) rev FROM transactions t LEFT JOIN contacts c ON c.id=t.contact_id WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND t.transaction_date>=? AND (c.name='Website Customer' OR LOWER(CONCAT(COALESCE(t.staff_note,''),' ',COALESCE(t.additional_notes,''))) LIKE '%website%' OR COALESCE(t.channel,'')='' OR t.ref_no LIKE '%web%' OR t.invoice_no LIKE 'WEB%') GROUP BY m, loc, ch, wc, wo, wref ORDER BY m, loc", [$bid, $from]) as $r) echo "$r->m | loc $r->loc | ch=$r->ch | websiteCust=$r->wc | noteWebOrder=$r->wo | webref=$r->wref | n=$r->n | rev=$r->rev\n";
-echo "== sample blank-channel txns\n";
-foreach (DB::select("SELECT t.id, t.location_id, t.invoice_no, t.ref_no, t.source, c.name cn, LEFT(COALESCE(t.staff_note,''),60) sn, LEFT(COALESCE(t.additional_notes,''),60) an, t.final_total FROM transactions t LEFT JOIN contacts c ON c.id=t.contact_id WHERE t.business_id=? AND t.type='sell' AND COALESCE(t.channel,'')='' AND t.transaction_date>=? ORDER BY t.id DESC LIMIT 12", [$bid, $from]) as $r) echo "$r->id | loc $r->location_id | inv=$r->invoice_no | ref=$r->ref_no | src=$r->source | $r->cn | sn=$r->sn | an=$r->an | $r->final_total\n";
-echo "== sample website-customer txns\n";
-foreach (DB::select("SELECT t.id, t.location_id, t.channel, t.invoice_no, t.ref_no, t.source, LEFT(COALESCE(t.staff_note,''),70) sn, t.final_total FROM transactions t JOIN contacts c ON c.id=t.contact_id WHERE t.business_id=? AND t.type='sell' AND c.name='Website Customer' ORDER BY t.id DESC LIMIT 8", [$bid]) as $r) echo "$r->id | loc $r->location_id | ch=$r->channel | inv=$r->invoice_no | ref=$r->ref_no | src=$r->source | sn=$r->sn | $r->final_total\n";
-echo "== transactions.source values last 6mo\n";
-foreach (DB::select("SELECT COALESCE(source,'NULL') s, COALESCE(channel,'') ch, COUNT(*) n FROM transactions WHERE business_id=? AND type='sell' AND transaction_date>=? GROUP BY s, ch", [$bid, $from]) as $r) echo "$r->s | $r->ch | $r->n\n";
-echo "== columns on transactions like web/order/channel\n";
-foreach (DB::select("SHOW COLUMNS FROM transactions") as $c) if (preg_match('/web|order|channel|source|whatnot|discogs|external/i', $c->Field)) echo "$c->Field ";
-echo "\n== top uncovered in-store lines (no purchase mapping, no default cost) last 6mo\n";
-foreach (DB::select("SELECT l.product_id, COALESCE(p.name, l.product_name) nm, COUNT(*) n, ROUND(SUM((l.quantity-COALESCE(l.quantity_returned,0))*l.unit_price)) rev FROM transaction_sell_lines l JOIN transactions t ON t.id=l.transaction_id LEFT JOIN products p ON p.id=l.product_id LEFT JOIN variations v ON v.id=l.variation_id WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND t.transaction_date>=? AND t.channel='in_store' AND l.parent_sell_line_id IS NULL AND NOT EXISTS(SELECT 1 FROM transaction_sell_lines_purchase_lines x WHERE x.sell_line_id=l.id) AND COALESCE(v.default_purchase_price,0)<=0 GROUP BY l.product_id, nm ORDER BY rev DESC LIMIT 15", [$bid, $from]) as $r) echo "$r->product_id | $r->nm | n=$r->n | rev=$r->rev\n";
-echo "== whatnot orders: rows with earned>0 by month\n";
-$bym = [];
-foreach (App\Services\WhatnotSeller::whatnotOrders() as $x) { if ($x['type'] !== 'ORDER_EARNINGS') continue; $k = substr($x['date'],0,7) . ($x['earned'] > 0 ? ' earned' : ' noearn'); if (!isset($bym[$k])) $bym[$k]=[0,0,0,0]; $bym[$k][0]++; $bym[$k][1]+=$x['price']; $bym[$k][2]+=$x['paid']; $bym[$k][3]+=$x['earned']; }
-ksort($bym); foreach ($bym as $k => $v) echo "$k | n=$v[0] price=".round($v[1])." paid=".round($v[2])." earned=".round($v[3])."\n";
-echo "== users named victor/golden\n";
-foreach (DB::table('users')->where('business_id',$bid)->where(function($q){$q->where('first_name','like','%victor%')->orWhere('first_name','like','%golden%')->orWhere('last_name','like','%victor%');})->get(['id','first_name','last_name','deleted_at']) as $u) echo "$u->id $u->first_name $u->last_name del=$u->deleted_at\n";
-echo "== host commission expense notes\n";
-foreach (DB::select("SELECT t.transaction_date, t.final_total, LEFT(COALESCE(t.additional_notes,''),80) an, t.expense_for FROM transactions t JOIN expense_categories ec ON ec.id=t.expense_category_id WHERE t.business_id=? AND t.type='expense' AND ec.name LIKE '%whatnot%' AND t.transaction_date>=? ORDER BY t.transaction_date", [$bid, $from]) as $r) echo "$r->transaction_date | $r->final_total | $r->an | for=$r->expense_for\n";
-echo "== discogs at loc 15: avg per order, items per order\n";
-foreach (DB::select("SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') m, COUNT(DISTINCT t.id) n, SUM(l.quantity) q, ROUND(SUM(l.quantity*l.unit_price)) lr, ROUND(SUM(t.shipping_charges)) sh FROM transactions t JOIN transaction_sell_lines l ON l.transaction_id=t.id WHERE t.business_id=? AND t.type='sell' AND t.status='final' AND t.channel='discogs' AND t.transaction_date>=? GROUP BY m", [$bid, $from]) as $r) echo "$r->m | orders=$r->n | qty=$r->q | lines_rev=$r->lr | ship=$r->sh\n";
+$t0 = microtime(true);
+$d = App\Http\Controllers\ChannelProfitController::compute($bid);
+echo "== channel profit computed in " . round(microtime(true) - $t0, 1) . "s; warehouse cost ratio=" . round(($d['warehouse_ratio'] ?? 0) * 100, 1) . "% whatnot fee rate=" . round(($d['wn_fee_rate'] ?? 0) * 100, 1) . "%\n";
+$p = function ($label, $t) { foreach ($t as $ch => $r) printf("%s | %-9s | rev=%8.0f | orders=%5d | units=%6.0f | avg=%6.2f | cogs=%8.0f (est %7.0f) | gp=%8.0f | margin=%5.1f%% | fees=%6.0f%s | host=%5.0f | net=%8.0f\n", $label, $ch, $r['revenue'], $r['orders'], $r['units'], $r['avg_order'], $r['cogs'], $r['cogs_est'], $r['gp'], $r['margin'], $r['fees'], $r['fees_est'] ? 'e' : ' ', $r['host_pay'], $r['net']); };
+$p('LAST3 ' . implode(',', $d['last3']), $d['total_last3']);
+foreach ($d['months'] as $m) { $p($m, $d['rows'][$m] ?? []); }
+foreach ($d['whatnot'] as $m => $w) echo "WHATNOT $m shows=" . ($w['shows'] ?? '-') . " hours=" . ($w['hours'] ?? '-') . " rev/show=" . ($w['rev_per_show'] !== null ? round($w['rev_per_show']) : '-') . " rev/hr=" . ($w['rev_per_hour'] !== null ? round($w['rev_per_hour']) : '-') . " net/hr=" . ($w['net_per_hour'] !== null ? round($w['net_per_hour']) : '-') . "\n";
+foreach ($d['months'] as $m) { foreach ($d['rows'][$m] ?? [] as $ch => $r) echo "COVER $m $ch " . round($r['coverage']) . "% fee_note=" . $r['fee_note'] . "\n"; }
+echo "== old stock plan\n";
+foreach (App\Http\Controllers\OldStockPlanController::stores($bid) as $loc => $name) {
+    $t0 = microtime(true);
+    $items = App\Http\Controllers\OldStockPlanController::items($bid, $loc);
+    $b = []; $bins = 0; $never = 0; $noArr = 0; $secs = [];
+    foreach ($items as $it) { $k = $it['bucket']; if (!isset($b[$k])) $b[$k] = [0, 0, 0, 0]; $b[$k][0]++; $b[$k][1] += $it['qty']; $b[$k][2] += $it['qty'] * $it['price']; $b[$k][3] += $it['qty'] * $it['cost']; if ($it['bin'] !== '') $bins++; if (!$it['last_sold']) $never++; if (!$it['arrived']) $noArr++; $secs[$it['section']] = ($secs[$it['section']] ?? 0) + $it['qty'] * $it['price']; }
+    echo "$name (loc $loc): " . count($items) . " items in " . round(microtime(true) - $t0, 1) . "s; with bin=$bins never_sold_here=$never no_arrival_record=$noArr\n";
+    foreach ($b as $k => $v) printf("  %-8s items=%6d units=%6.0f value=$%9.0f cost=$%8.0f\n", $k, $v[0], $v[1], $v[2], $v[3]);
+    arsort($secs); foreach (array_slice($secs, 0, 8, true) as $s => $v) printf("  top section %-45s $%8.0f\n", $s, $v);
+    foreach (array_slice($items, 0, 3) as $it) echo "  sample: " . json_encode($it) . "\n";
+}
+echo "== render pages as admin\n";
+config(['session.driver' => 'array']);
+$admin = null;
+foreach (App\User::where('business_id', $bid)->whereNull('deleted_at')->orderBy('id')->get() as $u) { if ($u->hasRole('Admin#' . $bid)) { $admin = $u; break; } }
+echo "admin user id=" . ($admin->id ?? 'none') . "\n";
+foreach (['/reports/channel-profit', '/reports/dead-stock/aging-plan', '/reports/dead-stock/aging-plan?location_id=2&bucket=bargain', '/reports/dead-stock/aging-plan?location_id=1&export=csv', '/reports/dead-stock'] as $url) {
+    try {
+        app('auth')->guard()->setUser($admin);
+        $req = Illuminate\Http\Request::create($url, 'GET');
+        $t0 = microtime(true);
+        $res = $kernel->handle($req);
+        $body = method_exists($res, 'getContent') ? (string) $res->getContent() : '';
+        if ($body === '' && $res instanceof Symfony\Component\HttpFoundation\StreamedResponse) { ob_start(); $res->sendContent(); $body = ob_get_clean(); }
+        $title = preg_match('/<title>([^<]*)/', $body, $mm) ? trim($mm[1]) : '';
+        echo "$url => " . $res->getStatusCode() . " len=" . strlen($body) . " " . round(microtime(true) - $t0, 1) . "s title=$title\n";
+        if ($res->getStatusCode() >= 300) echo "   " . substr(strip_tags($body), 0, 300) . " loc=" . $res->headers->get('Location') . "\n";
+        if (strpos($url, 'csv') !== false) echo "   " . implode("\n   ", array_slice(explode("\n", $body), 0, 3)) . "\n";
+        if (preg_match('/Exception|Undefined|ErrorException/', $body, $em)) echo "   ERROR TEXT FOUND: " . substr($body, max(0, strpos($body, $em[0]) - 200), 500) . "\n";
+    } catch (\Throwable $e) { echo "$url THREW " . get_class($e) . ': ' . $e->getMessage() . ' @' . $e->getFile() . ':' . $e->getLine() . "\n"; }
+}
 echo "DONE\n";
