@@ -1,4 +1,4 @@
-# One-off (Sarah 12/16): set task #372 due 12/31.
+# READ-ONLY (Sarah 12/16): open counting tasks.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $n = DB::table('weekly_tasks')->where('id', 372)->where('title', 'Count Pico USED inventory (CDs and vinyl)')->update(['end_date' => '2026-12-31']); $t = DB::table('weekly_tasks')->find(372); echo "FIXED $n end={$t->end_date} type={$t->task_type}\n"; echo "DESC " . json_encode($t->description) . "\n";
+            foreach (DB::table('weekly_tasks')->where(function ($q) { $q->where('title', 'like', '%count%')->orWhere('description', 'like', '%shelf count%')->orWhere('description', 'like', '%shelf-count%'); })->where('status', '!=', 'completed')->where('created_at', '>', now()->subDays(60))->orderByDesc('id')->limit(15)->get() as $t) { echo "OPEN #{$t->id} | {$t->title} | store={$t->store} prio={$t->priority} status={$t->status} end={$t->end_date} who=" . DB::table('task_assignees')->join('users', 'users.id', '=', 'task_assignees.user_id')->where('task_id', $t->id)->pluck('users.first_name')->implode(',') . "\n"; }
             PHP
             echo "=== done ==="
