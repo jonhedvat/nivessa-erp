@@ -1,4 +1,4 @@
-# READ-ONLY: Discogs/warehouse counts (Sarah 12/16). Now: Discogs + website sales per month from ERP (sources, statuses, newest order).
+# READ-ONLY: Discogs/warehouse counts (Sarah 12/16). Now: November web/Discogs sales by status (sources, statuses, newest order).
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,7 +41,9 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $rows = DB::table('transactions')->where('business_id', 1)->where('type', 'sell')->where('status', 'final')->where('transaction_date', '>=', '2025-01-01')->where(function ($q) { $q->where('additional_notes', 'like', 'Website order %')->orWhere('import_source', 'nivessa_web')->orWhere('additional_notes', 'like', 'Discogs order %')->orWhere('import_source', 'discogs'); })->selectRaw("DATE_FORMAT(transaction_date, '%Y-%m') m, SUM(additional_notes LIKE 'Discogs order %' OR import_source = 'discogs') dg, SUM(additional_notes LIKE 'Website order %' OR import_source = 'nivessa_web') web, COUNT(*) n, ROUND(SUM(final_total)) amt")->groupBy('m')->orderBy('m')->get();
-            foreach ($rows as $r) echo "MONTH {$r->m} discogs={$r->dg} website={$r->web} total={$r->n} \${$r->amt}\n";
+            $b = DB::table('transactions')->where('business_id', 1)->where('type', 'sell')->where('status', 'final')->whereBetween('transaction_date', ['2026-11-01', '2026-11-30 23:59:59'])->where(function ($q) { $q->where('additional_notes', 'like', 'Website order %')->orWhere('import_source', 'nivessa_web')->orWhere('additional_notes', 'like', 'Discogs order %')->orWhere('import_source', 'discogs'); });
+            foreach ((clone $b)->selectRaw("IF(additional_notes LIKE 'Discogs order %' OR import_source='discogs','discogs','website') ch, COALESCE(web_order_status,'-') st, COALESCE(shipping_status,'-') ss, COUNT(*) n")->groupBy('ch', 'st', 'ss')->get() as $r) echo "NOV {$r->ch} tag={$r->st} shipping={$r->ss}: {$r->n}\n";
+            echo "NOV pickup-ish notes: " . (clone $b)->where(function ($q) { $q->where('additional_notes', 'like', '%pickup%')->orWhere('additional_notes', 'like', '%pick up%')->orWhere('shipping_details', 'like', '%pickup%'); })->count() . "\n";
+            foreach ((clone $b)->where(function ($q) { $q->where('additional_notes', 'like', 'Website order %')->orWhere('import_source', 'nivessa_web'); })->limit(3)->get(['id', 'additional_notes', 'shipping_details', 'shipping_status', 'web_order_status']) as $r) echo "SAMPLE " . json_encode($r) . "\n";
             PHP
             echo "=== done ==="
