@@ -196,8 +196,35 @@ class WindowDisplayController extends Controller
             }
         }
 
+        // "WHAT'S GOING ON / MARVIN GAYE" (title first, no artist on file):
+        // a side that is an artist we stock decides which side is the artist.
+        $pieces = [];
         foreach ($cards as $c) {
             $r = $out[$c['k']][$c['i']];
+            if (trim((string) $r['artist']) === '' && strpos($r['name'], ' / ') !== false) {
+                foreach (explode(' / ', $r['name'], 2) as $piece) {
+                    $pieces[] = mb_strtolower(trim($piece));
+                }
+            }
+        }
+        $known = [];
+        if ($pieces) {
+            try {
+                foreach (DB::table('products')->whereIn(DB::raw('LOWER(artist)'), array_values(array_unique($pieces)))->distinct()->pluck('artist') as $a) {
+                    $known[mb_strtolower(trim($a))] = true;
+                }
+            } catch (\Throwable $e) {
+                $known = [];
+            }
+        }
+        foreach ($cards as $c) {
+            $r = $out[$c['k']][$c['i']];
+            if (trim((string) $r['artist']) === '' && strpos($r['name'], ' / ') !== false) {
+                list($a1, $a2) = array_map('trim', explode(' / ', $r['name'], 2));
+                if (isset($known[mb_strtolower($a2)]) && !isset($known[mb_strtolower($a1)])) {
+                    $r['name'] = $a2 . ' / ' . $a1;
+                }
+            }
             $erpRelease = $r['release'];
             $img = '';
             $src = 'none';
@@ -350,8 +377,8 @@ class WindowDisplayController extends Controller
     }
 
     /**
-     * False when a Discogs image URL decodes to an artist/label image, or to
-     * a release other than the ones on file. Non-Discogs URLs pass.
+     * False when a Discogs image URL decodes to an artist/label image rather
+     * than a release. Non-Discogs URLs pass.
      */
     public static function discogsImageFits($url, array $releaseIds)
     {
@@ -383,8 +410,9 @@ class WindowDisplayController extends Controller
         if (strtoupper($m[1]) !== 'R') {
             return false;
         }
-        $releaseIds = array_values(array_filter(array_map('strval', $releaseIds)));
-        return !$releaseIds || in_array((string) $m[2], $releaseIds, true);
+        // A different release id is usually another pressing of the same
+        // album (same artwork), so only artist/label images are rejected.
+        return true;
     }
 
     /**
@@ -402,7 +430,9 @@ class WindowDisplayController extends Controller
         $flip = function ($x) {
             // "JACKSON,MICHAEL" -> "MICHAEL JACKSON"
             if (preg_match('/^([^,]+),\s*([^,]+)$/', trim($x), $m)) {
-                return trim($m[2]) . ' ' . trim($m[1]);
+                // "MARLEY,BOB & THE WAILERS" -> "BOB MARLEY & THE WAILERS"
+                $parts = explode(' & ', trim($m[2]), 2);
+                return trim($parts[0]) . ' ' . trim($m[1]) . (isset($parts[1]) ? ' & ' . trim($parts[1]) : '');
             }
             return trim($x);
         };
@@ -457,12 +487,12 @@ class WindowDisplayController extends Controller
                 continue;
             }
             $lower = mb_strtolower($w);
-            if (preg_match('/\d/', $w) || preg_match('/^\(?(LP|EP|CD|2LP|3LP|OST|DJ|MTV|USA|UK)\)?[,.]?$/', $w)) {
+            if (preg_match('/\d/', $w) || preg_match('/^\(?(LP|EP|CD|2LP|3LP|OST|DJ|MTV|USA|UK|LCD|SWV|TLC|NWA|KISS)\)?[,.]?$/', $w)) {
                 $out .= $w;
             } elseif (!$first && in_array(trim($lower, '(),.'), $small, true)) {
                 $out .= $lower;
             } else {
-                $out .= preg_replace_callback('/(^|[(\-"\'\/.])([a-z])/u', function ($m) { return $m[1] . mb_strtoupper($m[2]); }, $lower);
+                $out .= preg_replace_callback('/(^|[(\-"\/.])([a-z])/u', function ($m) { return $m[1] . mb_strtoupper($m[2]); }, $lower);
             }
             $first = false;
         }
