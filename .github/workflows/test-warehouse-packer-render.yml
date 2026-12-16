@@ -47,6 +47,10 @@ jobs:
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
+            php -l app/Http/Controllers/WebsiteAdmin/WarehouseController.php
+            php artisan tinker --no-ansi <<'BLADE'
+            foreach (['packer', '_copies', '_stuck', 'index'] as $v) { $f = resource_path("views/website_admin/warehouse/$v.blade.php"); try { $tmp = tempnam(sys_get_temp_dir(), 'bl_') . '.php'; file_put_contents($tmp, app('blade.compiler')->compileString(file_get_contents($f))); $o = []; $r = 0; exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $r); echo "[blade $v] php -l exit=$r : " . implode(' | ', $o) . "\n"; unlink($tmp); } catch (\Throwable $e) { echo "[blade $v] COMPILE THREW: " . $e->getMessage() . "\n"; } }
+            BLADE
             php artisan tinker --no-ansi <<'PHP'
             $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
             $_SERVER['HTTP_USER_AGENT'] = 'test-harness';
