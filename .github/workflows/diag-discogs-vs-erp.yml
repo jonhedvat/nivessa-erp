@@ -1,4 +1,4 @@
-# READ-ONLY (Sarah 12/16): orders left.
+# READ-ONLY (Sarah 12/16): priced-by check.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            Auth::loginUsingId(8); $iv = app(App\Http\Controllers\WebsiteOrdersController::class)->index(Illuminate\Http\Request::create('/website-orders', 'GET', ['tab' => 'to_ship'])); $d = $iv->getData(); $tc = $d['tabCounts']; $h = $iv->render(); $web = $d['orders']; $old = 0; foreach ($web as $o) if ((strtotime($o['createdAt'] ?? '') ?: time()) < time() - 5 * 86400) $old++; $dg = $d['discogsToShip']; $dgOld = 0; $dgNew = null; foreach ($dg as $o) { $t = strtotime($o['created'] ?? ($o['createdAt'] ?? ($o['order_date'] ?? ''))) ?: 0; if ($t && $t < time() - 5 * 86400) $dgOld++; $dgNew = max($dgNew, $t); } echo "LEFT web_to_ship=" . count($web) . " web_5plus_days=$old discogs_to_ship=" . count($dg) . " discogs_5plus_days=$dgOld discogs_newest=" . ($dgNew ? date('m/d/y H:i', $dgNew) : 'n/a') . " ready_ship=" . ($tc['ready_ship'] ?? 0) . " pickup=" . ($tc['pickup'] ?? 0) . " ready_pickup=" . ($tc['ready_pickup'] ?? 0) . " cant_find=" . ($tc['cant_find'] ?? 0) . " tiles=" . (strpos($h, 'wo-tiles') !== false ? 'yes' : 'no') . "\n";
+            $u = App\User::find(8); Auth::setUser($u); app('session.store')->put('user.business_id', $u->business_id); $q = Illuminate\Http\Request::create('/reports/underpriced-sealed', 'GET'); $q->setLaravelSession(app('session.store')); $v = app(App\Http\Controllers\UnderpricedSealedReportController::class)->index($q); $rows = $v->getData()['rows']; $c = []; foreach ($rows as $r) { $k = $r['priced_by'] ?? ''; $c[$k] = ($c[$k] ?? 0) + 1; } arsort($c); echo "PRICED rows=" . count($rows) . " render=" . strlen($v->render()) . " " . json_encode($c) . "\n";
             PHP
             echo "=== done ==="
