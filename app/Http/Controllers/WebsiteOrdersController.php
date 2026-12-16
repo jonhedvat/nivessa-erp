@@ -105,7 +105,11 @@ class WebsiteOrdersController extends Controller
         // client-side after) so the 300-order window is filled with orders
         // that actually match, instead of getting crowded out by pending/
         // failed-payment orders and pushing real matches out of the window.
-        $resp = $this->websiteApi('GET', '/erp/orders/console?limit=300&includeArchived=1&payment_status=' . urlencode($paymentStatusFilter), null, 25);
+        // Archived orders only when the Archived tab is open: with them the
+        // website took 74s and the page showed "Couldn't reach the website"
+        // (12/16/26); without them it answers in ~5s.
+        $wantArchived = $activeTab === 'archived';
+        $resp = $this->websiteApi('GET', '/erp/orders/console?limit=300' . ($wantArchived ? '&includeArchived=1' : '') . '&payment_status=' . urlencode($paymentStatusFilter), null, 25);
         $bridgeError = $resp === null || ($resp['success'] ?? true) === false;
         $allOrders = $bridgeError ? [] : ($resp['data'] ?? []);
         // Orders sent to the decision step show whatever their payment status (Sarah, 2026-10-22)
