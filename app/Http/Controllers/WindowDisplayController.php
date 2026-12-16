@@ -150,7 +150,7 @@ class WindowDisplayController extends Controller
         if (!$loc) {
             return [];
         }
-        return Cache::remember('window_display:v6:' . $business_id . ':' . $loc . ':' . $n . ':' . ($sealedOnly ? 's' : 'm') . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n, $sealedOnly) {
+        return Cache::remember('window_display:v7:' . $business_id . ':' . $loc . ':' . $n . ':' . ($sealedOnly ? 's' : 'm') . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n, $sealedOnly) {
             $sealed = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
             $used = array_values(array_filter(self::topInStock($business_id, $loc, self::CAT_VINYL_USED, $n * self::WINDOW_COUNT + self::WALL_COUNT, self::USED_DAYS), function ($r) {
                 return $r['sold'] >= self::USED_MIN_SOLD;
@@ -357,6 +357,9 @@ class WindowDisplayController extends Controller
             ->where('p.name', 'NOT LIKE', '%giftcard%')
             ->where('p.name', 'NOT LIKE', '%bag fee%')
             ->where('p.name', 'NOT LIKE', '%placeholder%')
+            ->where('p.name', 'NOT LIKE', '%clearance%') // "Hip Hop Clearance $3" bulk bins
+            ->where('p.name', 'NOT LIKE', '%dollar bin%')
+            ->where('p.name', 'NOT LIKE', '%bargain bin%')
             ->where('p.name', 'NOT LIKE', '%Discogs Sale%')
             ->where('p.name', 'NOT LIKE', '%Website Sale%')
             ->where(function ($w) {
