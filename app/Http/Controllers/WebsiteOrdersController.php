@@ -176,7 +176,7 @@ class WebsiteOrdersController extends Controller
         // website took 74s and the page showed "Couldn't reach the website"
         // (12/16/26); without them it answers in ~5s.
         $wantArchived = $activeTab === 'archived';
-        $resp = $this->websiteApi('GET', '/erp/orders/console?limit=300' . ($wantArchived ? '&includeArchived=1' : '') . '&payment_status=' . urlencode($paymentStatusFilter), null, 25);
+        $resp = $this->cachedListGet('/erp/orders/console?limit=300' . ($wantArchived ? '&includeArchived=1' : '') . '&payment_status=' . urlencode($paymentStatusFilter), 25);
         $bridgeError = $resp === null || ($resp['success'] ?? true) === false;
         // Never a blank page (Sarah 12/16/26: "it shouldn't shut down the whole
         // system"): every good answer is kept, and when the website is slow or
@@ -514,7 +514,7 @@ class WebsiteOrdersController extends Controller
         // them overwhelming): Need to Pull lists only what's left to pull, fully
         // pulled ones move to Pack and ship, and both count in the steps.
         if ($onlySource !== 'website' && !$bridgeError) {
-            $d = $this->websiteApi('GET', '/erp/discogs/to-ship', null, 20);
+            $d = $this->cachedListGet('/erp/discogs/to-ship', 20);
             if (($d['success'] ?? false) === true) {
                 $allDiscogs = $d['data'] ?? [];
                 $dgErp = self::erpLocations(array_map(fn($x) => ['items' => array_map(fn($it) => ['product_id' => ['posProductId' => $it['erp_product_id'] ?? null]], $x['items'] ?? [])], $allDiscogs));
@@ -571,7 +571,7 @@ class WebsiteOrdersController extends Controller
         // Old Discogs orders (past 30 days, still Payment Received): count for
         // the decision step, list on their own tab, never on Nick's list
         if ($onlySource !== 'website' && !$bridgeError) {
-            $od = $this->websiteApi('GET', '/erp/discogs/to-ship?old=1', null, 20);
+            $od = $this->cachedListGet('/erp/discogs/to-ship?old=1', 20);
             $oldDiscogs = ($od['success'] ?? false) ? ($od['data'] ?? []) : [];
             $tabCounts['discogs_old'] = count($oldDiscogs);
             if ($activeTab === 'discogs_old') {
@@ -585,7 +585,7 @@ class WebsiteOrdersController extends Controller
             // Paid Discogs orders we told the buyer we can't find, still
             // waiting on their answer (Sarah, 2026-10-14): not to ship, but
             // listed so they get a refund or substitute.
-            $w = $this->websiteApi('GET', '/erp/discogs/waiting-on-buyer', null, 30);
+            $w = $this->cachedListGet('/erp/discogs/waiting-on-buyer', 30);
             if (($w['success'] ?? false) === true) {
                 $discogsWaiting = $w['data'] ?? [];
                 usort($discogsWaiting, fn($a, $b) => ($b['days_waiting'] ?? 0) <=> ($a['days_waiting'] ?? 0));
@@ -2971,8 +2971,41 @@ class WebsiteOrdersController extends Controller
         return ['people' => (array) ($resp['people'] ?? []), 'unnamed' => (array) ($resp['unnamed'] ?? [])];
     }
 
+    /**
+     * Orders page lists, instant (Sarah 12/16/26). Under 20s old: served as is.
+     * 20s to 3 min old: served at once and refreshed after the page is sent, so
+     * the next load is current. Older or missing: fetched live. Any write
+     * through websiteApi (ship, label, cancel...) bumps a version so the next
+     * load is always live and shows the change.
+     */
+    protected function cachedListGet(string $path, int $timeout): ?array
+    {
+        $ver = 0;
+        try { $ver = (int) \Cache::get('wo_list_ver', 0); } catch (\Throwable $e) {}
+        $ck = 'wo_list_' . md5($path) . '_' . $ver;
+        $hit = null;
+        try { $hit = \Cache::get($ck); } catch (\Throwable $e) {}
+        $age = is_array($hit) ? time() - (int) ($hit['at'] ?? 0) : PHP_INT_MAX;
+        $fetch = function () use ($path, $timeout, $ck) {
+            $r = $this->websiteApi('GET', $path, null, $timeout);
+            if (($r['success'] ?? false) && array_key_exists('data', $r)) {
+                try { \Cache::put($ck, ['at' => time(), 'resp' => $r], 600); } catch (\Throwable $e) {}
+            }
+            return $r;
+        };
+        if ($age < 20) return $hit['resp'];
+        if ($age < 180) {
+            app()->terminating(function () use ($fetch) { try { $fetch(); } catch (\Throwable $e) {} });
+            return $hit['resp'];
+        }
+        return $fetch();
+    }
+
     protected function websiteApi(string $method, string $path, array $body = null, int $timeout = 10): ?array
     {
+        if (strtoupper($method) !== 'GET') {
+            try { \Cache::forever('wo_list_ver', (int) \Cache::get('wo_list_ver', 0) + 1); } catch (\Throwable $e) {}
+        }
         $key = $this->erpApiKey();
         if ($key === '') {
             return ['success' => false, 'message' => 'No ERP bridge key configured (set one on the Events page).'];
