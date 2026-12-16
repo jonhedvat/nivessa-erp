@@ -21,8 +21,8 @@ use Illuminate\Support\Facades\DB;
  * one, else the variation's default purchase price. Revenue with no known
  * cost gets the same cost ratio as the rest of that channel+month (an
  * estimate). Discogs Warehouse sales are booked on one placeholder product,
- * so Discogs COGS is estimated from the warehouse's in-stock cost/price
- * ratio. Fees: Clover fees are booked expenses per store; Whatnot fees come
+ * so Discogs COGS is estimated with the cost ratio of used items sold in
+ * the stores. Fees: booked Clover fees split between the stores by revenue; Whatnot fees come
  * from Whatnot's own payout report where it has them; Discogs and web fees
  * are standard-rate estimates. Whatnot host pay = booked "Whatnot Host
  * Commission" expenses. Admin-only.
@@ -62,7 +62,7 @@ class ChannelProfitController extends Controller
             abort(403, 'This report is admin-only.');
         }
         $business_id = (int) $request->session()->get('user.business_id');
-        $key = 'channel_profit_v1_' . $business_id . '_' . date('Y-m-d');
+        $key = 'channel_profit_v2_' . $business_id . '_' . date('Y-m-d');
         if ($request->get('refresh')) {
             Cache::forget($key);
         }
@@ -142,12 +142,30 @@ class ChannelProfitController extends Controller
             ) z GROUP BY b, m";
         $raw = DB::select($sql, [$business_id, $from]);
 
-        // Discogs Warehouse placeholder sales: cost ratio of what's on its shelves.
-        $wr = $warehouse ? DB::selectOne("SELECT SUM(vld.qty_available * v.default_purchase_price) c, SUM(vld.qty_available * v.sell_price_inc_tax) r
-              FROM variation_location_details vld JOIN variations v ON v.id = vld.variation_id
-             WHERE vld.location_id = ? AND vld.qty_available > 0 AND v.deleted_at IS NULL
-               AND v.default_purchase_price > 0 AND v.sell_price_inc_tax > 0", [$warehouse]) : null;
-        $warehouseRatio = ($wr && $wr->r > 0) ? (float) $wr->c / (float) $wr->r : null;
+        // Discogs Warehouse placeholder sales have no cost, and warehouse stock
+        // mostly has no purchase price either (bulk buys), so use what used
+        // records cost us in the stores: COGS / revenue on store sales of
+        // used-category items that have a known cost, same window.
+        $ur = DB::selectOne("SELECT SUM(nq * up) r, SUM(nq * uc) c FROM (
+                SELECT (l.quantity - COALESCE(l.quantity_returned, 0)) nq, l.unit_price up,
+                    COALESCE(
+                        (SELECT SUM(x.quantity * pl.purchase_price) / NULLIF(SUM(x.quantity), 0)
+                           FROM transaction_sell_lines_purchase_lines x
+                           JOIN purchase_lines pl ON pl.id = x.purchase_line_id
+                          WHERE x.sell_line_id = l.id),
+                        NULLIF(v.default_purchase_price, 0)) uc
+                FROM transaction_sell_lines l
+                JOIN transactions t ON t.id = l.transaction_id
+                JOIN products p ON p.id = l.product_id
+                LEFT JOIN variations v ON v.id = l.variation_id
+                LEFT JOIN categories c ON c.id = p.category_id
+                LEFT JOIN categories sc ON sc.id = p.sub_category_id
+                WHERE t.business_id = ? AND t.type = 'sell' AND t.status = 'final'
+                  AND t.transaction_date >= ? AND l.parent_sell_line_id IS NULL
+                  AND t.location_id IN (?, ?) AND t.channel = 'in_store' AND COALESCE(t.is_whatnot, 0) = 0
+                  AND (c.name LIKE '%used%' OR sc.name LIKE '%used%')
+            ) z WHERE uc IS NOT NULL", [$business_id, $from, $pico, $hw]);
+        $discogsRatio = ($ur && $ur->r > 0) ? (float) $ur->c / (float) $ur->r : null;
 
         // Booked expenses by month: Clover fees per store, Whatnot host pay, Whatnot fees.
         $exp = DB::select("SELECT DATE_FORMAT(t.transaction_date, '%Y-%m') m, t.location_id loc, LOWER(ec.name) cat, SUM(t.final_total) amt
@@ -194,7 +212,6 @@ class ChannelProfitController extends Controller
             \Log::warning('channel-profit streams: ' . $e->getMessage());
         }
 
-        // Clover fees by store; any not tied to Pico/HW split by store revenue.
         $rows = [];
         $storeRev = [];
         foreach ($raw as $r) {
@@ -205,8 +222,8 @@ class ChannelProfitController extends Controller
             $revKnown = (float) $r->rev_known;
             $cogsKnown = (float) $r->cogs_known;
             $revUnknown = max(0, $rev - $revKnown);
-            if ($r->b === 'discogs' && $warehouseRatio !== null) {
-                $ratio = $warehouseRatio;
+            if ($r->b === 'discogs' && $discogsRatio !== null) {
+                $ratio = $discogsRatio;
             } else {
                 $ratio = $revKnown > 0 ? $cogsKnown / $revKnown : 0;
             }
@@ -217,17 +234,12 @@ class ChannelProfitController extends Controller
 
             $fees = 0.0; $feesEst = false; $feeNote = '';
             if ($r->b === 'pico' || $r->b === 'hollywood') {
-                $locId = $r->b === 'pico' ? $pico : $hw;
-                $fees = (float) ($clover[$r->m][$locId] ?? 0);
-                $unassigned = 0.0;
-                foreach ($clover[$r->m] ?? [] as $l => $amt) {
-                    if ($l !== $pico && $l !== $hw) $unassigned += $amt;
-                }
-                if ($unassigned > 0) {
-                    $tot = array_sum($storeRev[$r->m] ?? []);
-                    $fees += $tot > 0 ? $unassigned * $rev / $tot : 0;
-                }
-                $feeNote = 'Clover fees (booked)';
+                // Clover fees are mostly booked to one location, so split the
+                // month's total between the stores by revenue.
+                $cloverTotal = array_sum($clover[$r->m] ?? []);
+                $tot = array_sum($storeRev[$r->m] ?? []);
+                $fees = $tot > 0 ? $cloverTotal * $rev / $tot : 0;
+                $feeNote = 'Clover fees (booked), split by store revenue';
             } elseif ($r->b === 'whatnot') {
                 if (!empty($wnFees[$r->m])) {
                     $fees = $wnFees[$r->m]; $feeNote = 'Whatnot fees (booked)';
@@ -306,7 +318,7 @@ class ChannelProfitController extends Controller
             'total_all'       => $sum($months),
             'total_last3'     => $sum($last3),
             'last3'           => $last3,
-            'warehouse_ratio' => $warehouseRatio,
+            'discogs_ratio'   => $discogsRatio,
             'wn_fee_rate'     => $wnMeasured,
             'stream_months'   => array_keys($streams),
             'generated_at'    => now()->toDateTimeString(),

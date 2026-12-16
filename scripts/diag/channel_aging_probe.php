@@ -13,7 +13,7 @@ foreach (['report/channel_profit.blade.php', 'report/old_stock_plan.blade.php', 
 $bid = (int) DB::table('business')->value('id');
 $t0 = microtime(true);
 $d = App\Http\Controllers\ChannelProfitController::compute($bid);
-echo "== channel profit computed in " . round(microtime(true) - $t0, 1) . "s; warehouse cost ratio=" . round(($d['warehouse_ratio'] ?? 0) * 100, 1) . "% whatnot fee rate=" . round(($d['wn_fee_rate'] ?? 0) * 100, 1) . "%\n";
+echo "== channel profit computed in " . round(microtime(true) - $t0, 1) . "s; discogs cost ratio=" . round(($d["discogs_ratio"] ?? 0) * 100, 1) . "% whatnot fee rate=" . round(($d['wn_fee_rate'] ?? 0) * 100, 1) . "%\n";
 $p = function ($label, $t) { foreach ($t as $ch => $r) printf("%s | %-9s | rev=%8.0f | orders=%5d | units=%6.0f | avg=%6.2f | cogs=%8.0f (est %7.0f) | gp=%8.0f | margin=%5.1f%% | fees=%6.0f%s | host=%5.0f | net=%8.0f\n", $label, $ch, $r['revenue'], $r['orders'], $r['units'], $r['avg_order'], $r['cogs'], $r['cogs_est'], $r['gp'], $r['margin'], $r['fees'], $r['fees_est'] ? 'e' : ' ', $r['host_pay'], $r['net']); };
 $p('LAST3 ' . implode(',', $d['last3']), $d['total_last3']);
 foreach ($d['months'] as $m) { $p($m, $d['rows'][$m] ?? []); }
