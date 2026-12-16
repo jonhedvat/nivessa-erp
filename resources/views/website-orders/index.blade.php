@@ -438,6 +438,7 @@
     @if($woLookup)
       <div class="wo-banner" style="background:#eff6ff;border:1px solid #bfdbfe;color:#000;">{{ request()->filled('order') ? 'One order.' : 'Search results only.' }} <a href="{{ route('website-orders.index') }}">Back to the work list</a></div>
     @else
+    @if(!empty($staleAt))<div class="ev-card" style="border:1px solid #f2d27a;background:#fff8e1;color:#5c4400;font-weight:600;">The website is slow right now. Showing orders from {{ max(1, (int) round((time() - $staleAt) / 60)) }} min ago. Reload in a minute for the newest.</div>@endif
     @php
       $wkN = (int) ($tabCounts['week_shipped'] ?? 0);
       $wkTot = $wkN + (int) ($tabCounts['week_open'] ?? 0);

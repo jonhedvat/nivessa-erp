@@ -178,6 +178,22 @@ class WebsiteOrdersController extends Controller
         $wantArchived = $activeTab === 'archived';
         $resp = $this->websiteApi('GET', '/erp/orders/console?limit=300' . ($wantArchived ? '&includeArchived=1' : '') . '&payment_status=' . urlencode($paymentStatusFilter), null, 25);
         $bridgeError = $resp === null || ($resp['success'] ?? true) === false;
+        // Never a blank page (Sarah 12/16/26: "it shouldn't shut down the whole
+        // system"): every good answer is kept, and when the website is slow or
+        // down the page shows the last good list with a note instead of an error.
+        $staleKey = 'wo_console_last_' . md5($paymentStatusFilter . '|' . (int) $wantArchived);
+        $staleAt = null;
+        if (!$bridgeError && is_array($resp['data'] ?? null)) {
+            try { \Cache::put($staleKey, ['at' => time(), 'data' => $resp['data']], 6 * 3600); } catch (\Throwable $e) {}
+        } elseif ($bridgeError) {
+            $last = null;
+            try { $last = \Cache::get($staleKey); } catch (\Throwable $e) {}
+            if (is_array($last['data'] ?? null)) {
+                $resp = ['success' => true, 'data' => $last['data']];
+                $bridgeError = false;
+                $staleAt = (int) $last['at'];
+            }
+        }
         $allOrders = $bridgeError ? [] : ($resp['data'] ?? []);
         // Orders sent to the decision step show whatever their payment status (Sarah, 2026-10-22)
         foreach ($allOrders as &$fo) {
@@ -627,6 +643,7 @@ class WebsiteOrdersController extends Controller
             'orders' => $orders,
             'bridgeError' => $bridgeError,
             'bridgeErrorMessage' => $bridgeErrorMessage,
+            'staleAt' => $staleAt,
             'reasons' => self::REASONS,
             'statuses' => self::STATUSES,
             'tabs' => self::TABS,
