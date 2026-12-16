@@ -20,6 +20,7 @@
 .wd-cover { position: relative; aspect-ratio: 1 / 1; background: #f3f2f1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: #6d6e6f; font-size: 12px; overflow: hidden; }
 .wd-cover img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
 .wd-rank { position: absolute; top: 6px; left: 6px; background: #fff; color: #1e1f21 !important; border: 1px solid #d5d5d5; font-weight: 700; font-size: 12px; border-radius: 10px; min-width: 22px; height: 22px; line-height: 22px; text-align: center; padding: 0 6px; z-index: 1; }
+.wd-used { position: absolute; top: 4px; right: 4px; background: #1e1f21; color: #fff !important; font-weight: 700; font-size: 10px; border-radius: 4px; padding: 1px 5px; z-index: 1; letter-spacing: .03em; }
 .wd-body { padding: 8px 9px 9px; font-size: 12px; line-height: 1.35; }
 .wd-artist { font-weight: 600; color: #1e1f21; }
 .wd-title { color: #1e1f21; }
@@ -73,6 +74,9 @@
                     <div class="wd-card">
                         <div class="wd-cover">
                             <span class="wd-rank">{{ $sec['offset'] + $i + 1 }}</span>
+                            @if(!empty($r['used']))
+                                <span class="wd-used">USED</span>
+                            @endif
                             @if(!empty($r['image']))
                                 <img src="{{ $r['image'] }}" alt="" loading="lazy" onerror="this.remove()">
                             @endif

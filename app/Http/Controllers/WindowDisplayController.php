@@ -17,6 +17,11 @@ use Illuminate\Support\Facades\DB;
  * the window, the rest on the walls (counts per store: WINDOWS, WALL_COUNT). Plus a smaller row of top-selling
  * CDs (sealed + used) in stock for the CD displays.
  *
+ * Walls also take in-demand USED vinyl (Sarah 12/15: both stores face out
+ * hot used stock on the walls): used titles that sold USED_MIN_SOLD+ times
+ * here in the window and are in stock, ranked together with the sealed
+ * wall titles by units sold. The window itself stays sealed only.
+ *
  * Read-only. Staff see only their own store (same rule as Tasks:
  * OpeningChecklistController::storesForUser).
  */
@@ -34,6 +39,8 @@ class WindowDisplayController extends Controller
     const WINDOWS = ['hollywood' => 2, 'pico' => 0];
 
     const CAT_VINYL_SEALED = [55];
+    const CAT_VINYL_USED = [15];
+    const USED_MIN_SOLD = 2; // one sale of a one-off used copy isn't demand
     const CAT_CD = [11, 175]; // CD - Sealed, CD - Used
 
     public function index(Request $request)
@@ -72,7 +79,7 @@ class WindowDisplayController extends Controller
         for ($w = 1; $w <= $n; $w++) {
             $out[] = ['key' => 'window' . $w, 'title' => ($n > 1 ? 'Window ' . $w : 'Window') . ': sealed vinyl', 'hint' => 'Put these in ' . ($n > 1 ? 'window ' . $w : 'the window') . ', the first one in the most visible spot. If a title is already there, leave it.', 'small' => false, 'offset' => ($w - 1) * self::WINDOW_COUNT];
         }
-        $out[] = ['key' => 'walls', 'title' => 'Walls: sealed vinyl', 'hint' => 'Face these out on the walls, in this order.', 'small' => true, 'offset' => $n * self::WINDOW_COUNT];
+        $out[] = ['key' => 'walls', 'title' => 'Walls: sealed + used vinyl', 'hint' => 'Face these out on the walls, in this order. Used titles (marked USED) sold ' . self::USED_MIN_SOLD . '+ copies here; face out a copy we have.', 'small' => true, 'offset' => $n * self::WINDOW_COUNT];
         $out[] = ['key' => 'cds', 'title' => 'CD displays', 'hint' => 'Best-selling CDs (sealed and used) in stock. Put these in the CD displays.', 'small' => true, 'offset' => 0];
         return $out;
     }
@@ -127,17 +134,49 @@ class WindowDisplayController extends Controller
         if (!$loc) {
             return [];
         }
-        return Cache::remember('window_display:v4:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
+        return Cache::remember('window_display:v5:' . $business_id . ':' . $loc . ':' . $n . ':' . date('Ymd'), self::CACHE_SECONDS, function () use ($business_id, $loc, $n) {
             $vinyl = self::topInStock($business_id, $loc, self::CAT_VINYL_SEALED, $n * self::WINDOW_COUNT + self::WALL_COUNT);
             $out = [];
             for ($w = 1; $w <= $n; $w++) {
                 $out['window' . $w] = array_slice($vinyl, ($w - 1) * self::WINDOW_COUNT, self::WINDOW_COUNT);
             }
-            $out['walls'] = array_slice($vinyl, $n * self::WINDOW_COUNT, self::WALL_COUNT);
+            $out['walls'] = self::mergeWalls(array_slice($vinyl, $n * self::WINDOW_COUNT), array_slice($vinyl, 0, $n * self::WINDOW_COUNT),
+                self::topInStock($business_id, $loc, self::CAT_VINYL_USED, self::WALL_COUNT));
             $out['cds'] = self::topInStock($business_id, $loc, self::CAT_CD, self::CD_COUNT);
             $out['built_at'] = now()->format('M j, g:ia');
             return $out;
         });
+    }
+
+    /**
+     * Sealed wall titles + used titles with real demand, ranked by units
+     * sold (sealed first on ties). A used title already in the window is
+     * skipped. Rows get 'used' => true/false.
+     */
+    private static function mergeWalls(array $sealed, array $windowRows, array $used)
+    {
+        $key = function ($r) {
+            return strtolower(preg_replace('/[^a-z0-9]+/i', '', $r['artist'] . '|' . $r['name']));
+        };
+        $inWindow = [];
+        foreach ($windowRows as $r) {
+            $inWindow[$key($r)] = true;
+        }
+        $rows = [];
+        foreach ($sealed as $r) {
+            $r['used'] = false;
+            $rows[] = $r;
+        }
+        foreach ($used as $r) {
+            if ($r['sold'] >= self::USED_MIN_SOLD && !isset($inWindow[$key($r)])) {
+                $r['used'] = true;
+                $rows[] = $r;
+            }
+        }
+        usort($rows, function ($a, $b) {
+            return [$b['sold'], $a['used'] ? 0 : 1, $b['qty']] <=> [$a['sold'], $b['used'] ? 0 : 1, $a['qty']];
+        });
+        return array_slice($rows, 0, self::WALL_COUNT);
     }
 
     /**
