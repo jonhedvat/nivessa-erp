@@ -345,7 +345,10 @@
   .wo-cond { white-space:nowrap; }
   .wo-step .wo-step-main { max-width:none; }
   /* Counts line up in one column (Sarah 12/16/26) */
-  @media (min-width: 900px) { .wo-step .wo-step-main { flex:0 0 620px; } }
+  .wo-step { display:grid !important; grid-template-columns:30px minmax(0, 1fr) minmax(0, 1.1fr); align-items:center; column-gap:14px; }
+  .wo-step .wo-step-main { max-width:none; min-width:0; }
+  .wo-step .wo-card-pills { justify-content:flex-start; }
+  @media (max-width: 700px) { .wo-step { grid-template-columns:24px minmax(0, 1fr); } .wo-step .wo-card-pills { grid-column:2; } }
   .wo-step.wo-hot { background:#fff7e6; border-color:#f5c26b; }
   .wo-step.wo-hot .wo-step-num { color:#7a4a00 !important; }
 </style>
