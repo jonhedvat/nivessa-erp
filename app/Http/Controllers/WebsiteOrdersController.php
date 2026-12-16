@@ -2783,7 +2783,8 @@ class WebsiteOrdersController extends Controller
     {
         $out = [];
         foreach (['completed', 'refunded'] as $ps) {
-            $resp = $this->websiteApi('GET', '/erp/orders/console?limit=500&payment_status=' . $ps . '&includeArchived=1', null, 60);
+            // No archived orders: with them each call took 74s and jammed the website every 10 min (12/16/26).
+            $resp = $this->websiteApi('GET', '/erp/orders/console?limit=300&payment_status=' . $ps, null, 30);
             if ($resp === null || ($resp['success'] ?? true) === false) continue;
             foreach (($resp['data'] ?? []) as $o) $out[(string) ($o['_id'] ?? count($out))] = $o;
         }
@@ -2798,7 +2799,7 @@ class WebsiteOrdersController extends Controller
      */
     public function unshippedByStore(): ?array
     {
-        $resp = $this->websiteApi('GET', '/erp/orders/console?limit=300&includeArchived=1&payment_status=completed');
+        $resp = $this->websiteApi('GET', '/erp/orders/console?limit=300&payment_status=completed');
         if ($resp === null || ($resp['success'] ?? true) === false) {
             return null;
         }
