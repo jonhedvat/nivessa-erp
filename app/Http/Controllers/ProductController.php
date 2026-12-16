@@ -7360,9 +7360,14 @@ class ProductController extends Controller
                     $product->save();
                 }
 
+                // Discogs 429 = our shared account's ~60/min budget is used up by
+                // other ERP syncs. Tell the page so it waits a minute and retries
+                // by itself instead of showing the raw error (Sarah 2026-12-16).
+                $busy = $failMsg && (strpos($failMsg, '429') !== false || stripos($failMsg, 'too quickly') !== false);
                 return response()->json([
                     'success' => false,
-                    'msg' => $failMsg ?? 'Failed to list product to Discogs'
+                    'rate_limited' => $busy,
+                    'msg' => $busy ? 'Discogs is busy (too many requests this minute).' : ($failMsg ?? 'Failed to list product to Discogs')
                 ]);
             }
         } catch (\Exception $e) {

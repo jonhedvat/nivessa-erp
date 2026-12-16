@@ -2173,7 +2173,9 @@
             return html;
         }
 
-        function submitDiscogsListing(productId, data, $link) {
+        function submitDiscogsListing(productId, data, $link, tries) {
+            tries = tries || 0;
+            var waiting = false;
             var $icon = $link.find('i');
             $icon.removeClass('fa-music').addClass('fa-spinner fa-spin');
             $link.css('pointer-events', 'none');
@@ -2191,12 +2193,27 @@
                     if (typeof product_table !== 'undefined' && product_table.ajax) { product_table.ajax.reload(null, false); }
                 } else if (result && result.needs_input) {
                     showDiscogsListingModal(productId, result, $link);
+                } else if (result && result.rate_limited && tries < 3) {
+                    // Discogs' per-minute limit clears after ~60s: wait it out and retry.
+                    waiting = true;
+                    var secs = 65;
+                    var $t = toastr.info('Discogs is busy. Trying again in <span class="dg-wait">' + secs + '</span>s… (leave this page open)', '', {timeOut: 0, extendedTimeOut: 0, tapToDismiss: false});
+                    var $sp = $t.find('.dg-wait');
+                    $icon.removeClass('fa-music').addClass('fa-spinner fa-spin');
+                    $link.css('pointer-events', 'none');
+                    $('#discogs_listing_submit').prop('disabled', true);
+                    var iv = setInterval(function() {
+                        secs--; $sp.text(secs);
+                        if (secs <= 0) { clearInterval(iv); toastr.clear($t); submitDiscogsListing(productId, data, $link, tries + 1); }
+                    }, 1000);
+                    return;
                 } else {
                     toastr.error((result && result.msg) || 'Failed to list on Discogs.');
                 }
             }).fail(function(xhr) {
                 toastr.error('Request failed: ' + (xhr.statusText || xhr.status));
             }).always(function() {
+                if (waiting) return;
                 $icon.removeClass('fa-spinner fa-spin').addClass('fa-music');
                 $link.css('pointer-events', '');
                 $('#discogs_listing_submit').prop('disabled', false);
