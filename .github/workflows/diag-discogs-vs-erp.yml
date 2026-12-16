@@ -1,4 +1,4 @@
-# One-off (Sarah 12/16): Jon collaborator on Zak tasks.
+# One-off (Sarah 12/16): fix task 375 counts.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $cols = Schema::getColumnListing('task_collaborators'); foreach ([372, 138] as $tid) { $isAssignee = DB::table('task_assignees')->where('task_id', $tid)->where('user_id', 1)->exists(); $exists = DB::table('task_collaborators')->where('task_id', $tid)->where('user_id', 1)->exists(); if (!$isAssignee && !$exists) { $row = ['task_id' => $tid, 'user_id' => 1]; if (in_array('created_at', $cols)) { $row['created_at'] = now(); $row['updated_at'] = now(); } DB::table('task_collaborators')->insert($row); } echo "COLLAB #$tid assignees=" . DB::table('task_assignees')->where('task_id', $tid)->pluck('user_id')->implode(',') . " collaborators=" . DB::table('task_collaborators')->where('task_id', $tid)->pluck('user_id')->implode(',') . "\n"; }
+            $n = DB::table('weekly_tasks')->where('id', 375)->where('title', "Review Can't Find orders (7)")->update(['title' => "Review Can't Find orders (20 website, 19 Discogs)", 'description' => DB::raw("REPLACE(description, '7 orders need your decision', '20 website orders and 19 Discogs orders need your decision (step 7 on the Orders page)')"), 'updated_at' => now()]); $t = DB::table('weekly_tasks')->find(375); echo "FIX375 $n {$t->title}\n";
             PHP
             echo "=== done ==="

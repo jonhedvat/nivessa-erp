@@ -344,6 +344,10 @@
   .wo-tbl { min-width:1540px; }
   .wo-cond { white-space:nowrap; }
   .wo-step .wo-step-main { max-width:none; }
+  /* Counts line up in one column (Sarah 12/16/26) */
+  @media (min-width: 900px) { .wo-step .wo-step-main { flex:0 0 620px; } }
+  .wo-step.wo-hot { background:#fff7e6; border-color:#f5c26b; }
+  .wo-step.wo-hot .wo-step-num { color:#7a4a00 !important; }
 </style>
 
 <div class="ev-wrap ev-wrap-wide">
@@ -467,7 +471,7 @@
           $first = $st['pills'][0];
           foreach ($st['pills'] as $p) if ($woPillCount($p) > 0) { $first = $p; break; }
         @endphp
-        <div class="wo-step {{ $stOn ? 'on' : '' }} {{ $n === 0 ? 'clear' : '' }}">
+        <div class="wo-step {{ $stOn ? 'on' : '' }} {{ $n === 0 ? 'clear' : '' }} {{ ($n > 0 && str_contains($st['title'], 'refund decision')) ? 'wo-hot' : '' }}">
           <div class="wo-step-num">{{ $i + 1 }}</div>
           <a class="wo-step-main" href="{{ route('website-orders.index', array_merge($baseQuery, ['tab' => $first[1], 'location' => $first[2]])) }}">
             <span class="wo-step-title">{{ $st['title'] }}</span>
