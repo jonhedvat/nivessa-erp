@@ -351,8 +351,10 @@
     <div>
       <h1>Nivessa Orders - Website &amp; Discogs</h1>
     </div>
-    <a href="{{ route('website-orders.pickRoute', ['store' => in_array($locationFilter, ['hollywood', 'pico', 'warehouse'], true) ? $locationFilter : ($locationFilter === 'hw' ? 'hollywood' : 'hollywood')]) }}" class="wo-route-btn">Pick Route &rarr;</a>
-    <a href="{{ route('website-orders.all') }}" style="margin-left:14px;color:#000;font-weight:700;align-self:center;">All Orders</a>
+    <div style="display:flex;align-items:center;gap:16px;margin-left:auto;">
+      <a href="{{ route('website-orders.all') }}" style="color:#000;font-weight:700;">All Orders</a>
+      <a href="{{ route('website-orders.pickRoute', ['store' => in_array($locationFilter, ['hollywood', 'pico', 'warehouse'], true) ? $locationFilter : ($locationFilter === 'hw' ? 'hollywood' : 'hollywood')]) }}" class="wo-route-btn">Pick Route &rarr;</a>
+    </div>
   </div>
 
   @if(session('status'))<div class="alert-ok">{{ session('status') }}</div>@endif
@@ -443,10 +445,14 @@
       $wkTot = $wkN + (int) ($tabCounts['week_open'] ?? 0);
     @endphp
     <div class="wo-week">
-      <div class="wo-week-line"><strong>{{ $wkN > 0 ? 'Nice work! ' : '' }}{{ $wkN }} {{ $wkN === 1 ? 'order' : 'orders' }} shipped this week</strong> <span>${{ number_format((float) ($tabCounts['week_shipped_amt'] ?? 0), 2) }}</span></div>
+      @php $wkPct = $wkTot > 0 ? (int) round($wkN * 100 / $wkTot) : 0; @endphp
+      <div class="wo-week-line"><strong>{{ $wkN > 0 ? "\u{1F389} Nice work! " : '' }}{{ $wkN }} of {{ $wkTot }} {{ $wkTot === 1 ? 'order' : 'orders' }} shipped this week</strong> <span>${{ number_format((float) ($tabCounts['week_shipped_amt'] ?? 0), 2) }}</span></div>
+      <div style="height:14px;background:#e5e7eb;border-radius:999px;overflow:hidden;margin-top:8px;">
+        <div style="height:100%;width:{{ $wkPct }}%;background:#16a34a;border-radius:999px;transition:width .4s;"></div>
+      </div>
+      <div style="margin-top:4px;font-size:13px;font-weight:600;color:#111;">{{ $wkPct }}% done{{ $wkPct >= 100 ? " \u{1F3C6}" : '' }}</div>
     </div>
     <div class="wo-steps">
-      <div class="wo-steps-head">Do these in order, top to bottom</div>
       {{-- Quick wins, clickable (Sarah, 2026-10-22) --}}
       @if(($tabCounts['almost_done'] ?? 0) > 0)
         <a href="{{ route('website-orders.index', ['tab' => 'to_ship', 'almost' => 1]) }}" class="wo-almost {{ request('almost') === '1' ? 'on' : '' }}">
