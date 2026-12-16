@@ -288,8 +288,11 @@
   .wo-step-bar { display:block; width:160px; max-width:100%; height:5px; margin-top:6px; border-radius:999px; background:#e5e7eb; overflow:hidden; }
   .wo-step-bar .fill { display:block; height:100%; background:#047857; border-radius:999px; }
   .wo-step-barlabel { display:block; font-size:12px; font-weight:600; color:#000; margin-top:3px; }
-  .wo-almost { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 10px; padding:10px 12px; border-radius:8px; background:#ecfdf5; border:1px solid #a7f3d0; color:#000 !important; text-decoration:none; font-size:15px; }
-  .wo-almost span { color:#1e40af; font-weight:700; text-decoration:underline; }
+  .wo-almost, .wo-mgr { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 12px; padding:12px 14px; border-radius:10px; background:#fff; border:1px solid #e5e7eb; color:#000 !important; text-decoration:none !important; font-size:18px; }
+  .wo-almost { border-left:5px solid #16a34a; }
+  .wo-mgr { border-left:5px solid #dc2626; font-weight:700; }
+  .wo-almost span, .wo-mgr .wo-mgr-go { margin-left:auto; color:#1e40af; font-weight:700; text-decoration:underline; }
+  .wo-mgr .wo-mgr-sub { font-weight:600; }
   .wo-almost.on { border-color:#047857; }
   .wo-sortbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 14px; font-size:15px; }
   .wo-sortbar .wo-more { height:36px; padding:0 16px; font-size:15px; font-weight:700; border:1.5px solid #d1d5db; border-radius:999px; background:#fff; color:#000 !important; text-decoration:none; display:inline-flex; align-items:center; }
@@ -466,11 +469,11 @@
     @endif
     @php $mgrWeb = (int) ($tabCounts['cant_find'] ?? 0); $mgrDg = (int) ($tabCounts['discogs_old'] ?? 0); $mgrN = $mgrWeb + $mgrDg; @endphp
     @if($mgrN > 0)
-      <a href="{{ route('website-orders.index', ['payment_status' => 'completed', 'tab' => $mgrWeb > 0 ? 'cant_find' : 'discogs_old']) }}" style="display:flex;align-items:center;gap:10px;background:#fdecec;border:1px solid #f3a5a5;border-radius:10px;padding:11px 14px;margin-bottom:12px;color:#7a1414;text-decoration:none;font-size:15px;font-weight:700;">
+      <a href="{{ route('website-orders.index', ['payment_status' => 'completed', 'tab' => $mgrWeb > 0 ? 'cant_find' : 'discogs_old']) }}" class="wo-mgr">
         <span>&#128681;</span>
         <span>These orders need manager attention: {{ $mgrN }} {{ $mgrN === 1 ? 'order' : 'orders' }}</span>
-        <span style="font-weight:600;">({{ $mgrWeb }} website, {{ $mgrDg }} Discogs)</span>
-        <span style="margin-left:auto;text-decoration:underline;">Review &rarr;</span>
+        <span class="wo-mgr-sub">({{ $mgrWeb }} website, {{ $mgrDg }} Discogs)</span>
+        <span class="wo-mgr-go">Review &rarr;</span>
       </a>
     @endif
     <div class="wo-steps">
