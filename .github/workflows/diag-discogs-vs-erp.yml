@@ -1,4 +1,4 @@
-# READ-ONLY: Discogs/warehouse counts (Sarah 12/16). Now: what the Orders page sees (sources, statuses, newest order).
+# READ-ONLY: Discogs/warehouse counts (Sarah 12/16). Now: Discogs + website sales per month from ERP (sources, statuses, newest order).
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,7 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            Auth::loginUsingId(8); $t = microtime(true); try { $v = app(App\Http\Controllers\WebsiteOrdersController::class)->index(request()); $h = is_object($v) && method_exists($v, 'render') ? $v->render() : (string) $v; echo "RENDER ok " . round(microtime(true) - $t, 1) . "s bytes=" . strlen($h) . " couldnt_reach=" . (int) (stripos($h, "reach the website") !== false) . "\n"; } catch (\Throwable $e) { echo "RENDER FAIL " . $e->getMessage() . "\n"; }
+            $rows = DB::table('transactions')->where('business_id', 1)->where('type', 'sell')->where('status', 'final')->where('transaction_date', '>=', '2025-01-01')->where(function ($q) { $q->where('additional_notes', 'like', 'Website order %')->orWhere('import_source', 'nivessa_web')->orWhere('additional_notes', 'like', 'Discogs order %')->orWhere('import_source', 'discogs'); })->selectRaw("DATE_FORMAT(transaction_date, '%Y-%m') m, SUM(additional_notes LIKE 'Discogs order %' OR import_source = 'discogs') dg, SUM(additional_notes LIKE 'Website order %' OR import_source = 'nivessa_web') web, COUNT(*) n, ROUND(SUM(final_total)) amt")->groupBy('m')->orderBy('m')->get();
+            foreach ($rows as $r) echo "MONTH {$r->m} discogs={$r->dg} website={$r->web} total={$r->n} \${$r->amt}\n";
             PHP
             echo "=== done ==="
