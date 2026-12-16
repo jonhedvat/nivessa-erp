@@ -107,7 +107,7 @@ class Kernel extends ConsoleKernel
         $schedule->call(function () {
             \App\Services\HubImportService::discogs();
             \App\Services\HubImportService::website();
-        })->name('hub-discogs-website-import')->everyMinute()->withoutOverlapping(5);
+        })->name('hub-discogs-website-import')->everyFiveMinutes()->withoutOverlapping(5); // was every minute (Sarah 12/16: lighten background load)
 
         // Distributor invoices -> ERP purchases with no one uploading them:
         // AMS portal (both accounts) + Alliance e-invoice emails, every 3
@@ -236,7 +236,7 @@ class Kernel extends ConsoleKernel
             } catch (\Throwable $e) {
                 \Log::warning('sales bonus warm failed: ' . $e->getMessage());
             }
-        })->name('warm-sales-bonus')->everyFiveMinutes()->withoutOverlapping(10);
+        })->name('warm-sales-bonus')->everyFiveMinutes()->between('9:00', '22:00')->timezone('America/Los_Angeles')->withoutOverlapping(10); // store hours only (Sarah 12/16)
 
         $schedule->command('website-orders:sync-erp-status')
             ->everyTenMinutes()
@@ -297,7 +297,7 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(25);
 
         $schedule->command('quickbooks:sync-expenses --days=14')
-            ->cron('*/30 * * * *')
+            ->cron('0 */2 * * *') // was every 30 min (Sarah 12/16)
             ->timezone('America/Los_Angeles')
             ->withoutOverlapping(25);
         $schedule->command('quickbooks:sync-expenses --days=60')
