@@ -1,0 +1,79 @@
+# Read-only (2026-12-16): Discogs budget with ERP jobs paused + website Discogs log activity. Never prints the token.
+name: Diag Discogs rate budget
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Probe
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 400s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            RED='s/(token=|Discogs token=|"token":")[A-Za-z0-9]+/\1REDACTED/g'
+            cat > /tmp/dg_probe.php <<'PHP'
+            <?php
+            \Cache::put('discogs-interactive-until', time() + 200, 260);
+            $s = (new \App\Utils\BusinessUtil())->getApiSettings(\DB::table('business')->value('id'))['discogs'] ?? [];
+            $t = trim($s['token'] ?? '') ?: trim($s['user_token'] ?? '');
+            $probe = function () use ($t) {
+              $h = [];
+              $ch = curl_init('https://api.discogs.com/oauth/identity');
+              curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15,
+                CURLOPT_HTTPHEADER => ['User-Agent: NivessaPlaylist/1.0', 'Authorization: Discogs token=' . $t],
+                CURLOPT_HEADERFUNCTION => function ($c, $l) use (&$h) { $p = explode(':', $l, 2); if (count($p) == 2) $h[strtolower(trim($p[0]))] = trim($p[1]); return strlen($l); }]);
+              curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+              fwrite(STDOUT, date('H:i:s') . " http=$code used=" . ($h['x-discogs-ratelimit-used'] ?? '?') . ' remaining=' . ($h['x-discogs-ratelimit-remaining'] ?? '?') . "\n");
+            };
+            fwrite(STDOUT, "ERP jobs paused; waiting 70s for them to step aside\n");
+            sleep(70);
+            for ($i = 0; $i < 9; $i++) { $probe(); sleep(10); }
+            PHP
+            echo "=== ERP processes now ==="
+            ps -eo pid,etime,args | grep -E "artisan" | grep -v grep | grep -vi "schedule:run\|warm" | cut -c1-160
+            php artisan tinker --no-ansi <<'T' 2>&1 | grep -E "http=|paused" | sed -E "$RED"
+            require '/tmp/dg_probe.php';
+            T
+            rm -f /tmp/dg_probe.php
+            echo "=== ERP processes after ==="
+            ps -eo pid,etime,args | grep -E "artisan" | grep -v grep | grep -vi "schedule:run\|warm" | cut -c1-160
+            echo "=== website pm2 log files ==="
+            ls -la /www/nivessa.com-api/.pm2/logs/ 2>/dev/null | tail -8
+            for f in $(ls -t /www/nivessa.com-api/.pm2/logs/*out*.log 2>/dev/null | head -2); do
+              echo "--- $f: discogs lines in last 3000 lines"; tail -3000 "$f" | grep -ci discogs
+              tail -3000 "$f" | grep -i discogs | sed -E "$RED" | sed -E 's/[0-9]+/#/g' | cut -c1-140 | sort | uniq -c | sort -rn | head -25
+              echo "--- last 15 discogs lines"; tail -3000 "$f" | grep -i discogs | tail -15 | sed -E "$RED" | cut -c1-220
+            done
