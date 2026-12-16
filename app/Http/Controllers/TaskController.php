@@ -160,6 +160,31 @@ class TaskController extends Controller
         $task->assignees()->sync($validIds);
     }
 
+    /** Whether the collaborators table exists yet (migration may not have run). */
+    public static function hasCollaborators()
+    {
+        static $has = null;
+        if ($has === null) {
+            try {
+                $has = \Schema::hasTable('task_collaborators');
+            } catch (\Throwable $e) {
+                $has = false;
+            }
+        }
+        return $has;
+    }
+
+    /** Sync collaborators (assignees are left out: an owner isn't also a follower). */
+    private function syncCollaborators(WeeklyTask $task, array $requestedIds, array $assignableUsers)
+    {
+        if (!self::hasCollaborators()) {
+            return;
+        }
+        $owners = $task->assignees()->pluck('users.id')->map(function ($id) { return (int) $id; })->all();
+        $validIds = array_values(array_diff(array_intersect(array_map('intval', $requestedIds), array_keys($assignableUsers)), $owners));
+        $task->collaborators()->sync($validIds);
+    }
+
     /**
      * Daily repeats reset in place (see resetRepeatingDailyTasks); weekly
      * repeats still get a fresh row once 7+ days have passed since the last
@@ -294,6 +319,9 @@ class TaskController extends Controller
                 throw $e;
             }
             $instance->assignees()->sync($root->assignees->pluck('id')->all());
+            if (self::hasCollaborators()) {
+                $instance->collaborators()->sync($root->collaborators()->pluck('users.id')->all());
+            }
         }
     }
 
@@ -741,6 +769,8 @@ class TaskController extends Controller
             'end_date' => 'nullable|date',
             'assignees' => 'nullable|array',
             'assignees.*' => 'integer',
+            'collaborators' => 'nullable|array',
+            'collaborators.*' => 'integer',
         ]);
         $data['requires_photo'] = !empty($data['requires_photo']);
         $data = self::withDueTime($data);
@@ -749,7 +779,8 @@ class TaskController extends Controller
         // Every task needs an owner (manager decision 2026-09-25): no owner
         // picked means it's yours. Shared/unassigned tasks don't get done.
         $assignees = array_filter($data['assignees'] ?? []) ?: [auth()->id()];
-        unset($data['assignees']);
+        $collaborators = array_filter($data['collaborators'] ?? []);
+        unset($data['assignees'], $data['collaborators']);
 
         // Repeat cadence is a real choice for a "Today" (daily-window)
         // task — it can repeat Daily (resets in place) or Weekly (a fresh
@@ -782,6 +813,7 @@ class TaskController extends Controller
 
         $task = WeeklyTask::create($data);
         $this->syncAssignees($task, $assignees, $this->assignableUsers($business_id));
+        $this->syncCollaborators($task, $collaborators, $this->assignableUsers($business_id));
         $this->textAssignees($task);
 
         if ($request->input('return_to') === 'project' && !empty($task->project_id)) {
@@ -867,6 +899,8 @@ class TaskController extends Controller
             'end_date' => 'nullable|date',
             'assignees' => 'nullable|array',
             'assignees.*' => 'integer',
+            'collaborators' => 'nullable|array',
+            'collaborators.*' => 'integer',
         ]);
         $data['requires_photo'] = !empty($data['requires_photo']);
         $data = self::withDueTime($data);
@@ -877,7 +911,8 @@ class TaskController extends Controller
         // Every task needs an owner (manager decision 2026-09-25): no owner
         // picked means it's yours. Shared/unassigned tasks don't get done.
         $assignees = array_filter($data['assignees'] ?? []) ?: [auth()->id()];
-        unset($data['assignees']);
+        $collaborators = array_filter($data['collaborators'] ?? []);
+        unset($data['assignees'], $data['collaborators']);
 
         // A task flagged "requires a photo of the work done" can't be
         // marked complete without an explicit acknowledgement that the
@@ -922,6 +957,7 @@ class TaskController extends Controller
         $task->fill($data)->save();
         $assigneesBefore = $task->assignees()->pluck('users.id')->map(function ($id) { return (int) $id; })->all();
         $this->syncAssignees($task, $assignees, $this->assignableUsers($business_id));
+        $this->syncCollaborators($task, $collaborators, $this->assignableUsers($business_id));
         $task->load('assignees');
         $newlyAdded = array_values(array_diff($task->assignees->pluck('id')->map(function ($id) { return (int) $id; })->all(), $assigneesBefore));
         if ($newlyAdded && $task->status !== 'complete') {

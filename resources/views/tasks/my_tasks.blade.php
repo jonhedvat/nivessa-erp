@@ -61,6 +61,16 @@
             </div>
             @endif
         @endforeach
+        @if(isset($collab) && $collab->count())
+            <div class="as-section">
+                <div class="as-section-h"><span class="as-caret"><i class="fa fa-caret-down"></i></span> Collaborating on <span class="as-count">{{ $collab->count() }}</span></div>
+                <div class="as-rows">
+                    @foreach($collab as $t)
+                        @include('tasks.partials.asana_row', ['t' => $t, 'due' => \App\Http\Controllers\TeamProgressController::dueAt($t), 'viaShift' => false, 'storeLabels' => $storeLabels])
+                    @endforeach
+                </div>
+            </div>
+        @endif
         @endif
 
         @if($show !== 'incomplete')

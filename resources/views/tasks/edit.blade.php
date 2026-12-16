@@ -68,6 +68,13 @@
                         {!! Form::select('assignees[]', $assignableUsers, $selectedAssignees, ['id' => 'task_assignees', 'class' => 'form-control select2', 'multiple', 'style' => 'width: 100%;', 'data-placeholder' => 'Me (if left empty)']) !!}
                     </div>
 
+                    @if(\App\Http\Controllers\TaskController::hasCollaborators())
+                    <div class="k">Collaborators</div>
+                    <div class="v" style="display:block;">
+                        {!! Form::select('collaborators[]', $assignableUsers, old('collaborators', \App\Http\Controllers\TaskController::hasCollaborators() ? $task->collaborators()->pluck('users.id')->all() : []), ['id' => 'task_collaborators', 'class' => 'form-control select2', 'multiple', 'style' => 'width: 100%;', 'data-placeholder' => 'People helping (optional)']) !!}
+                    </div>
+                    @endif
+
                     <div class="k">Status</div>
                     <div class="v">
                         <select name="status" id="asStatus" class="as-status as-st-{{ $currentStatus }}">

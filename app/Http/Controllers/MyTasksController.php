@@ -63,10 +63,25 @@ class MyTasksController extends Controller
         $weekAgo = $today->copy()->subDays(7);
         $completedCount = $completed->filter(function ($t) use ($weekAgo) { return $t->completed_at && $t->completed_at->gte($weekAgo); })->count();
 
+        // Tasks they collaborate on (Asana-style followers), open only.
+        $collab = collect();
+        if (TaskController::hasCollaborators()) {
+            try {
+                $collab = WeeklyTask::with('assignees')
+                    ->where('business_id', $business_id)
+                    ->where('status', '!=', 'complete')
+                    ->whereHas('collaborators', function ($q) use ($userId) { $q->where('users.id', $userId); })
+                    ->orderBy('end_date')
+                    ->get();
+            } catch (\Throwable $e) {
+                $collab = collect();
+            }
+        }
+
         $storeLabels = TaskController::STORE_LABELS;
         $firstName = auth()->user()->first_name;
 
-        return view('tasks.my_tasks', compact('sections', 'completed', 'completedCount', 'storeLabels', 'shiftStores', 'firstName', 'show'));
+        return view('tasks.my_tasks', compact('sections', 'collab', 'completed', 'completedCount', 'storeLabels', 'shiftStores', 'firstName', 'show'));
     }
 
     /**

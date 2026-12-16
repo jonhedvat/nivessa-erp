@@ -10,6 +10,7 @@ on:
       title: { description: 'Task title', required: true }
       description: { description: 'Task description (\n for new lines)', required: false, default: '' }
       assignee: { description: 'Assignee first name(s), comma-separated (active users)', required: true }
+      collaborators: { description: 'Collaborator first or full names, comma-separated', required: false, default: '' }
       store: { description: 'hollywood, pico, or blank for both', required: false, default: '' }
       task_type: { description: 'daily (due today) or weekly (this week)', required: false, default: 'weekly' }
       priority: { description: 'high, medium or low', required: false, default: 'medium' }
@@ -50,6 +51,7 @@ jobs:
           T_DESC: ${{ inputs.description }}
           T_WHO: ${{ inputs.assignee }}
           T_STORE: ${{ inputs.store }}
+          T_COLLAB: ${{ inputs.collaborators }}
           T_TYPE: ${{ inputs.task_type }}
           T_PRIO: ${{ inputs.priority }}
         with:
@@ -57,7 +59,7 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ steps.flags.outputs.ssh_port }}
-          envs: T_TITLE,T_DESC,T_WHO,T_STORE,T_TYPE,T_PRIO
+          envs: T_TITLE,T_DESC,T_WHO,T_STORE,T_TYPE,T_PRIO,T_COLLAB
           script_stop: false
           command_timeout: 120s
           script: |
@@ -69,12 +71,14 @@ jobs:
             $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; $_SERVER['HTTP_USER_AGENT'] = 'task-create'; $_SERVER['REQUEST_METHOD'] = 'POST'; $_SERVER['HTTP_HOST'] = 'playlist.nivessa.com'; $_SERVER['SERVER_NAME'] = 'playlist.nivessa.com';
             Auth::loginUsingId($creator); request()->setLaravelSession(app('session.store')); app('session.store')->start();
             (new App\Http\Middleware\SetSessionData())->handle(request(), function ($r) { return $r; });
-            $users = []; $ok = true; foreach (array_filter(array_map('trim', explode(',', $who))) as $nm) { $ids = DB::table('users')->where('first_name', $nm)->where('status', 'active')->pluck('id')->all(); echo "assignee $nm -> " . implode(',', $ids) . "\n"; if (count($ids) === 1) { $users[] = (int) $ids[0]; } else { $ok = false; } }
+            $users = []; $ok = true; $find = function ($nm) { $p = preg_split('/\s+/', $nm, 2); $q = DB::table('users')->where('status', 'active')->where('first_name', $p[0]); if (isset($p[1])) { $q->where('last_name', $p[1]); } return $q->pluck('id')->all(); };
+            foreach (array_filter(array_map('trim', explode(',', $who))) as $nm) { $ids = $find($nm); echo "assignee $nm -> " . implode(',', $ids) . "\n"; if (count($ids) === 1) { $users[] = (int) $ids[0]; } else { $ok = false; } }
+            $collab = []; foreach (array_filter(array_map('trim', explode(',', (string) getenv('T_COLLAB')))) as $nm) { $ids = $find($nm); echo "collaborator $nm -> " . implode(',', $ids) . "\n"; if (count($ids) === 1) { $collab[] = (int) $ids[0]; } else { $ok = false; } }
             $exists = DB::table('weekly_tasks')->where('title', $title)->where('status', '!=', 'complete')->count(); echo "existing=$exists\n";
             if ($title !== '' && $ok && count($users) > 0 && $exists === 0) {
-              $rq = Illuminate\Http\Request::create('/tasks', 'POST', ['title' => $title, 'description' => $desc, 'start_date' => date('Y-m-d'), 'task_type' => $type, 'store' => $store === '' ? null : $store, 'priority' => $prio, 'requires_photo' => 0, 'assignees' => $users]); $rq->setLaravelSession(app('session.store'));
+              $rq = Illuminate\Http\Request::create('/tasks', 'POST', ['title' => $title, 'description' => $desc, 'start_date' => date('Y-m-d'), 'task_type' => $type, 'store' => $store === '' ? null : $store, 'priority' => $prio, 'requires_photo' => 0, 'assignees' => $users, 'collaborators' => $collab]); $rq->setLaravelSession(app('session.store'));
               try { app(App\Http\Controllers\TaskController::class)->store($rq); echo "CREATED\n"; } catch (\Throwable $e) { echo "CREATE FAIL " . get_class($e) . ': ' . $e->getMessage() . (method_exists($e, 'errors') ? json_encode($e->errors()) : '') . "\n"; }
             } else { echo "SKIPPED (need exactly one active user per name in '$who' and no open task with this title)\n"; }
-            foreach (DB::table('weekly_tasks')->where('title', $title)->orderByDesc('id')->limit(1)->get() as $t) { echo "TASK id={$t->id} type={$t->task_type} store={$t->store} priority={$t->priority} start={$t->start_date} end={$t->end_date} status={$t->status} created_by={$t->created_by} assignees=" . DB::table('task_assignees')->where('task_id', $t->id)->pluck('user_id')->implode(',') . " pending_texts=" . DB::table('pending_assignment_texts')->where('weekly_task_id', $t->id)->count() . "\n"; echo $t->description . "\n"; }
+            foreach (DB::table('weekly_tasks')->where('title', $title)->orderByDesc('id')->limit(1)->get() as $t) { echo "TASK id={$t->id} type={$t->task_type} store={$t->store} priority={$t->priority} start={$t->start_date} end={$t->end_date} status={$t->status} created_by={$t->created_by} assignees=" . DB::table('task_assignees')->where('task_id', $t->id)->pluck('user_id')->implode(',') . " collaborators=" . (Schema::hasTable('task_collaborators') ? DB::table('task_collaborators')->where('task_id', $t->id)->pluck('user_id')->implode(',') : 'n/a') . " pending_texts=" . DB::table('pending_assignment_texts')->where('weekly_task_id', $t->id)->count() . "\n"; echo $t->description . "\n"; }
             PHP
             echo "=== done ==="

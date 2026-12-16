@@ -43,6 +43,13 @@ class WeeklyTask extends Model
     }
 
     /** Everyone assigned to work on this task. */
+    /** Followers who help without owning the task (Asana-style). */
+    public function collaborators()
+    {
+        return $this->belongsToMany(\App\User::class, 'task_collaborators', 'task_id', 'user_id')
+            ->withTimestamps();
+    }
+
     public function assignees()
     {
         return $this->belongsToMany(\App\User::class, 'task_assignees', 'task_id', 'user_id')

@@ -42,6 +42,13 @@
                         {!! Form::select('assignees[]', $assignableUsers, $selectedAssignees, ['id' => 'task_assignees', 'class' => 'form-control select2', 'multiple', 'style' => 'width: 100%;', 'data-placeholder' => 'Me (if left empty)']) !!}
                     </div>
 
+                    @if(\App\Http\Controllers\TaskController::hasCollaborators())
+                    <div class="k">Collaborators</div>
+                    <div class="v" style="display:block;">
+                        {!! Form::select('collaborators[]', $assignableUsers, old('collaborators', []), ['id' => 'task_collaborators', 'class' => 'form-control select2', 'multiple', 'style' => 'width: 100%;', 'data-placeholder' => 'People helping (optional)']) !!}
+                    </div>
+                    @endif
+
                     <div class="k">Project</div>
                     <div class="v">
                         <select name="project_id" class="form-control">
