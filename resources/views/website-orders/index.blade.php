@@ -1372,10 +1372,12 @@
       {{-- Discogs orders to ship (Sarah, 2026-10-12): marked shipped here, which
            sets Shipped on Discogs and sends the buyer the tracking number.
            Need to Pull shows what's left to pull; fully pulled ones are on Pack and ship (2026-10-21). --}}
-      <h3 style="margin:22px 0 10px;font-size:16px;font-weight:700;color:#111827;">
+      {{-- Collapsed on To Ship / Ready to Ship so website orders come first (Sarah, 2026-12-16) --}}
+      <details class="wo-dg-box" {{ $activeTab === 'discogs_old' ? 'open' : '' }}>
+      <summary style="margin:22px 0 10px;font-size:16px;font-weight:700;color:#111827;cursor:pointer;">
         <span class="wo-pill" style="background:#fef3c7;color:#92400e;">Discogs</span>
-        {{ $activeTab === 'discogs_old' ? 'Old Discogs orders to check' : ($activeTab === 'ready_ship' ? 'Discogs orders to pack and ship' : 'Discogs orders to pull') }} ({{ count($discogsToShip ?? []) }})
-      </h3>
+        {{ $activeTab === 'discogs_old' ? 'Old Discogs orders to check' : ($activeTab === 'ready_ship' ? 'Discogs orders to pack and ship' : 'Discogs orders to pull') }} ({{ count($discogsToShip ?? []) }}) <span style="font-weight:600;color:#1e40af;text-decoration:underline;font-size:14px;">Show / hide</span>
+      </summary>
       @if(!empty($discogsError))
         <div class="alert-err">{{ $discogsError }}</div>
       @elseif(empty($discogsToShip))
@@ -1527,6 +1529,7 @@
           </div>
         </div>
       @endif
+      </details>
 
       {{-- Discogs orders waiting on the buyer (Sarah, 2026-10-14): we told them
            we can't find the item and they haven't answered. Nothing to ship;
