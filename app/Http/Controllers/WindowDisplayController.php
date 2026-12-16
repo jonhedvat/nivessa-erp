@@ -360,15 +360,20 @@ class WindowDisplayController extends Controller
         }
         $path = rawurldecode((string) $url);
         if (!preg_match('#discogs-(?:database-)?images/([ALRM])-(\d+)#i', $path, $m)) {
-            foreach (explode('/', parse_url($path, PHP_URL_PATH) ?: '') as $seg) {
-                $seg = preg_replace('/\.(jpe?g|png|webp|gif)$/i', '', $seg);
-                if (strlen($seg) < 20) {
+            // i.discogs.com/<sig>/rs:fit/g:sm/q:90/h:600/w:600/<base64 of
+            // s3://discogs-database-images/R-123-...jpeg split over segments>
+            $segs = explode('/', parse_url($path, PHP_URL_PATH) ?: '');
+            $b64 = '';
+            foreach ($segs as $seg) {
+                if ($seg === '' || strpos($seg, ':') !== false) {
+                    $b64 = '';
                     continue;
                 }
-                $dec = base64_decode(strtr($seg, '-_', '+/'), false);
-                if ($dec && preg_match('#discogs-(?:database-)?images/([ALRM])-(\d+)#i', $dec, $m)) {
-                    break;
-                }
+                $b64 .= $seg;
+            }
+            $b64 = preg_replace('/\.(jpe?g|png|webp|gif)$/i', '', $b64);
+            $dec = $b64 !== '' ? base64_decode(strtr($b64, '-_', '+/'), false) : '';
+            if (!$dec || !preg_match('#discogs-(?:database-)?images/([ALRM])-(\d+)#i', $dec, $m)) {
                 $m = null;
             }
         }
@@ -425,6 +430,14 @@ class WindowDisplayController extends Controller
                 }
                 break;
             }
+        }
+        // Artist field itself as "Jackson, Michael" (one comma, short names, no &).
+        if (preg_match('/^([^,&]{2,30}),\s*([^,&]{2,30})$/', $artist, $m) && str_word_count($m[1]) <= 2 && str_word_count($m[2]) <= 2) {
+            $artist = trim($m[2]) . ' ' . trim($m[1]);
+        }
+        // "Off the Wall (140G/GATEFOLD) / Michael Jackson": drop the trailing artist.
+        if ($artist !== '' && preg_match('#\s+/\s+(.+)$#', $name, $m) && in_array($norm($artist), [$norm($m[1]), $norm($flip($m[1]))], true)) {
+            $name = trim(substr($name, 0, -strlen($m[0])));
         }
         return [self::titleCase($artist), self::titleCase($name)];
     }
