@@ -7,8 +7,8 @@
 .as-head { justify-content: space-between; }
 .wd-sub { color: #6d6e6f; font-size: 13px; margin-top: 2px; }
 .wd-stores { display: flex; gap: 6px; margin: 10px 0 4px; flex-wrap: wrap; }
-.wd-stores a { border: 1px solid #d5d5d5; border-radius: 16px; padding: 4px 14px; color: #1e1f21; font-size: 13px; text-decoration: none; }
-.wd-stores a.on { background: #1e1f21; border-color: #1e1f21; color: #fff; }
+.wd-stores a, .wd-stores a:visited, .wd-stores a:hover, .wd-stores a:focus { border: 1px solid #d5d5d5; border-radius: 16px; padding: 4px 14px; color: #1e1f21 !important; background: #fff; font-size: 13px; text-decoration: none !important; }
+.wd-stores a.on, .wd-stores a.on:visited, .wd-stores a.on:hover, .wd-stores a.on:focus { background: #e8f0fe; border-color: #1a73e8; color: #1a4fb8 !important; font-weight: 600; }
 .wd-h { font-size: 17px; font-weight: 600; margin: 22px 0 4px; }
 .wd-hint { color: #6d6e6f; font-size: 12px; margin-bottom: 10px; }
 .wd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
@@ -16,7 +16,7 @@
 .wd-card { border: 1px solid #edeae9; border-radius: 8px; background: #fff; overflow: hidden; display: flex; flex-direction: column; page-break-inside: avoid; break-inside: avoid; }
 .wd-cover { position: relative; aspect-ratio: 1 / 1; background: #f3f2f1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; color: #6d6e6f; font-size: 12px; overflow: hidden; }
 .wd-cover img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
-.wd-rank { position: absolute; top: 6px; left: 6px; background: #1e1f21; color: #fff; font-weight: 700; font-size: 12px; border-radius: 10px; min-width: 22px; height: 22px; line-height: 22px; text-align: center; padding: 0 6px; z-index: 1; }
+.wd-rank { position: absolute; top: 6px; left: 6px; background: #fff; color: #1e1f21 !important; border: 1px solid #d5d5d5; font-weight: 700; font-size: 12px; border-radius: 10px; min-width: 22px; height: 22px; line-height: 22px; text-align: center; padding: 0 6px; z-index: 1; }
 .wd-body { padding: 8px 9px 9px; font-size: 12px; line-height: 1.35; }
 .wd-artist { font-weight: 600; color: #1e1f21; }
 .wd-title { color: #1e1f21; }
@@ -45,7 +45,6 @@
         <button type="button" class="wd-print" onclick="window.print()">Print</button>
     </div>
 
-    @include('tasks.partials.asana_nav')
 
     @if(count($stores) > 1)
         <div class="wd-stores">

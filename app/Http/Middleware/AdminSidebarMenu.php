@@ -228,6 +228,13 @@ class AdminSidebarMenu
                 )->order(15);
             }
 
+            // Window Display: data-picked window + wall titles per store (12/15).
+            $menu->url(
+                route('window-display'),
+                'Window Display',
+                ['icon' => 'fa fas fa-store', 'active' => request()->segment(1) == 'window-display']
+            );
+
             //Tasks & Projects — team-wide daily + weekly tasks + longer-running
             //projects with contributor credit. Open to every employee, no
             //permission gate (mirrors Customer Wants' convention).
