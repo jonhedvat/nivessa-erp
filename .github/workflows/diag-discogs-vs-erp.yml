@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $u = App\User::find(8); foreach (['/home', '/website-orders', '/website-orders/next', '/pos/create', '/pos', '/products', '/customer-pickups', '/tasks', '/my-tasks', '/purchases', '/contacts/customers'] as $path) { Auth::setUser($u); $t = microtime(true); try { $r = app(Illuminate\Contracts\Http\Kernel::class)->handle(Illuminate\Http\Request::create($path, 'GET')); $c = $r->getStatusCode(); $loc = $r->headers->get('Location'); } catch (\Throwable $e) { $c = 'ERR ' . substr($e->getMessage(), 0, 80); $loc = ''; } echo 'PAGE ' . str_pad($path, 22) . ' ' . $c . ' ' . round(microtime(true) - $t, 2) . 's ' . ($loc ? '-> ' . $loc : '') . "\n"; }
+            $u = App\User::find(8); foreach (['/website-orders', '/website-orders', '/website-orders?tab=to_ship', '/website-orders/next', '/home'] as $path) { Auth::setUser($u); $t = microtime(true); try { $r = app(Illuminate\Contracts\Http\Kernel::class)->handle(Illuminate\Http\Request::create($path, 'GET')); $c = $r->getStatusCode(); $loc = $r->headers->get('Location'); } catch (\Throwable $e) { $c = 'ERR ' . substr($e->getMessage(), 0, 80); $loc = ''; } echo 'PAGE ' . str_pad($path, 22) . ' ' . $c . ' ' . round(microtime(true) - $t, 2) . 's ' . ($loc ? '-> ' . $loc : '') . "\n"; }
             PHP
             echo "=== done ==="
