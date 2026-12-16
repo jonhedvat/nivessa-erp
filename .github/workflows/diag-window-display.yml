@@ -1,0 +1,60 @@
+# READ-ONLY: discovery + checks for the /window-display page (sealed vinyl /
+# CD top sellers in stock per store) and Manolo's weekly window task.
+name: Diag window display
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Read-only tinker
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            git log -1 --format='%h %s'
+            php artisan tinker --no-ansi <<'PHP'
+            foreach (DB::table('categories')->where('business_id',1)->where('parent_id',0)->whereNull('deleted_at')->where(function($q){ $q->where('name','like','%vinyl%')->orWhere('name','like','%CD%'); })->get(['id','name']) as $c) { echo "CAT {$c->id} {$c->name}\n"; }
+            foreach (DB::table('business_locations')->where('business_id',1)->get(['id','name']) as $l) { echo "LOC {$l->id} {$l->name}\n"; }
+            foreach (DB::table('users')->where('first_name','like','%manol%')->orWhere('last_name','like','%manol%')->get(['id','first_name','last_name','status','allow_login','home_store','phone']) as $u) { echo "USER {$u->id} {$u->first_name} {$u->last_name} status={$u->status} login={$u->allow_login} home={$u->home_store}\n"; }
+            foreach (DB::table('users')->where('business_id',1)->where('first_name','like','jon%')->get(['id','first_name','last_name','status']) as $u) { echo "JON {$u->id} {$u->first_name} {$u->last_name} {$u->status}\n"; }
+            echo implode(',', Schema::getColumnListing('products')) . "\n";
+            echo implode(',', Schema::getColumnListing('weekly_tasks')) . "\n";
+            foreach (DB::table('weekly_tasks')->where('title','like','%window%')->get(['id','title','store','repeat_weekly','task_type']) as $t) { echo "EXISTING {$t->id} {$t->title} {$t->store}\n"; }
+            echo 'products with image: ' . DB::table('products')->where('business_id',1)->where('category_id',55)->whereNotNull('image')->where('image','!=','')->count() . ' of ' . DB::table('products')->where('business_id',1)->where('category_id',55)->count() . "\n";
+            PHP
+            echo "=== done ==="
