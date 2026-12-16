@@ -1,4 +1,4 @@
-# READ-ONLY: Discogs/warehouse counts (Sarah 12/16). Now: how many unpriced records are in the ERP, by location.
+# READ-ONLY: Discogs/warehouse counts (Sarah 12/16). Now: weekly/monthly shipped orders (fulfillment-counts).
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,13 +41,10 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $locs = DB::table('business_locations')->where('business_id', 1)->pluck('name', 'id')->all();
-            $q = DB::table('products as p')->leftJoin('variations as va', 'va.product_id', '=', 'p.id')->where('p.business_id', 1)->where('p.is_inactive', 0)->where('p.not_for_selling', 1);
-            echo "UNPRICED (not for sale, waiting on Price New Buys): products=" . (clone $q)->distinct()->count('p.id') . "\n";
-            foreach ((clone $q)->leftJoin('variation_location_details as v', 'v.variation_id', '=', 'va.id')->where('v.qty_available', '>', 0)->select('v.location_id', DB::raw('COUNT(DISTINCT p.id) n'), DB::raw('SUM(v.qty_available) c'))->groupBy('v.location_id')->get() as $r) echo "  in stock at " . ($locs[$r->location_id] ?? $r->location_id) . ": products={$r->n} copies={$r->c}\n";
-            $z = DB::table('variation_location_details as v')->join('variations as va', 'va.id', '=', 'v.variation_id')->join('products as p', 'p.id', '=', 'va.product_id')->where('p.business_id', 1)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)->where(function ($w) { $w->whereNull('va.sell_price_inc_tax')->orWhere('va.sell_price_inc_tax', '<=', 0); });
-            foreach ((clone $z)->select('v.location_id', DB::raw('COUNT(DISTINCT p.id) n'))->groupBy('v.location_id')->get() as $r) echo "PRICE \$0 in stock at " . ($locs[$r->location_id] ?? $r->location_id) . ": products={$r->n}\n";
-            foreach (DB::table('products')->where('business_id', 1)->where('is_inactive', 0)->where('not_for_selling', 1)->select(DB::raw("DATE_FORMAT(created_at, '%Y-%m') m"), DB::raw('COUNT(*) n'))->groupBy('m')->orderByDesc('m')->limit(8)->get() as $r) echo "  unpriced created {$r->m}: {$r->n}\n";
-            echo "with Discogs release id: " . (clone $q)->whereNotNull('p.discogs_release_id')->where('p.discogs_release_id', '>', 0)->distinct()->count('p.id') . "\n";
+            $base = rtrim((string) config('nivessa.website_api_url', 'https://nivessa.com'), '/'); $key = trim((string) config('nivessa.website_api_key', ''));
+            $get = function ($a, $b) use ($base, $key) { $ch = curl_init($base . '/api/v1/admin/fulfillment-counts?start_date=' . $a . '&end_date=' . $b); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['X-API-Key: ' . $key]]); $r = json_decode((string) curl_exec($ch), true); curl_close($ch); return $r; };
+            $m = Carbon\Carbon::now('America/Los_Angeles')->startOfWeek();
+            for ($i = 20; $i >= 0; $i--) { $a = $m->copy()->subWeeks($i); $b = $a->copy()->addDays(6); $r = $get($a->toDateString(), $b->toDateString()); echo "WEEK " . $a->format('m/d/y') . " shipped=" . ($r['shipped_orders'] ?? '?') . " picked=" . ($r['picked_items'] ?? '?') . "\n"; }
+            foreach (['2025-11-01' => '2025-11-30', '2025-12-01' => '2025-12-31', '2026-01-01' => '2026-01-31', '2026-03-01' => '2026-03-31', '2026-06-01' => '2026-06-30', '2026-09-01' => '2026-09-30', '2026-10-01' => '2026-10-31', '2026-11-01' => '2026-11-30'] as $a => $b) { $r = $get($a, $b); echo "MONTH $a shipped=" . ($r['shipped_orders'] ?? '?') . "\n"; }
             PHP
             echo "=== done ==="
