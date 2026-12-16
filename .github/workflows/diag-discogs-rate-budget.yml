@@ -74,6 +74,7 @@ jobs:
             <?php
             $s = (new \App\Utils\BusinessUtil())->getApiSettings(\DB::table('business')->value('id'))['discogs'] ?? [];
             $t = trim($s['token'] ?? '') ?: trim($s['user_token'] ?? '');
+            \Cache::put('discogs-interactive-until', time() + 200, 260); sleep(65);
             for ($i = 0; $i < 3; $i++) {
               $h = [];
               $ch = curl_init('https://api.discogs.com/releases/1');
