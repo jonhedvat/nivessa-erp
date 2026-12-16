@@ -41,10 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $c = app(App\Http\Controllers\WebsiteOrdersController::class); $f = function ($p) { return $this->websiteApi('GET', $p, null, 25); }; $r = Closure::bind($f, $c, get_class($c))('/erp/orders/console?limit=300&includeArchived=1&payment_status=completed');
-            $o = $r['orders'] ?? ($r['data']['orders'] ?? ($r['data'] ?? [])); echo "keys: " . implode(',', array_keys((array) $r)) . " count=" . count((array) $o) . "\n";
-            $by = []; $newest = []; foreach ((array) $o as $x) { $src = $x['source'] ?? '?'; $st = $x['discogs_status'] ?? ($x['status'] ?? '?'); $by["$src|$st"] = ($by["$src|$st"] ?? 0) + 1; $d = $x['order_date'] ?? ($x['createdAt'] ?? ''); if ($d > ($newest[$src] ?? '')) $newest[$src] = $d; }
-            ksort($by); foreach ($by as $k => $n) echo "ORDERS $k: $n\n"; foreach ($newest as $k => $d) echo "NEWEST $k: $d\n";
-            if ($o) echo "SAMPLE keys: " . implode(',', array_slice(array_keys((array) reset($o)), 0, 40)) . "\n";
+            Auth::loginUsingId(8); $t = microtime(true); try { $v = app(App\Http\Controllers\WebsiteOrdersController::class)->index(request()); $h = is_object($v) && method_exists($v, 'render') ? $v->render() : (string) $v; echo "RENDER ok " . round(microtime(true) - $t, 1) . "s bytes=" . strlen($h) . " couldnt_reach=" . (int) (stripos($h, "reach the website") !== false) . "\n"; } catch (\Throwable $e) { echo "RENDER FAIL " . $e->getMessage() . "\n"; }
             PHP
             echo "=== done ==="
