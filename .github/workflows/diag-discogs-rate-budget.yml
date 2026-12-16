@@ -62,6 +62,10 @@ jobs:
             sleep(20);
             for ($i = 0; $i < 9; $i++) { $probe(); sleep(10); }
             PHP
+            echo "=== stop daytime street-date run (Sarah 12/16: overnight only) ==="
+            P=$(ps -eo pid,args | awk '$2 ~ /php/ && /[b]ackfill-street-dates/ {print $1}'); echo "pids: ${P:-none}"; [ -n "$P" ] && kill $P
+            P=$(ps -eo pid,args | awk '$2 ~ /php/ && /[g]enres:discogs-check/ {print $1}'); echo "genre pids: ${P:-none}"; [ -n "$P" ] && kill $P
+            sleep 70
             echo "=== sockets to discogs (all states) ==="
             IPS=$(getent ahosts api.discogs.com | awk '{print $1}' | sort -u)
             for n in 1 2 3; do for ip in $IPS; do ss -tan | grep -F "$ip"; done | awk '{print $1}' | sort | uniq -c; echo "-- $n"; sleep 3; done
