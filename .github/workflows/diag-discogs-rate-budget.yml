@@ -58,10 +58,14 @@ jobs:
               curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
               fwrite(STDOUT, date('H:i:s') . " http=$code used=" . ($h['x-discogs-ratelimit-used'] ?? '?') . ' remaining=' . ($h['x-discogs-ratelimit-remaining'] ?? '?') . "\n");
             };
-            fwrite(STDOUT, "ERP jobs paused; waiting 70s for them to step aside\n");
-            sleep(70);
+            fwrite(STDOUT, "ERP jobs paused; waiting 20s for them to step aside\n");
+            sleep(20);
             for ($i = 0; $i < 9; $i++) { $probe(); sleep(10); }
             PHP
+            echo "=== stop running discogs-inventory-sync (Sarah 12/16) ==="
+            pgrep -af "discogs-inventory-sync" | grep -v pgrep | cut -c1-120
+            pkill -f "artisan nivessa:discogs-inventory-sync" && echo "killed" || echo "none running"
+            sleep 2; pgrep -af "discogs-inventory-sync" | grep -v pgrep | cut -c1-120
             echo "=== ERP processes now ==="
             ps -eo pid,etime,args | grep -E "artisan" | grep -v grep | grep -vi "schedule:run\|warm" | cut -c1-160
             php artisan tinker --no-ansi <<'T' 2>&1 | grep -E "http=|paused" | sed -E "$RED"
