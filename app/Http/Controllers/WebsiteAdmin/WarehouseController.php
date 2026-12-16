@@ -185,6 +185,7 @@ class WarehouseController extends Controller
 
         $resp = WebsiteBridge::admin('GET', '/warehouse/orders?' . http_build_query($params), null, 30);
         $quick = WebsiteBridge::admin('GET', '/warehouse/analytics/quick-metrics');
+        $stuckResp = WebsiteBridge::admin('GET', '/warehouse/packer-view?' . http_build_query(['stuck' => 1, 'older_than_days' => 1]), null, 30);
         $error = ($resp['success'] ?? false) ? null : ($resp['message'] ?? 'Could not load orders.');
         $orders = $resp['orders'] ?? [];
 
@@ -228,6 +229,7 @@ class WarehouseController extends Controller
             'dir' => $dir === -1 ? 'desc' : 'asc',
             'zones' => self::allZones(),
             'discogsStatuses' => self::DISCOGS_STATUSES,
+            'stuckCount' => ($stuckResp['success'] ?? false) ? (int) ($stuckResp['summary']['issues'] ?? 0) : null,
         ]);
     }
 
@@ -278,6 +280,8 @@ class WarehouseController extends Controller
                 $grouped[$z] = $items;
             }
         }
+        $stuck = self::stuckCantFind();
+        $copies = self::otherCopies(array_merge([], ...array_values($grouped)), $erp);
         $summary = $resp['summary'] ?? null;
         $shown = array_sum(array_map('count', $grouped));
         return view('website_admin.warehouse.packer', [
@@ -290,7 +294,165 @@ class WarehouseController extends Controller
             'hasMore' => $summary && ($page * 100) < (int) ($summary['total_items'] ?? 0) && $shown >= 100,
             'zones' => self::allZones(),
             'erp' => $erp,
+            'copies' => $copies,
+            'stuck' => $stuck,
         ]);
+    }
+
+    /**
+     * "Stuck: Can't Find" (Jon 12/15): lines marked Can't Find on orders
+     * that are not shipped, cancelled or refunded and are more than a day
+     * old, oldest first, with where else the ERP has a copy. Read only.
+     */
+    public static function stuckCantFind(): array
+    {
+        $resp = WebsiteBridge::admin('GET', '/warehouse/packer-view?' . http_build_query(['stuck' => 1, 'older_than_days' => 1]), null, 30);
+        if (!($resp['success'] ?? false)) {
+            return ['error' => $resp['message'] ?? 'Could not load stuck orders.', 'items' => [], 'erp' => [], 'copies' => []];
+        }
+        $items = array_merge([], ...array_values($resp['groupedByZone'] ?? []));
+        usort($items, fn($a, $b) => (strtotime($a['order_date'] ?? '') ?: 0) <=> (strtotime($b['order_date'] ?? '') ?: 0));
+        $erp = self::erpInfo($items);
+        return ['error' => null, 'items' => $items, 'erp' => $erp, 'copies' => self::otherCopies($items, $erp)];
+    }
+
+    /**
+     * Where else the ERP has each line (Jon 12/15), keyed by item _id:
+     *  own    = the line's own store: ERP qty + last shelf count there
+     *  others = every other location with qty > 0 for the same product, plus
+     *           other active products with the same title (same name and
+     *           artist, or same SKU) at any location, each with its section
+     *           (Category > Subcategory, or the kallax at Discogs Warehouse)
+     *           and the last shelf count at that location.
+     * Shelf counts come from the reorder sidecar (counts["loc:product"]).
+     */
+    public static function otherCopies(array $items, array $erp): array
+    {
+        $pids = [];
+        foreach ($items as $it) {
+            $pid = (int) ($erp[(string) ($it['_id'] ?? '')]['product_id'] ?? 0);
+            if ($pid) $pids[$pid] = true;
+        }
+        if (!$pids) return [];
+        try {
+            $bid = (int) request()->session()->get('user.business_id');
+            $locs = DB::table('business_locations')->when($bid, fn($q) => $q->where('business_id', $bid))->pluck('name', 'id')->all();
+            $cols = ['p.id', 'p.name', 'p.artist', 'p.sku', 'p.bin_position', 'p.listing_location', 'c.name as category', 'sc.name as subcategory'];
+            $prodQ = fn() => DB::table('products as p')
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+                ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
+                ->when($bid, fn($q) => $q->where('p.business_id', $bid));
+            $base = $prodQ()->whereIn('p.id', array_keys($pids))->get($cols)->keyBy('id');
+
+            // Same-title twins: same name (indexed) then same artist, or same SKU.
+            $names = $skus = [];
+            foreach ($base as $b) {
+                if (trim((string) $b->name) !== '') $names[] = (string) $b->name;
+                if (strlen(trim((string) $b->sku)) >= 6) $skus[] = (string) $b->sku;
+            }
+            $cands = collect();
+            if ($names || $skus) {
+                $cands = $prodQ()->where('p.is_inactive', 0)->whereNotIn('p.id', array_keys($pids))
+                    ->where(function ($q) use ($names, $skus) {
+                        $q->whereRaw('1 = 0');
+                        if ($names) $q->orWhereIn('p.name', array_values(array_unique($names)));
+                        if ($skus) $q->orWhereIn('p.sku', array_values(array_unique($skus)));
+                    })->limit(3000)->get($cols);
+            }
+            $norm = fn($v) => mb_strtolower(trim((string) $v));
+            $twins = [];
+            foreach ($base as $b) {
+                foreach ($cands as $c) {
+                    $sameSku = strlen(trim((string) $b->sku)) >= 6 && (string) $c->sku === (string) $b->sku;
+                    $sameTitle = $norm($c->name) === $norm($b->name) && $norm($c->artist) === $norm($b->artist);
+                    if ($sameSku || $sameTitle) $twins[(int) $b->id][(int) $c->id] = $c;
+                }
+            }
+            $allIds = array_keys($pids);
+            foreach ($twins as $t) $allIds = array_merge($allIds, array_keys($t));
+            $stock = [];
+            foreach (array_chunk(array_values(array_unique($allIds)), 2000) as $chunk) {
+                foreach (DB::table('variation_location_details')->whereIn('product_id', $chunk)
+                    ->groupBy('product_id', 'location_id')
+                    ->select('product_id', 'location_id', DB::raw('SUM(qty_available) as q'))->get() as $r) {
+                    $stock[(int) $r->product_id][(int) $r->location_id] = (float) $r->q;
+                }
+            }
+            static $countsCache = null;
+            $counts = $countsCache ?? ($countsCache = $bid ? (app(\App\Services\ReorderService::class)->loadState($bid)['counts'] ?? []) : []);
+        } catch (\Throwable $e) {
+            \Log::warning('Packer other copies lookup failed: ' . $e->getMessage());
+            return [];
+        }
+
+        $locFor = function (?string $store) use ($locs) {
+            foreach ($locs as $id => $n) {
+                $l = strtolower((string) $n);
+                if ($store === 'Pico' && strpos($l, 'pico') !== false) return (int) $id;
+                if ($store === 'Hollywood' && strpos($l, 'hollywood') !== false && strpos($l, 'warehouse') === false && strpos($l, 'discogs') === false) return (int) $id;
+                if ($store === 'Warehouse' && strpos($l, 'discogs') !== false) return (int) $id;
+            }
+            return null;
+        };
+        $countAt = function (int $loc, int $pid) use ($counts) {
+            $c = $counts[$loc . ':' . $pid] ?? null;
+            if (!is_array($c) || !isset($c['qty'])) return null;
+            return [
+                'qty' => (int) $c['qty'],
+                'at' => $c['at'] ?? null,
+                'by' => (string) ($c['by'] ?? ''),
+                'bin' => (string) ($c['bin'] ?? ''),
+                'last_here' => is_array($c['last_here'] ?? null) ? $c['last_here'] : null,
+            ];
+        };
+        $where = function ($p, int $loc) use ($locs) {
+            $isDg = stripos((string) ($locs[$loc] ?? ''), 'discogs') !== false;
+            $kallax = trim((string) ($p->listing_location ?? ''));
+            if ($isDg && $kallax !== '') return 'Kallax ' . $kallax;
+            $sec = implode(' › ', array_filter([trim((string) ($p->category ?? '')), trim((string) ($p->subcategory ?? ''))]));
+            $bin = trim((string) ($p->bin_position ?? ''));
+            return trim($sec . ($bin !== '' ? ' · Bin ' . $bin : ''), ' ·') ?: 'No section';
+        };
+
+        $out = [];
+        foreach ($items as $it) {
+            $iid = (string) ($it['_id'] ?? '');
+            $pid = (int) ($erp[$iid]['product_id'] ?? 0);
+            if (!$pid || !isset($base[$pid])) continue;
+            $loc = self::effectiveLocation($it);
+            $store = ($loc['store'] ?? null) ?: (!empty($loc['zone']) ? self::inferStore((string) $loc['zone']) : null);
+            $ownLoc = $locFor($store);
+            $own = $ownLoc ? [
+                'loc' => (string) $locs[$ownLoc],
+                'qty' => (int) round($stock[$pid][$ownLoc] ?? 0),
+                'count' => $countAt($ownLoc, $pid),
+            ] : null;
+            $others = [];
+            foreach (($stock[$pid] ?? []) as $l => $q) {
+                if ($l === $ownLoc || $q <= 0 || !isset($locs[$l])) continue;
+                $others[] = ['loc' => (string) $locs[$l], 'qty' => (int) round($q), 'where' => $where($base[$pid], $l), 'twin' => null, 'count' => $countAt($l, $pid)];
+            }
+            foreach (($twins[$pid] ?? []) as $tid => $t) {
+                foreach (($stock[$tid] ?? []) as $l => $q) {
+                    if ($q <= 0 || !isset($locs[$l])) continue;
+                    $others[] = ['loc' => (string) $locs[$l], 'qty' => (int) round($q), 'where' => $where($t, $l), 'twin' => $tid, 'count' => $countAt($l, $tid)];
+                }
+            }
+            $out[$iid] = ['own' => $own, 'others' => $others];
+        }
+        return $out;
+    }
+
+    /** "Counted 0 on 11/19 by Zakary" (+ "last seen 11/2" when that count was 0). */
+    public static function countLine(?array $c): string
+    {
+        if (!$c) return 'never shelf-counted';
+        $d = fn($at) => $at ? \Carbon\Carbon::parse($at)->format('n/j') : '?';
+        $s = 'counted ' . $c['qty'] . ' on ' . $d($c['at']) . ($c['by'] !== '' ? ' by ' . $c['by'] : '');
+        if ($c['qty'] === 0 && !empty($c['last_here']['at'])) {
+            $s .= ' (last seen ' . $d($c['last_here']['at']) . (!empty($c['last_here']['by']) ? ' by ' . $c['last_here']['by'] : '') . ')';
+        }
+        return $s;
     }
 
     /** Packer note on one line ("moved to HW", "sold this morning"). JSON. Empty text clears it. */
@@ -393,6 +555,7 @@ class WarehouseController extends Controller
                 'category' => ($p->category ?? null) ?: (($it['web_category'] ?? null) ?: null),
                 'subcategory' => ($p->category ?? null) ? ($p->subcategory ?? null) : (($it['web_genre'] ?? null) ?: null),
                 'bin' => $p ? trim((string) ($p->bin_position ?: $p->listing_location)) : '',
+                'product_id' => $p ? (int) $p->id : null,
             ];
         }
         return $out;

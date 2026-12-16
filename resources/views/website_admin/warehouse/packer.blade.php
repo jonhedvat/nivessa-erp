@@ -73,6 +73,8 @@
 
   @include('website_admin.warehouse._nav')
 
+  @include('website_admin.warehouse._stuck', ['stuck' => $stuck])
+
   <div class="wh-filters">
     <div class="wh-field">
       <label>Store</label>
@@ -179,6 +181,9 @@
                 @if(($it['cover_type'] ?? '') === 'generic')<span class="wh-pill yellow">Generic cover</span>@endif
               </div>
               @if(!empty($it['picking_notes']))<div class="pk-meta">Note: {{ $it['picking_notes'] }}</div>@endif
+              @if($ps !== 'Picked' && isset($copies[(string) ($it['_id'] ?? '')]))
+                @include('website_admin.warehouse._copies', ['cp' => $copies[(string) ($it['_id'] ?? '')]])
+              @endif
               @php
                 $pn = trim((string) ($it['packer_note']['text'] ?? ''));
                 $pnBy = $it['packer_note']['by'] ?? '';

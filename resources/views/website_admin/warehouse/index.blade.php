@@ -38,6 +38,10 @@
 
   @include('website_admin.warehouse._nav')
 
+  @if(!empty($stuckCount))
+    <a href="{{ route('wa.warehouse.packer') }}#stuck" class="wh-note err" style="display:block; text-decoration:none; font-weight:700; margin-bottom:14px;">Stuck: Can't Find: {{ $stuckCount }} {{ $stuckCount === 1 ? 'item' : 'items' }} more than 1 day old. Open the list with other copies in the ERP</a>
+  @endif
+
   @if($quick)
     <div class="wh-stats">
       <div class="wh-stat"><div class="l">Pending Orders</div><div class="v">{{ $quick['pendingOrders'] ?? 0 }}</div><div class="h">Not started yet</div></div>

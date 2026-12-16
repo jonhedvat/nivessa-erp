@@ -1,0 +1,84 @@
+# READ-ONLY test: renders the warehouse Packer View and Orders page as a
+# logged-in employee, prints the "other copies" lookup for sample products
+# and the "Stuck: Can't Find" list. Changes nothing.
+name: Test warehouse packer render
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Render packer view + other copies (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+            $_SERVER['HTTP_USER_AGENT'] = 'test-harness';
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $_SERVER['HTTP_HOST'] = 'playlist.nivessa.com';
+            $_SERVER['SERVER_NAME'] = 'playlist.nivessa.com';
+            $u = App\User::where('business_id',1)->where('status','active')->where('allow_login',1)->orderBy('id')->first();
+            Auth::loginUsingId($u->id);
+            request()->setLaravelSession(app('session.store'));
+            app('session.store')->start();
+            (new App\Http\Middleware\SetSessionData())->handle(request(), function ($r) { return $r; });
+            $W = App\Http\Controllers\WebsiteAdmin\WarehouseController::class;
+            foreach ([[169161, 'Pico'], [153812, 'Pico'], [153812, 'Hollywood']] as [$pid, $store]) {
+              $it = ['_id' => 'test' . $pid . $store, 'pos_product_id' => $pid, 'name' => 'test', 'location' => ['store' => $store]];
+              $erp = $W::erpInfo([$it]); $c = $W::otherCopies([$it], $erp);
+              $x = $c[$it['_id']] ?? null;
+              echo "== product $pid, line at $store ==\n";
+              if (!$x) { echo "  NO RESULT\n"; continue; }
+              if ($x['own']) echo "  OWN: {$x['own']['loc']} ERP {$x['own']['qty']}, " . $W::countLine($x['own']['count']) . "\n";
+              foreach ($x['others'] as $o) echo "  OTHER: {$o['loc']} x{$o['qty']} | {$o['where']}" . ($o['twin'] ? " | twin #{$o['twin']}" : '') . " | " . $W::countLine($o['count']) . "\n";
+              if (!$x['others']) echo "  OTHER: none\n";
+            }
+            $t0 = microtime(true);
+            try { $html = app($W)->packer(request())->render(); echo "PACKER RENDER: PASS (" . strlen($html) . " bytes, " . round(microtime(true) - $t0, 2) . "s)\n"; echo (strpos($html, "Stuck: Can&#039;t Find") !== false || strpos($html, "Stuck: Can't Find") !== false ? "stuck list present: PASS\n" : "stuck list present: FAIL\n"); echo "other-copies boxes: " . substr_count($html, 'class="pk-copies"') . "\n"; } catch (\Throwable $e) { echo "PACKER RENDER: FAIL - " . get_class($e) . ": " . $e->getMessage() . " at " . $e->getFile() . ":" . $e->getLine() . "\n"; }
+            try { $html2 = app($W)->index(request())->render(); echo "INDEX RENDER: PASS (" . strlen($html2) . " bytes)\n"; } catch (\Throwable $e) { echo "INDEX RENDER: FAIL - " . get_class($e) . ": " . $e->getMessage() . " at " . $e->getFile() . ":" . $e->getLine() . "\n"; }
+            $s = $W::stuckCantFind();
+            echo "STUCK: error=" . ($s['error'] ?? 'none') . " items=" . count($s['items']) . "\n";
+            foreach ($s['items'] as $i) {
+              $id = (string) $i['_id']; $e = $s['erp'][$id] ?? []; $cp = $s['copies'][$id] ?? null;
+              echo "  " . substr((string) ($i['order_date'] ?? ''), 0, 10) . " " . ($i['order_number'] ?? '') . " " . ($i['order_source'] ?? '') . " | " . ($e['artist'] ?? '') . " - " . ($e['album'] ?? '') . " | pid " . ($e['product_id'] ?? '-') . " | zone " . ($i['zone'] ?? '-');
+              echo " | own: " . ($cp && $cp['own'] ? $cp['own']['loc'] . ' ' . $cp['own']['qty'] . ', ' . $W::countLine($cp['own']['count']) : '-');
+              echo " | others: " . ($cp ? implode('; ', array_map(fn($o) => $o['loc'] . ' x' . $o['qty'] . ' ' . $o['where'], $cp['others'])) : 'n/a') . "\n";
+            }
+            PHP
+            echo "=== done ==="
