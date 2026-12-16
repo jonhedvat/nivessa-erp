@@ -51,14 +51,14 @@ jobs:
             cat > /tmp/rel_lookup.php <<'PHP'
             <?php
             $rel = (int) getenv('REL');
-            $ps = \DB::table('products')->where('discogs_release_id', $rel)->whereNull('deleted_at')->get(['id','name','sku','discogs_listing_id','listing_location','condition','updated_at']);
+            $ps = \DB::table('products')->where('discogs_release_id', $rel)->get(['id','name','sku','discogs_listing_id','listing_location','updated_at']);
             echo "OUT products for release $rel: " . count($ps) . "\n";
             foreach ($ps as $p) {
-              echo "OUT #{$p->id} {$p->name} sku={$p->sku} listing={$p->discogs_listing_id} loc={$p->listing_location} cond={$p->condition} upd={$p->updated_at}\n";
+              echo "OUT #{$p->id} {$p->name} sku={$p->sku} listing={$p->discogs_listing_id} loc={$p->listing_location} upd={$p->updated_at}\n";
               foreach (\DB::table('variation_location_details as v')->join('business_locations as l','l.id','=','v.location_id')->where('v.product_id',$p->id)->get(['l.id','l.name','v.qty_available']) as $r) echo "OUT    {$r->name} (loc {$r->id}): {$r->qty_available}\n";
             }
             PHP
-            php artisan tinker --no-ansi <<'T' 2>&1 | grep OUT
+            php artisan tinker --no-ansi <<'T' 2>&1 | tail -25 | cut -c1-300
             require '/tmp/rel_lookup.php';
             T
             rm -f /tmp/rel_lookup.php
