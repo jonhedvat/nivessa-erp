@@ -65,7 +65,7 @@
     @endphp
     <div class="as-toolbar">
         <div class="as-tools">
-            <a href="{{ action('TaskController@create') }}" class="as-btn"><i class="fa fa-plus"></i> Add task</a>
+            <a href="{{ action('TaskController@create') }}{{ $store === 'admin' ? '?store=admin' : '' }}" class="as-btn"><i class="fa fa-plus"></i> Add task</a>
             @include('tasks.partials.asana_view_toggle')
         </div>
         <form method="GET" action="{{ action('TaskController@index') }}" class="as-tools">
@@ -77,6 +77,9 @@
                     @foreach($storeLabels as $key => $label)
                         <option value="{{ $key }}" @if($store === $key) selected @endif>{{ $label }}</option>
                     @endforeach
+                    @if(\App\Http\Controllers\TaskController::canSeeAdminBoard())
+                        <option value="admin" @if($store === 'admin') selected @endif>Admin</option>
+                    @endif
                 </select>
             @elseif($store)
                 <input type="hidden" name="store" value="{{ $store }}">

@@ -118,6 +118,9 @@
                 @foreach($storeLabels as $key => $label)
                     <option value="{{ $key }}" @if(($task->store ?? '')===$key) selected @endif>{{ $label }}</option>
                 @endforeach
+                @if(\App\Http\Controllers\TaskController::canSeeAdminBoard())
+                    <option value="admin" @if(($task->store ?? '') === 'admin' || (empty($task) && request('store') === 'admin')) selected @endif>Admin (not a store)</option>
+                @endif
             </select>
         </div>
     </div>

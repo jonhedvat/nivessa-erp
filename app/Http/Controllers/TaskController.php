@@ -96,6 +96,29 @@ class TaskController extends Controller
             ->all();
     }
 
+    /** Admin Tasks board: back-office work that isn't tied to a store. Admins and owners only. */
+    const ADMIN_BOARD = 'admin';
+
+    public static function canSeeAdminBoard()
+    {
+        $u = auth()->user();
+        if (!$u) {
+            return false;
+        }
+        return $u->hasRole('Admin#' . $u->business_id)
+            || in_array(strtolower(trim((string) $u->email)), TeamProgressController::OWNER_EMAILS, true);
+    }
+
+    /** Allowed values for a task's store field, including the admin board when permitted. */
+    private function storeRule()
+    {
+        $keys = array_keys($this->availableStores());
+        if (self::canSeeAdminBoard()) {
+            $keys[] = self::ADMIN_BOARD;
+        }
+        return 'nullable|in:' . implode(',', $keys);
+    }
+
     private function isAdmin()
     {
         return $this->businessUtil->is_admin(auth()->user());
@@ -428,6 +451,9 @@ class TaskController extends Controller
         $assignedToMe = !empty($request->input('assigned_to_me'));
         $storeLabels = $this->availableStores();
         $store = $this->resolveStore($request, $storeLabels);
+        if ($request->input('store') === self::ADMIN_BOARD && self::canSeeAdminBoard()) {
+            $store = self::ADMIN_BOARD;
+        }
         $search = trim((string) $request->input('q', ''));
 
         $query = WeeklyTask::with(['creator', 'startedBy', 'completedBy', 'assignees', 'notes.author'])
@@ -465,11 +491,18 @@ class TaskController extends Controller
                 $q->where('users.id', $userId);
             });
         }
-        if (!empty($store)) {
+        if ($store === self::ADMIN_BOARD) {
+            $query->where('store', self::ADMIN_BOARD);
+        } elseif (!empty($store)) {
             // A store-specific view includes that store's tasks plus any
             // company-wide (store = null) task, but not the other store's.
             $query->where(function ($q) use ($store) {
                 $q->where('store', $store)->orWhereNull('store');
+            });
+        } else {
+            // All Tasks is the store work; admin tasks live on their own board.
+            $query->where(function ($q) {
+                $q->whereNull('store')->orWhere('store', '!=', self::ADMIN_BOARD);
             });
         }
 
@@ -800,7 +833,7 @@ class TaskController extends Controller
             'task_type' => 'required|in:daily,weekly',
             'repeat_daily' => 'nullable|boolean',
             'repeat_weekly' => 'nullable|boolean',
-            'store' => 'nullable|in:' . implode(',', array_keys($this->availableStores())),
+            'store' => $this->storeRule(),
             'priority' => 'required|in:' . implode(',', array_keys(self::PRIORITY_LABELS)),
             'requires_photo' => 'nullable|boolean',
             'due_time' => 'nullable|date_format:H:i',
@@ -929,7 +962,7 @@ class TaskController extends Controller
             'repeat_daily' => 'nullable|boolean',
             'repeat_weekly' => 'nullable|boolean',
             'status' => 'required|in:not_started,in_progress,complete',
-            'store' => 'nullable|in:' . implode(',', array_keys($this->availableStores())),
+            'store' => $this->storeRule(),
             'priority' => 'required|in:' . implode(',', array_keys(self::PRIORITY_LABELS)),
             'requires_photo' => 'nullable|boolean',
             'photo_confirmed' => 'nullable|boolean',

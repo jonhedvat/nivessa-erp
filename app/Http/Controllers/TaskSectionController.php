@@ -19,7 +19,7 @@ class TaskSectionController extends Controller
         $business_id = $request->session()->get('user.business_id');
         $data = $request->validate([
             'name' => 'required|string|max:120',
-            'store' => 'nullable|in:hollywood,pico',
+            'store' => 'nullable|in:hollywood,pico,admin',
         ]);
         $section = TaskSection::create([
             'business_id' => $business_id,
