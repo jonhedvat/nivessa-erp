@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $u = App\User::find(8); Auth::setUser($u); app('session.store')->put('user.business_id', $u->business_id); $q = Illuminate\Http\Request::create('/reports/underpriced-sealed', 'GET'); $q->setLaravelSession(app('session.store')); $v = app(App\Http\Controllers\UnderpricedSealedReportController::class)->index($q, app(App\Services\UnderpricedSealedService::class)); $rows = $v->getData()['rows']; $c = []; foreach ($rows as $r) { $k = $r['priced_by'] ?? ''; $c[$k] = ($c[$k] ?? 0) + 1; } arsort($c); echo "PRICED rows=" . count($rows) . " render=" . strlen($v->render()) . " " . json_encode($c) . "\n";
+            $u = App\User::find(8); Auth::setUser($u); app('session.store')->put('user.business_id', $u->business_id); $q = Illuminate\Http\Request::create('/reports/underpriced-sealed', 'GET'); $q->setLaravelSession(app('session.store')); $v = app(App\Http\Controllers\UnderpricedSealedReportController::class)->index($q, app(App\Services\UnderpricedSealedService::class)); $rows = $v->getData()['rows']; $c = []; foreach ($rows as $r) { $k = $r['priced_by'] ?? ''; $c[$k] = ($c[$k] ?? 0) + 1; } $dates = array_slice(array_column($rows, "priced_at"), 0, 5); echo "DATES " . json_encode($dates) . "\n"; arsort($c); echo "PRICED rows=" . count($rows) . " render=" . strlen($v->render()) . " " . json_encode($c) . "\n";
             PHP
             echo "=== done ==="
