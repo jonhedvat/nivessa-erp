@@ -9126,14 +9126,50 @@ class ReportController extends Controller
     {
         $this->ensureAdminOnlyReportAccess();
         $tabs = [
-            'pl' => ['P&L', '/reports/profit-loss'],
+            'sabina' => ['P&L (Sabina)', null],
+            'pl' => ['Sales P&L', '/reports/profit-loss'],
             'cash' => ['Cash flow', '/reports/cash-flow'],
             'channel' => ['Profit by channel', '/reports/channel-profit'],
             'lfl' => ['Like-for-like sales', '/reports/lfl-sales'],
             'expenses' => ['Expenses', '/reports/expense-report'],
         ];
-        $tab = array_key_exists((string) $request->query('tab'), $tabs) ? (string) $request->query('tab') : 'pl';
-        return view('report.accounting_hub', compact('tabs', 'tab'));
+        $tab = array_key_exists((string) $request->query('tab'), $tabs) ? (string) $request->query('tab') : 'sabina';
+        $pnl = $tab === 'sabina' ? $this->sabinaPnl() : null;
+        return view('report.accounting_hub', compact('tabs', 'tab', 'pnl'));
+    }
+
+    /** Sabina's P&L layout (resources/data/sabina_pnl_2026.json) with her subtotals and plain-English insights. */
+    protected function sabinaPnl(): array
+    {
+        $d = json_decode((string) @file_get_contents(resource_path('data/sabina_pnl_2026.json')), true) ?: [];
+        $n = count($d['months'] ?? []);
+        $sum = function (array $rows) use ($n) { $o = array_fill(0, $n, 0.0); foreach ($rows as $r) foreach ($r[1] as $i => $v) $o[$i] += $v; return $o; };
+        $sub = function ($a, $b) { return array_map(function ($x, $y) { return $x - $y; }, $a, $b); };
+        $rev = $sum($d['revenue']); $cogs = $sum($d['cogs']); $var = $sum(array_merge($d['cogs'], $d['variable']));
+        $gp = $sub($rev, $var); $fixed = $sum($d['fixed']); $op = $sub($gp, $fixed); $below = $sum($d['below']); $net = $sub($op, $below);
+        $t = function ($a) { return array_sum($a); };
+        $pct = function ($a, $b) { return $b ? round($a / $b * 100, 1) : 0; };
+        $m = $d['months']; $last = $n - 1;
+        $avg = function ($a, $from, $to) { $s = array_slice($a, $from, $to - $from + 1); return count($s) ? array_sum($s) / count($s) : 0; };
+        $line = function ($group, $name) use ($d) { foreach ($d[$group] as $r) if ($r[0] === $name) return $r[1]; return []; };
+        $ins = [];
+        $ins[] = 'Year to date (Jan-' . $m[$last] . '): $' . number_format($t($rev)) . ' revenue, $' . number_format($t($net)) . ' net profit (' . $pct($t($net), $t($rev)) . '% margin).';
+        $bi = array_keys($net, max($net))[0]; $wi = array_keys($net, min($net))[0];
+        $ins[] = 'Best month was ' . $m[$bi] . ' ($' . number_format($net[$bi]) . ' net); weakest was ' . $m[$wi] . ' ($' . number_format($net[$wi]) . ').';
+        $gmH1 = $pct($avg($gp, 0, 5), $avg($rev, 0, 5)); $gmLate = $pct($avg($gp, 7, $last), $avg($rev, 7, $last));
+        $ins[] = 'Gross margin fell from ' . $gmH1 . '% (Jan-Jun average) to ' . $gmLate . '% (Aug-' . $m[$last] . ' average): we are keeping less of each sale.';
+        $hr = $line('revenue', 'Nivessa Hollywood'); $hc = $line('cogs', 'Nivessa Hollywood');
+        if ($hr && $hc) $ins[] = 'Hollywood cost of goods went from ' . $pct($avg($hc, 0, 2), $avg($hr, 0, 2)) . '% of its sales (Jan-Mar) to ' . $pct($avg($hc, 7, $last), $avg($hr, 7, $last)) . '% (Aug-' . $m[$last] . '). That is the biggest driver of the lower margin; check buying prices and pricing.';
+        $pr = $sum(array_values(array_filter($d['fixed'], function ($r) { return in_array($r[0], ['Payroll', 'Payroll taxes', 'Freelance Work', 'Contract Work (In Store)', "Workers' compensation insurance"], true); })));
+        $ins[] = 'Labor (payroll, taxes, freelance, contract) is ' . $pct($t($pr), $t($rev)) . '% of revenue year to date; in ' . $m[$last] . ' it was ' . $pct($pr[$last], $rev[$last]) . '% (Oct ' . $pct($pr[$last - 1], $rev[$last - 1]) . '%).';
+        $ch = []; foreach ($d['revenue'] as $r) $ch[$r[0]] = array_sum($r[1]); arsort($ch);
+        $parts = []; foreach (array_slice($ch, 0, 4, true) as $k => $v) $parts[] = $k . ' ' . $pct($v, $t($rev)) . '%';
+        $ins[] = 'Where revenue comes from: ' . implode(', ', $parts) . '.';
+        $dr = $line('revenue', 'Discogs'); if ($dr) $ins[] = 'Discogs sales are down from $' . number_format($avg($dr, 0, 2)) . '/month (Jan-Mar) to $' . number_format($avg($dr, 7, $last)) . '/month (Aug-' . $m[$last] . ').';
+        $grow = []; foreach ($d['fixed'] as $r) { $a = $avg($r[1], 0, 6); $z = $avg($r[1], 7, $last); if ($z - $a > 150) $grow[$r[0]] = [$a, $z]; } uasort($grow, function ($x, $y) { return ($y[1] - $y[0]) <=> ($x[1] - $x[0]); });
+        $gp2 = []; foreach (array_slice($grow, 0, 4, true) as $k => $v) $gp2[] = $k . ' ($' . number_format($v[0]) . ' to $' . number_format($v[1]) . '/month)';
+        if ($gp2) $ins[] = 'Fixed costs that grew most since summer: ' . implode('; ', $gp2) . '.';
+        return compact('d', 'rev', 'cogs', 'var', 'gp', 'fixed', 'op', 'below', 'net', 'ins', 'n');
     }
 
     public function cashFlowReport(Request $request)

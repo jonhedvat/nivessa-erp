@@ -19,8 +19,12 @@
         <a href="{{ url('/accounting?tab=' . $k) }}" class="{{ $tab === $k ? 'on' : '' }}">{{ $t[0] }}</a>
       @endforeach
     </div>
-    <a class="acc-open" href="{{ url($tabs[$tab][1]) }}" target="_blank">Open full page</a>
+    @if($tabs[$tab][1])<a class="acc-open" href="{{ url($tabs[$tab][1]) }}" target="_blank">Open full page</a>@endif
   </div>
+  @if($pnl)
+    @include('report.partials.sabina_pnl', $pnl)
+  @else
   <iframe class="acc-frame" src="{{ url($tabs[$tab][1]) . '?embed=1' }}" title="{{ $tabs[$tab][0] }}"></iframe>
+  @endif
 </div>
 @endsection
