@@ -543,6 +543,14 @@ class TaskController extends Controller
 
         $sections = collect();
         if (\Illuminate\Support\Facades\Schema::hasTable('task_sections')) {
+            if (\Illuminate\Support\Facades\Schema::hasColumn('task_sections', 'system_key')) {
+                foreach (['high' => ['High priority', -10], 'daily' => ['Today', 0], 'weekly' => ['This week', 1]] as $sysKey => $sysDef) {
+                    \App\TaskSection::firstOrCreate(
+                        ['business_id' => $business_id, 'system_key' => $sysKey],
+                        ['name' => $sysDef[0], 'store' => null, 'sort_order' => $sysDef[1]]
+                    );
+                }
+            }
             $sections = \App\TaskSection::where('business_id', $business_id)
                 ->when(!empty($store), function ($q) use ($store) {
                     $q->where(function ($w) use ($store) {

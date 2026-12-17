@@ -31,6 +31,17 @@ class TaskSectionController extends Controller
         return response()->json(['success' => true, 'id' => $section->id]);
     }
 
+    /** Drag-to-reorder: ids in their new top-to-bottom order. */
+    public function reorder(Request $request)
+    {
+        $business_id = $request->session()->get('user.business_id');
+        $ids = array_values(array_filter((array) $request->input('ids', []), 'is_numeric'));
+        foreach ($ids as $i => $id) {
+            TaskSection::where('business_id', $business_id)->where('id', (int) $id)->update(['sort_order' => $i * 10]);
+        }
+        return response()->json(['success' => true]);
+    }
+
     public function update($id, Request $request)
     {
         $section = $this->find($id, $request);
@@ -43,6 +54,9 @@ class TaskSectionController extends Controller
     public function destroy($id, Request $request)
     {
         $section = $this->find($id, $request);
+        if (!empty($section->system_key)) {
+            return response()->json(['success' => false, 'msg' => 'Today and This week can be moved but not deleted.'], 422);
+        }
         WeeklyTask::where('business_id', $section->business_id)
             ->where('task_section_id', $section->id)
             ->update(['task_section_id' => null]);
@@ -57,7 +71,15 @@ class TaskSectionController extends Controller
         $task = WeeklyTask::where('business_id', $business_id)->findOrFail($taskId);
         $sectionId = $request->input('section_id');
         if (!empty($sectionId)) {
-            $sectionId = TaskSection::where('business_id', $business_id)->findOrFail($sectionId)->id;
+            $target = TaskSection::where('business_id', $business_id)->findOrFail($sectionId);
+            $sectionId = empty($target->system_key) ? $target->id : null;
+            // High priority is a live section: dropping a task in makes it high,
+            // dragging it back to Today / This week drops it to medium.
+            if ($target->system_key === 'high') {
+                $task->priority = 'high';
+            } elseif (!empty($target->system_key) && $task->priority === 'high') {
+                $task->priority = 'medium';
+            }
         } else {
             $sectionId = null;
         }

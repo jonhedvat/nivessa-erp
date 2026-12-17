@@ -1638,6 +1638,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/tasks/shift-checkins', 'TaskController@shiftCheckins')->name('tasks.shift-checkins');
     Route::get('/tasks/create', 'TaskController@create')->name('tasks.create');
     Route::post('/tasks/sections', 'TaskSectionController@store')->name('task-sections.store');
+    Route::post('/tasks/sections/reorder', 'TaskSectionController@reorder')->name('task-sections.reorder');
     Route::put('/tasks/sections/{id}', 'TaskSectionController@update')->name('task-sections.update');
     Route::delete('/tasks/sections/{id}', 'TaskSectionController@destroy')->name('task-sections.destroy');
     Route::post('/tasks/{id}/section', 'TaskSectionController@moveTask')->name('task-sections.move');
