@@ -1246,7 +1246,12 @@ class Util
      *
      * @return mixed
      */
-    public function getContactDue($contact_id, $business_id = null)
+    /**
+     * $sells_only: count only unpaid sales (+ opening balance), not purchase
+     * records. Customer-facing screens (POS, sell edit, receipts) pass true so
+     * stock we bought from a customer doesn't show up as money they owe.
+     */
+    public function getContactDue($contact_id, $business_id = null, $sells_only = false)
     {
         $query = Contact::where('contacts.id', $contact_id)
             ->join('transactions AS t', 'contacts.id', '=', 't.contact_id')
@@ -1264,6 +1269,9 @@ class Util
         }
 
         $contact_payments = $query->first();
+        if ($sells_only) {
+            return $contact_payments->total_invoice - $contact_payments->total_paid + $contact_payments->opening_balance - $contact_payments->opening_balance_paid;
+        }
         $due = $contact_payments->total_invoice + $contact_payments->total_purchase - $contact_payments->total_paid - $contact_payments->purchase_paid + $contact_payments->opening_balance - $contact_payments->opening_balance_paid;
 
         return $due;

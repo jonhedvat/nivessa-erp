@@ -1533,7 +1533,7 @@ class TransactionUtil extends Util
             $output['total_due_label'] = $il->total_due_label;
 
             if ($il->show_previous_bal == 1) {
-                $all_due = $this->getContactDue($transaction->contact_id);
+                $all_due = $this->getContactDue($transaction->contact_id, null, true);
                 if (!empty($all_due)) {
                     $output['all_bal_label'] = $il->prev_bal_label;
                     $output['all_due'] = $this->num_f($all_due, $show_currency, $business_details);
