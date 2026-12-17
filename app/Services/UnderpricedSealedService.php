@@ -360,15 +360,16 @@ class UnderpricedSealedService
             $who = [];
             if ($pids) {
                 if (\Schema::hasTable('receiving_items')) {
-                    foreach (\DB::table('receiving_items')->whereIn('product_id', $pids)->whereNotNull('priced_by')->orderBy('priced_at')->get(['product_id', 'priced_by']) as $ri) $who[(int) $ri->product_id] = [(int) $ri->priced_by, false];
+                    foreach (\DB::table('receiving_items')->whereIn('product_id', $pids)->whereNotNull('priced_by')->orderBy('priced_at')->get(['product_id', 'priced_by', 'priced_at']) as $ri) $who[(int) $ri->product_id] = [(int) $ri->priced_by, false, $ri->priced_at];
                 }
-                foreach (\DB::table('products')->whereIn('id', $pids)->get(['id', 'created_by']) as $pr) if (!isset($who[(int) $pr->id]) && $pr->created_by) $who[(int) $pr->id] = [(int) $pr->created_by, true];
+                foreach (\DB::table('products')->whereIn('id', $pids)->get(['id', 'created_by', 'created_at']) as $pr) if (!isset($who[(int) $pr->id]) && $pr->created_by) $who[(int) $pr->id] = [(int) $pr->created_by, true, $pr->created_at];
                 $uids = array_values(array_unique(array_map(function ($w) { return $w[0]; }, $who)));
                 foreach (\DB::table('users')->whereIn('id', $uids)->get(['id', 'first_name', 'last_name']) as $u) $names[(int) $u->id] = trim($u->first_name . ' ' . mb_substr((string) $u->last_name, 0, 1));
             }
             foreach ($out as &$o) {
                 $w = $who[(int) ($o['product_id'] ?? 0)] ?? null;
                 $o['priced_by'] = $w ? (($names[$w[0]] ?? 'Unknown') . ($w[1] ? ' (added it)' : '')) : '';
+                $o['priced_at'] = ($w && !empty($w[2])) ? date('m/d/y', strtotime((string) $w[2])) : '';
             }
             unset($o);
         } catch (\Throwable $e) {}

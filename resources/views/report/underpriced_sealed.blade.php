@@ -145,6 +145,7 @@
                         <th class="text-right">Suggested</th>
                         <th class="text-right">Gap</th>
                         <th>Priced by</th>
+                        <th>Date priced</th>
                         <th>Why</th>
                     </tr>
                 </thead>
@@ -163,6 +164,7 @@
                         <td class="text-right"><strong>${{ number_format($r['suggested'], 2) }}</strong></td>
                         <td class="text-right text-red"><strong>+${{ number_format($r['gap'], 2) }}</strong></td>
                         <td style="white-space:nowrap;">{{ ($r['priced_by'] ?? '') !== '' ? $r['priced_by'] : 'Unknown' }}</td>
+                        <td style="white-space:nowrap;">{{ ($r['priced_at'] ?? '') !== '' ? $r['priced_at'] : 'Unknown' }}</td>
                         <td>
                             @foreach($r['hits'] as $h)
                                 <div><span class="ups-rule ups-rule-{{ $h['rule'] }}">{{ $h['rule'] }}</span><span class="ups-why">{{ $h['why'] }} &rarr; ${{ number_format($h['suggest'], 2) }}</span></div>
@@ -170,7 +172,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="10" class="text-center text-muted">No underpriced sealed items for these filters.</td></tr>
+                    <tr><td colspan="11" class="text-center text-muted">No underpriced sealed items for these filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
