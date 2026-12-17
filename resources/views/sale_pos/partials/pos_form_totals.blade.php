@@ -732,6 +732,18 @@
                         </button>
                     </li>
                     @endif
+                    {{-- Gift Card (2026-12-17): type 1-3 gift card codes; each is
+                         checked live, the balances come off the total, and the
+                         rest goes on cash or card. Writes one "Gift Card"
+                         (custom_pay_2) payment row per code; SellPosController::
+                         redeemGiftCardPayments takes the money off each card. --}}
+                    @if(array_key_exists('custom_pay_2', $payment_types))
+                    <li style="list-style:none;">
+                        <button type="button" class="btn btn-link" id="pos-gift-card" title="Customer pays with 1, 2 or 3 gift cards">
+                            <i class="fas fa-gift" style="color:#B45309;"></i> <strong>Gift Card</strong>
+                        </button>
+                    </li>
+                    @endif
                     <li style="list-style:none;">
                         <button type="button" class="btn btn-link" id="pos-finalize" title="@lang('lang_v1.tooltip_checkout_multi_pay')">
                             <i class="fas fa-money-check-alt text-primary"></i> Other split (advanced)
@@ -1061,7 +1073,7 @@
                     recalcChange();
                 });
                 // Any other way of paying clears it so it never carries over.
-                $(document).on('click', '#pos-finalize, #pos-split-cash-card, .pos-express-finalize[data-pay_method="card"], .pos-express-finalize[data-pay_method="other"], .pos-express-finalize[data-pay_method="store_credit"], .pos-express-finalize[data-pay_method="credit_sale"]', function () {
+                $(document).on('click', '#pos-finalize, #pos-split-cash-card, #pos-gift-card, .pos-express-finalize[data-pay_method="card"], .pos-express-finalize[data-pay_method="other"], .pos-express-finalize[data-pay_method="store_credit"], .pos-express-finalize[data-pay_method="credit_sale"]', function () {
                     $('#kept_change').val('0');
                 });
                 function openCashPrompt(btn) {
@@ -1332,6 +1344,216 @@
                     if (e.which === 13) { e.preventDefault(); if (!$('#split_confirm').prop('disabled')) { $('#split_confirm').click(); } }
                 });
 
+                // ---- Gift Card (2026-12-17) -------------------------------
+                // Up to 3 codes. Each is looked up (/sells/pos/lookup-gift-card),
+                // cards are used in order up to their balance until the total
+                // is covered, and anything left goes on cash or card.
+                var gcMax = 3;
+                function gcRowHtml(n) {
+                    return '<div class="gc-row" data-n="' + n + '" style="margin-bottom:10px;">'
+                        + '<div style="display:flex;gap:8px;align-items:center;">'
+                        + '<span style="font-weight:700;min-width:62px;">Card ' + n + '</span>'
+                        + '<input type="text" class="gc-code" autocomplete="off" autocapitalize="characters" placeholder="Gift card code"'
+                        + ' style="flex:1;padding:10px 12px;font-size:20px;font-weight:700;letter-spacing:1px;text-transform:uppercase;border:1px solid #DFD2B3;border-radius:8px;background:#fff;color:#1F1B16;" />'
+                        + '<button type="button" class="btn btn-default gc-check" style="padding:10px 14px;">Check</button>'
+                        + (n > 1 ? '<button type="button" class="btn btn-link gc-remove" title="Remove" style="color:#8A3A2E;font-size:18px;">&times;</button>' : '')
+                        + '</div>'
+                        + '<div class="gc-status" style="min-height:18px;margin:4px 0 0 70px;font-weight:600;"></div>'
+                        + '</div>';
+                }
+                function gcCards() {
+                    // Checked cards, in the order they were typed.
+                    var out = [];
+                    $('#gc_rows .gc-row').each(function () {
+                        var $r = $(this);
+                        if ($r.data('ok') && $r.data('code')) {
+                            out.push({ code: $r.data('code'), balance: parseFloat($r.data('balance')) || 0 });
+                        }
+                    });
+                    return out;
+                }
+                function gcPlan() {
+                    var total = readTotalDue();
+                    var left = Math.round(total * 100) / 100;
+                    var uses = [];
+                    gcCards().forEach(function (c) {
+                        if (left <= 0) { uses.push({ code: c.code, amount: 0, balance: c.balance }); return; }
+                        var amt = Math.round(Math.min(c.balance, left) * 100) / 100;
+                        left = Math.round((left - amt) * 100) / 100;
+                        uses.push({ code: c.code, amount: amt, balance: c.balance });
+                    });
+                    return { total: total, uses: uses, rest: Math.max(0, left) };
+                }
+                function gcRecalc() {
+                    var plan = gcPlan();
+                    var applied = 0, lines = [];
+                    plan.uses.forEach(function (u) {
+                        applied += u.amount;
+                        var leftOn = Math.round((u.balance - u.amount) * 100) / 100;
+                        lines.push(u.code + ': ' + fmtMoney(u.amount)
+                            + (u.amount <= 0 ? ' (not needed)' : (leftOn > 0 ? ' &middot; ' + fmtMoney(leftOn) + ' stays on the card' : ' &middot; card used up')));
+                    });
+                    $('#gc_applied_list').html(lines.join('<br>'));
+                    $('#gc_applied').text(fmtMoney(applied));
+                    $('#gc_rest').text(fmtMoney(plan.rest));
+                    var pending = $('#gc_rows .gc-row').filter(function () {
+                        var v = $.trim($(this).find('.gc-code').val());
+                        return v !== '' && !$(this).data('ok');
+                    }).length;
+                    $('#gc_add_row').toggle($('#gc_rows .gc-row').length < gcMax);
+                    $('#gc_rest_block').toggle(plan.uses.length > 0 && plan.rest > 0);
+                    $('#gc_finish_full').toggle(plan.uses.length > 0 && plan.rest <= 0)
+                        .prop('disabled', pending > 0);
+                    $('#gc_finish_cash, #gc_finish_card').prop('disabled', pending > 0 || !plan.uses.length);
+                    if (plan.rest > 0) {
+                        var rate = splitTaxRate();
+                        var pre = rate > 0 ? Math.round(plan.rest / (1 + rate / 100) * 100) / 100 : plan.rest;
+                        $('#gc_rest_pretax').text(fmtMoney(pre));
+                    }
+                    $('#gc_error').text(pending > 0 ? 'Tap Check on every code you typed (or clear it).' : '');
+                }
+                function gcCheck($row) {
+                    var code = $.trim($row.find('.gc-code').val()).toUpperCase();
+                    var $st = $row.find('.gc-status');
+                    $row.data('ok', false).data('code', '').data('balance', 0);
+                    if (!code) { $st.text(''); gcRecalc(); return; }
+                    var dupe = false;
+                    $('#gc_rows .gc-row').not($row).each(function () {
+                        if ($(this).data('ok') && $(this).data('code') === code) { dupe = true; }
+                    });
+                    if (dupe) { $st.css('color', '#8A3A2E').text('That card is already added.'); gcRecalc(); return; }
+                    $st.css('color', '#6B5E4B').text('Checking...');
+                    $.ajax({
+                        url: '/sells/pos/lookup-gift-card',
+                        data: { card_number: code },
+                        dataType: 'json'
+                    }).done(function (r) {
+                        if ($.trim($row.find('.gc-code').val()).toUpperCase() !== code) { return; }
+                        if (!r || !r.success) {
+                            $st.css('color', '#8A3A2E').text((r && r.msg) || 'Gift card not found');
+                        } else {
+                            var bal = parseFloat(r.data.balance) || 0;
+                            $row.data('ok', true).data('code', code).data('balance', bal);
+                            $row.find('.gc-code').val(code);
+                            $st.css('color', '#235530').text(fmtMoney(bal) + ' on this card'
+                                + (r.data.contact_name ? ' (' + r.data.contact_name + ')' : ''));
+                        }
+                        gcRecalc();
+                    }).fail(function () {
+                        $st.css('color', '#8A3A2E').text('Could not check that card. Try again.');
+                        gcRecalc();
+                    });
+                }
+                function gcAddRow(method, amount, code, done) {
+                    splitAddRow(method, amount, function (ok) {
+                        if (ok && code) {
+                            var idx = parseInt($('#payment_row_index').val(), 10) - 1;
+                            $('#transaction_no_2_' + idx).val(code);
+                        }
+                        done(ok);
+                    });
+                }
+                function gcFinish(restMethod) {
+                    var plan = gcPlan();
+                    var uses = plan.uses.filter(function (u) { return u.amount > 0; });
+                    if (!uses.length) { return; }
+                    if (plan.rest > 0 && restMethod !== 'cash' && restMethod !== 'card') { return; }
+                    $('#gc_finish_full, #gc_finish_cash, #gc_finish_card').prop('disabled', true);
+                    window.__gcNoPrompt = true;
+
+                    $('#payment_rows_div').find('.payment_row').slice(1).each(function () {
+                        var $wrap = $(this).closest('#payment_rows_div > div');
+                        ($wrap.length ? $wrap : $(this)).remove();
+                    });
+                    var $first = $('#payment_rows_div').find('.payment_row').first();
+                    var $m0 = $first.find('select.payment_types_dropdown').first();
+                    var sc = parseFloat($('#store_credit_used_amount').val() || 0) || 0;
+                    var queue = uses.map(function (u) { return ['custom_pay_2', u.amount, u.code]; });
+                    if (plan.rest > 0) { queue.push([restMethod, plan.rest, '']); }
+                    if (!(sc > 0 && $m0.val() === 'advance')) {
+                        var f = queue.shift();
+                        $m0.val(f[0]).change();
+                        __write_number($first.find('input.payment-amount').first(), f[1]);
+                        var i0 = $first.find('.payment_row_index').val();
+                        if (f[2]) { $('#transaction_no_2_' + i0).val(f[2]); }
+                    }
+                    var $note = $first.find('textarea[id^="note_"]').first();
+                    if ($note.length) {
+                        var n = 'Gift card: ' + uses.map(function (u) { return u.code + ' ' + fmtMoney(u.amount); }).join(', ');
+                        if (plan.rest > 0) { n += ' + ' + fmtMoney(plan.rest) + ' ' + restMethod; }
+                        if (sc > 0) { n += ' | Store credit used: ' + fmtMoney(sc); }
+                        $note.val(n);
+                    }
+                    if ($('#is_credit_sale').length) { $('#is_credit_sale').val(0); }
+
+                    (function next() {
+                        if (!queue.length) {
+                            window.__gcNoPrompt = false;
+                            $('#gc_prompt_modal').modal('hide');
+                            window.pos_submit_in_progress = false;
+                            calculate_balance_due();
+                            pos_form_obj.submit();
+                            setTimeout(gcRecalc, 800);
+                            return;
+                        }
+                        var item = queue.shift();
+                        gcAddRow(item[0], item[1], item[2], function (ok) {
+                            if (!ok) {
+                                window.__gcNoPrompt = false;
+                                toastr.error('Could not set up the gift card payment. Try again.');
+                                gcRecalc();
+                                return;
+                            }
+                            next();
+                        });
+                    })();
+                }
+                $(document).on('click', '#pos-gift-card', function (e) {
+                    e.preventDefault();
+                    if (!hasItemsInCart()) { toastr.warning(LANG.no_products_added); return; }
+                    if ($('#reward_point_enabled').length && typeof isValidatRewardPoint === 'function') {
+                        var rp = isValidatRewardPoint();
+                        if (!rp['is_valid']) { toastr.error(rp['msg']); return; }
+                    }
+                    $('#gc_total').text(fmtMoney(readTotalDue()));
+                    $('#gc_rows').html(gcRowHtml(1));
+                    gcRecalc();
+                    $('#gc_prompt_modal').modal('show');
+                    setTimeout(function () { $('#gc_rows .gc-code').first().trigger('focus'); }, 250);
+                });
+                $(document).on('click', '#gc_add_row', function () {
+                    var n = $('#gc_rows .gc-row').length;
+                    if (n >= gcMax) { return; }
+                    $('#gc_rows').append(gcRowHtml(n + 1));
+                    gcRecalc();
+                    $('#gc_rows .gc-code').last().trigger('focus');
+                });
+                $(document).on('click', '#gc_rows .gc-remove', function () {
+                    $(this).closest('.gc-row').remove();
+                    $('#gc_rows .gc-row').each(function (i) {
+                        $(this).attr('data-n', i + 1).find('span').first().text('Card ' + (i + 1));
+                    });
+                    gcRecalc();
+                });
+                $(document).on('click', '#gc_rows .gc-check', function () { gcCheck($(this).closest('.gc-row')); });
+                $(document).on('input', '#gc_rows .gc-code', function () {
+                    var $r = $(this).closest('.gc-row');
+                    if ($r.data('ok') && $.trim($(this).val()).toUpperCase() !== $r.data('code')) {
+                        $r.data('ok', false).find('.gc-status').text('');
+                    }
+                    gcRecalc();
+                });
+                $(document).on('keydown', '#gc_rows .gc-code', function (e) {
+                    if (e.which === 13) { e.preventDefault(); gcCheck($(this).closest('.gc-row')); }
+                });
+                $(document).on('blur', '#gc_rows .gc-code', function () {
+                    var $r = $(this).closest('.gc-row');
+                    if (!$r.data('ok') && $.trim($(this).val()) !== '') { gcCheck($r); }
+                });
+                $(document).on('click', '#gc_finish_full', function () { gcFinish(null); });
+                $(document).on('click', '#gc_finish_cash', function () { gcFinish('cash'); });
+                $(document).on('click', '#gc_finish_card', function () { gcFinish('card'); });
+
                 function bindCashierIntercept() {
                     var els = document.querySelectorAll(
                         '.pos-pay-btn.pos-express-finalize[data-pay_method="cash"],' +
@@ -1460,6 +1682,43 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-link" data-dismiss="modal">Cancel</button>
                         <button type="button" class="btn btn-primary" id="split_confirm" disabled>Card approved &mdash; finish sale</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Gift Card modal (2026-12-17) --}}
+        <div class="modal fade pos-cashier-modal" id="gc_prompt_modal" tabindex="-1" role="dialog" aria-labelledby="gc_prompt_title" aria-hidden="true">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                        <h4 class="modal-title" id="gc_prompt_title"><i class="fas fa-gift"></i> Pay with Gift Card</h4>
+                    </div>
+                    <div class="modal-body cash-prompt-body" style="text-align:left;">
+                        <div class="cash-row">
+                            <span class="cash-label">Total due</span>
+                            <span class="cash-amt" id="gc_total">$0.00</span>
+                        </div>
+                        <div class="cash-input-label">Type the code from each gift card</div>
+                        <div id="gc_rows"></div>
+                        <button type="button" class="btn btn-link" id="gc_add_row" style="padding-left:0;font-weight:700;">+ Add another gift card</button>
+                        <div id="gc_error" style="color:#8A3A2E;font-weight:600;min-height:18px;margin:6px 0;"></div>
+                        <div style="border-top:1px solid #DFD2B3;padding-top:10px;">
+                            <div class="cash-row"><span class="cash-label">Gift cards pay</span><span class="cash-amt" id="gc_applied" style="color:#235530;">$0.00</span></div>
+                            <div id="gc_applied_list" style="font-size:13px;color:#6B5E4B;margin:-4px 0 8px;"></div>
+                            <div class="cash-row"><span class="cash-label">Still owed</span><span class="cash-amt" id="gc_rest">$0.00</span></div>
+                        </div>
+                        <div id="gc_rest_block" style="display:none;text-align:center;margin-top:8px;">
+                            <div style="font-weight:700;margin-bottom:6px;">How is the customer paying the rest?</div>
+                            <div style="font-size:13px;color:#6B5E4B;margin-bottom:8px;">If card: key <strong id="gc_rest_pretax">$0.00</strong> pre-tax into Clover.</div>
+                            <button type="button" class="btn btn-success btn-lg" id="gc_finish_cash" style="margin:0 6px;"><i class="fas fa-money-bill-alt"></i> Rest in cash &mdash; finish</button>
+                            <button type="button" class="btn btn-primary btn-lg" id="gc_finish_card" style="margin:0 6px;"><i class="fas fa-credit-card"></i> Card approved &mdash; finish</button>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-link" data-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary" id="gc_finish_full" style="display:none;">Finish sale</button>
                     </div>
                 </div>
             </div>

@@ -6051,6 +6051,7 @@ $(document).on('change', '#add_plastic_bag', function() {
 $(document).on('change', '.payment_types_dropdown', function () {
     try {
         if ($(this).val() !== 'custom_pay_2') return;
+        if (window.__gcNoPrompt) return; // More > Gift Card already checked the code
         var $row = $(this).closest('.payment_row');
         if (!$row.length) $row = $(this).closest('.row').parent();
         var idx = $row.find('.payment_row_index').val();
