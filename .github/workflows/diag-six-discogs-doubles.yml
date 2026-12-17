@@ -1,0 +1,45 @@
+# READ-ONLY: stock + transfer history for the 6 Discogs doubles found 12/17.
+# READ-ONLY: show one ERP task's status.
+name: Diag six Discogs doubles (read-only)
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: diag-six-doubles
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Diag six Discogs doubles (read-only) (guarded)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 90s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $pairs = ['4609324597' => '199584630311', '4551084705' => '171495', '4545977643' => '169149', '4545977631' => '169150', '4545977418' => '169149', '4493012324' => '151180'];
+            $locs = DB::table('business_locations')->pluck('name', 'id');
+            foreach ($pairs as $lid => $sku) {
+              $o = DB::table('variations')->where('sub_sku', $sku)->first(); $d = DB::table('variations')->where('sub_sku', 'DG-' . $lid)->first();
+              $st = function ($v) use ($locs) { return $v ? DB::table('variation_location_details')->where('variation_id', $v->id)->where('qty_available', '!=', 0)->get()->map(fn($r) => ($locs[$r->location_id] ?? $r->location_id) . '=' . (float) $r->qty_available)->implode(', ') : 'none'; };
+              $p = DB::table('products')->where('id', $o->product_id)->first(['id', 'name', 'discogs_listing_id', 'listing_status', 'created_at']);
+              echo "LISTING $lid | {$p->name} | ERP #{$p->id} made {$p->created_at} saved_listing={$p->discogs_listing_id} status={$p->listing_status} | stock: " . $st($o) . " | DG #" . ($d->product_id ?? '-') . " stock: " . $st($d) . "\n";
+              foreach (DB::table('stock_adjustment_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->where('l.variation_id', $o->id)->orderBy('t.id')->limit(0)->get() as $x) {}
+              foreach (DB::table('transactions')->where('business_id', 1)->whereIn('type', ['sell_transfer', 'purchase_transfer'])->where('additional_notes', 'like', '%' . $lid . '%')->get(['id', 'type', 'location_id', 'transaction_date', 'additional_notes']) as $t) echo "  TRANSFER #{$t->id} {$t->type} " . ($locs[$t->location_id] ?? $t->location_id) . " {$t->transaction_date} {$t->additional_notes}\n";
+              foreach (DB::table('transactions')->where('business_id', 1)->whereIn('type', ['sell_transfer', 'purchase_transfer'])->where('additional_notes', 'like', 'Listed on Discogs%')->whereExists(function ($q) use ($o) { $q->select(DB::raw(1))->from('purchase_lines')->whereColumn('purchase_lines.transaction_id', 'transactions.id')->where('purchase_lines.variation_id', $o->id); })->get(['id', 'type', 'location_id', 'transaction_date', 'additional_notes']) as $t) echo "  LISTXFER #{$t->id} " . ($locs[$t->location_id] ?? $t->location_id) . " {$t->transaction_date} {$t->additional_notes}\n";
+            }
+            PHP
