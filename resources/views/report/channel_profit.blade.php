@@ -10,27 +10,37 @@
 @endphp
 <style>
 .cp-wrap { max-width: 1280px; }
-.cp-card { background:#fff; border:1px solid #e5e1d8; border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+.cp-table tbody tr:nth-child(even) td { background:#fcfaf6; }
+.cp-table tbody tr:hover td { background:#fff7e6; }
+.cp-card { background:#fff; border:1px solid #e5e1d8; border-radius:10px; padding:12px 16px; margin-bottom:12px; }
 .cp-card h1 { font-size:22px; font-weight:800; margin:0 0 4px; }
 .cp-card h2 { font-size:17px; font-weight:800; margin:0 0 10px; }
-.cp-sub { color:#5a5045; margin:0; line-height:1.5; }
-.cp-table { width:100%; border-collapse:collapse; font-size:14px; }
-.cp-table th { background:#f7f1e3; text-align:right; padding:7px 9px; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#5a5045; white-space:nowrap; border-bottom:2px solid #dfd2b3; }
+.cp-sub { color:#1f2937; margin:0; line-height:1.4; font-size:14px; }
+.cp-table { width:100%; border-collapse:collapse; font-size:13px; }
+.cp-table th { background:#f7f1e3; text-align:right; padding:6px 8px; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#5a5045; white-space:nowrap; border-bottom:2px solid #dfd2b3; }
 .cp-table th:first-child, .cp-table td:first-child { text-align:left; }
-.cp-table td { padding:7px 9px; border-top:1px solid #ece3cf; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.cp-table td { padding:5px 8px; border-top:1px solid #ece3cf; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .cp-table tr.cp-month td { background:#fcfaf4; font-weight:800; text-align:left; }
 .cp-table tr.cp-total td { font-weight:800; border-top:2px solid #dfd2b3; }
 .cp-neg { color:#8a3a2e; }
 .cp-est { color:#8e8273; font-size:10px; margin-left:2px; }
-.cp-muted { color:#8e8273; font-size:13px; }
+.cp-muted { color:#374151; font-size:12px; }
 .cp-notes li { margin-bottom:4px; color:#5a5045; }
 .cp-scroll { overflow-x:auto; }
-.cp-ins { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
-.cp-good, .cp-bad { border-radius:10px; padding:12px 16px; }
+.cp-kpis { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+.cp-kpi { background:#fff; border:1px solid #e5e1d8; border-radius:10px; padding:10px 14px; }
+.cp-kpi .l { font-size:12px; font-weight:700; color:#374151; text-transform:uppercase; letter-spacing:.03em; }
+.cp-kpi .v { font-size:22px; font-weight:800; color:#111827; line-height:1.2; margin-top:2px; }
+.cp-kpi .s { font-size:12px; color:#374151; margin-top:2px; }
+.cp-ins { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; align-items:start; }
+.cp-good, .cp-bad { border-radius:10px; padding:10px 14px; }
 .cp-good { background:#ecfdf3; border:1px solid #86efac; } .cp-bad { background:#fef2f2; border:1px solid #fca5a5; }
-.cp-good h3, .cp-bad h3 { font-size:16px; font-weight:800; margin:0 0 6px; } .cp-good h3 { color:#166534; } .cp-bad h3 { color:#991b1b; }
-.cp-good ul, .cp-bad ul { margin:0; padding-left:18px; color:#111827; line-height:1.5; } .cp-good li, .cp-bad li { margin-bottom:4px; }
-@media (max-width:900px) { .cp-ins { grid-template-columns:1fr; } }
+.cp-good h3, .cp-bad h3 { font-size:13px; font-weight:800; margin:0 0 6px; text-transform:uppercase; letter-spacing:.04em; } .cp-good h3 { color:#166534; } .cp-bad h3 { color:#991b1b; }
+.cp-it { display:flex; gap:8px; padding:5px 0; border-top:1px solid rgba(0,0,0,.06); font-size:13px; line-height:1.35; color:#1f2937; }
+.cp-it:first-of-type { border-top:none; }
+.cp-it b { color:#111827; display:block; font-size:14px; }
+.cp-dot { flex:0 0 8px; height:8px; border-radius:50%; margin-top:5px; } .cp-good .cp-dot { background:#16a34a; } .cp-bad .cp-dot { background:#dc2626; }
+@media (max-width:900px) { .cp-ins { grid-template-columns:1fr; } .cp-kpis { grid-template-columns:repeat(2,1fr); } }
 @media print { .no-print { display:none !important; } .cp-card { border:none; padding:0; } }
 </style>
 
@@ -45,9 +55,17 @@
             <a href="{{ url('/reports/whatnot-seller') }}">Whatnot seller report</a></p>
     </div>
 
+    @php $t3 = $d['total_last3'] ?? []; @endphp
+    <div class="cp-kpis">
+        @foreach(['hollywood', 'pico', 'discogs', 'whatnot', 'web'] as $kc)
+            @if(isset($t3[$kc]))
+            <div class="cp-kpi"><div class="l">{{ str_replace(' (nivessa.com)', '', $labels[$kc]) }}</div><div class="v">{{ $money($t3[$kc]['net']) }}</div><div class="s">{{ $mlabel($d['last3'][0]) }} to {{ $mlabel(end($d['last3'])) }} profit, {{ round($t3[$kc]['margin']) }}% margin</div></div>
+            @endif
+        @endforeach
+    </div>
     <div class="cp-ins">
-        <div class="cp-good"><h3>Good</h3><ul>@forelse($ins['good'] as $i)<li>{{ $i }}</li>@empty<li>Nothing stands out yet.</li>@endforelse</ul></div>
-        <div class="cp-bad"><h3>Needs attention</h3><ul>@forelse($ins['bad'] as $i)<li>{{ $i }}</li>@empty<li>Nothing stands out.</li>@endforelse</ul></div>
+        <div class="cp-good"><h3>Good</h3>@forelse($ins['good'] as $i)<div class="cp-it"><span class="cp-dot"></span><div><b>{{ $i[0] }}</b>{{ $i[1] }}</div></div>@empty<div class="cp-it">Nothing stands out yet.</div>@endforelse</div>
+        <div class="cp-bad"><h3>Needs attention</h3>@forelse($ins['bad'] as $i)<div class="cp-it"><span class="cp-dot"></span><div><b>{{ $i[0] }}</b>{{ $i[1] }}</div></div>@empty<div class="cp-it">Nothing stands out.</div>@endforelse</div>
     </div>
 
     <div class="cp-card">

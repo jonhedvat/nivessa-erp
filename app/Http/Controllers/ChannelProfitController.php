@@ -412,7 +412,7 @@ class ChannelProfitController extends Controller
         ];
     }
 
-    /** Plain-English good / needs attention lists (good first, Sarah 12/16/26). */
+    /** Good / needs attention as [headline, detail] pairs (good first, Sarah 12/16/26). */
     public static function insights(array $d, ?array $stats): array
     {
         $good = []; $bad = [];
@@ -421,41 +421,35 @@ class ChannelProfitController extends Controller
         $t3 = $d['total_last3'] ?? [];
         $l3 = $d['last3'] ?? [];
         $range = $l3 ? $mon($l3[0]) . '-' . $mon(end($l3)) : '';
-        // Profit by channel, last 3 full months.
         $nets = [];
-        foreach (['hollywood', 'pico', 'web', 'discogs', 'whatnot'] as $c) if (isset($t3[$c])) $nets[$c] = $t3[$c];
-        uasort($nets, function ($a, $b) { return $b['net'] <=> $a['net']; });
-        $parts = [];
-        foreach ($nets as $c => $x) $parts[] = self::$channels[$c] . ' ' . $usd($x['net']);
-        if ($parts && min(array_column($nets, 'net')) > 0) $good[] = "Every channel made money $range after fees: " . implode(', ', $parts) . '.';
-        if (isset($t3['pico']) && $t3['pico']['margin'] >= 70) $good[] = 'Pico keeps ' . round($t3['pico']['margin']) . '% of each sale as gross profit, the best of the stores (Hollywood ' . round($t3['hollywood']['margin'] ?? 0) . '%).';
+        foreach (['hollywood', 'pico', 'web', 'discogs', 'whatnot'] as $c) if (isset($t3[$c])) $nets[$c] = $t3[$c]['net'];
+        if ($nets && min($nets) > 0) $good[] = ['Every channel made money', $range . ', after fees.'];
+        if (isset($t3['pico'], $t3['hollywood']) && $t3['pico']['margin'] > $t3['hollywood']['margin']) $good[] = ['Pico has the best margin', round($t3['pico']['margin']) . '% gross margin vs Hollywood ' . round($t3['hollywood']['margin']) . '%.'];
 
         if ($stats) {
             $full = array_values(array_filter($d['months'], function ($m) use ($d) { return $m !== $d['current_month']; }));
             $last = end($full); $prev = prev($full);
             $cur = $d['current_month'];
             $days = function ($r) { return !empty($r['ship_h_n']) ? $r['ship_h_sum'] / $r['ship_h_n'] / 24 : null; };
-            $dc = $stats['discogs'][$last] ?? null;
-            if ($dc && $days($dc) !== null && $days($dc) <= 3) $good[] = 'Discogs orders ship fast: ' . number_format($days($dc), 1) . ' days on average in ' . $mon($last) . ', ' . round(100 * $dc['ship_2d'] / max(1, $dc['ship_h_n'])) . '% within 2 days.';
-            // Website ship time trend over months that have ship dates.
+            $rate = function ($r) { return $r && $r['orders'] > 0 ? 100 * $r['cancelled_orders'] / $r['orders'] : null; };
+            $dc = $stats['discogs'][$last] ?? null; $dp = $stats['discogs'][$prev] ?? null;
+            $wc = $stats['web'][$cur] ?? null; $wl = $stats['web'][$last] ?? null;
             $trend = [];
             foreach ($d['months'] as $m) { $r = $stats['web'][$m] ?? null; if ($r && ($r['ship_h_n'] ?? 0) >= 2) $trend[$m] = $days($r); }
             if (count($trend) >= 3 && end($trend) < reset($trend)) {
                 $s = []; foreach ($trend as $m => $v) $s[] = $mon($m) . ' ' . number_format($v, 1);
-                $good[] = 'Website orders ship faster every month (days to ship: ' . implode(', ', $s) . ').';
+                $good[] = ['Website ships much faster', 'Days to ship: ' . implode(', ', $s) . '.'];
             }
-            $wc = $stats['web'][$cur] ?? null; $wl = $stats['web'][$last] ?? null;
-            $rate = function ($r) { return $r && $r['orders'] > 0 ? 100 * $r['cancelled_orders'] / $r['orders'] : null; };
-            if ($wc && $wl && $wc['orders'] >= 10 && $rate($wc) < $rate($wl) / 2) $good[] = 'Website cancellations are way down in ' . $mon($cur) . ' so far: ' . $wc['cancelled_orders'] . ' of ' . $wc['orders'] . ' orders (' . round($rate($wc)) . '%), vs ' . round($rate($wl)) . '% in ' . $mon($last) . '.';
-            $dp = $stats['discogs'][$prev] ?? null;
-            if ($dc && $dp && $rate($dc) < $rate($dp)) $good[] = 'Discogs cancellations fell from ' . round($rate($dp)) . '% in ' . $mon($prev) . ' to ' . round($rate($dc)) . '% in ' . $mon($last) . '.';
+            if ($dc && $days($dc) !== null && $days($dc) <= 3) $good[] = ['Discogs ships fast', number_format($days($dc), 1) . ' days on average in ' . $mon($last) . ', ' . round(100 * $dc['ship_2d'] / max(1, $dc['ship_h_n'])) . '% within 2 days.'];
+            if ($wc && $wl && $wc['orders'] >= 10 && $rate($wc) < $rate($wl) / 2) $good[] = ['Website cancellations way down', round($rate($wc)) . '% in ' . $mon($cur) . ' so far (' . $wc['cancelled_orders'] . ' of ' . $wc['orders'] . ') vs ' . round($rate($wl)) . '% in ' . $mon($last) . '.'];
+            if ($dc && $dp && $rate($dc) < $rate($dp)) $good[] = ['Discogs cancellations down', round($rate($dp)) . '% in ' . $mon($prev) . ' to ' . round($rate($dc)) . '% in ' . $mon($last) . '.'];
 
-            if ($wl && $rate($wl) >= 20) $bad[] = 'The website cancelled ' . $wl['cancelled_orders'] . ' of ' . $wl['orders'] . ' orders in ' . $mon($last) . ' (' . round($rate($wl)) . '%, ' . $usd($wl['cancelled_amt']) . ') and refunded ' . $usd($wl['refunded_amt']) . ' on ' . $wl['refunded_orders'] . ' orders.';
-            if ($dc && $rate($dc) >= 8) $bad[] = 'Discogs still cancels ' . round($rate($dc)) . '% of orders (' . $dc['cancelled_orders'] . ' in ' . $mon($last) . ', ' . $usd($dc['cancelled_amt']) . ').';
+            if ($wl && $rate($wl) >= 20) $bad[] = ['Website cancelled ' . round($rate($wl)) . '% of ' . $mon($last) . ' orders', $wl['cancelled_orders'] . ' of ' . $wl['orders'] . ' orders (' . $usd($wl['cancelled_amt']) . '), plus ' . $usd($wl['refunded_amt']) . ' refunded.'];
+            if ($dc && $rate($dc) >= 8) $bad[] = ['Discogs cancels ' . round($rate($dc)) . '% of orders', $dc['cancelled_orders'] . ' orders in ' . $mon($last) . ' (' . $usd($dc['cancelled_amt']) . ').'];
             $wo = []; foreach ($full as $m) if (isset($stats['web'][$m])) $wo[$m] = $stats['web'][$m]['orders'];
-            if (count($wo) >= 3) { $a = array_slice($wo, -3, 1, true); $fa = reset($a); $fl = end($wo); if ($fl < $fa) $bad[] = 'Website orders are slipping: ' . $fa . ' in ' . $mon(key($a)) . ' down to ' . $fl . ' in ' . $mon($last) . '.'; }
+            if (count($wo) >= 3) { $a = array_slice($wo, -3, 1, true); $fa = reset($a); $fl = end($wo); if ($fl < $fa) $bad[] = ['Website orders slipping', $fa . ' in ' . $mon(key($a)) . ', ' . $fl . ' in ' . $mon($last) . '.']; }
         }
-        if (isset($t3['discogs']) && $t3['discogs']['revenue'] > 0 && $t3['discogs']['cogs'] / $t3['discogs']['revenue'] < 0.15) $bad[] = 'Discogs profit is overstated: warehouse records have no cost in the ERP, so cost is estimated at ' . round(100 * $t3['discogs']['cogs'] / $t3['discogs']['revenue']) . '% of sales.';
+        if (isset($t3['discogs']) && $t3['discogs']['revenue'] > 0 && $t3['discogs']['cogs'] / $t3['discogs']['revenue'] < 0.15) $bad[] = ['Discogs profit is overstated', 'Warehouse records have no cost in the ERP, so cost is estimated at ' . round(100 * $t3['discogs']['cogs'] / $t3['discogs']['revenue']) . '% of sales.'];
         return ['good' => $good, 'bad' => $bad];
     }
 }
