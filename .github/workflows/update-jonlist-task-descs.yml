@@ -1,0 +1,36 @@
+# WRITE (descriptions only): Sarah 12/17/26 - tasks #379-387 are for the store manager to delegate to the team.
+# READ-ONLY: show one ERP task's status.
+name: Update Jon-list task descriptions
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-write
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Update Jon-list task descriptions (guarded)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 90s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $d = json_decode(base64_decode('eyIzNzkiOiAiQSBsb3Qgb2Ygc2VjdGlvbnMgYXQgSG9sbHl3b29kIGFyZW4ndCBhbHBoYWJldGl6ZWQuIFBsZWFzZSBzcGxpdCB0aGUgc2VjdGlvbnMgdXAgYW1vbmcgeW91ciB0ZWFtIGFuZCBtYWtlIHN1cmUgZXZlcnkgb25lIGdldHMgZG9uZS4iLCAiMzgzIjogIkEgbG90IG9mIHNlY3Rpb25zIGF0IFBpY28gYXJlbid0IGFscGhhYmV0aXplZC4gUGxlYXNlIHNwbGl0IHRoZSBzZWN0aW9ucyB1cCBhbW9uZyB5b3VyIHRlYW0gYW5kIG1ha2Ugc3VyZSBldmVyeSBvbmUgZ2V0cyBkb25lLiIsICIzODAiOiAiTW9zdCBvZiB0aGUgdXNlZCBoaXAtaG9wIGFuZCB1c2VkIG11c2ljYWxzIGF0IFBpY28gYXJlbid0IGluIHRoZSBFUlAuIFBsZWFzZSBnaXZlIHRoaXMgdG8gc29tZW9uZSBvbiB5b3VyIHRlYW0gYW5kIG1ha2Ugc3VyZSB0aGV5IGFsbCBnZXQgYWRkZWQuIiwgIjM4NyI6ICJUaGVyZSdzIGEgbG90IG9mIGRvcm1hbnQgc3RvY2sgaW4gdGhlIGJhY2sgb2YgUGljbyBhbmQgdW5kZXIgdGhlIGJpbnMgd2l0aCBubyBwbGFuIHRvIHNlbGwgaXQuIFBsZWFzZSBnaXZlIHRoaXMgdG8gc29tZW9uZSBvbiB5b3VyIHRlYW0gd2l0aCBhIGRlYWRsaW5lLCBhbmQgc2hhcmUgdGhlIHBsYW4gd2l0aCBKb24uIiwgIjM4MSI6ICJKb24gaXNuJ3Qgc3VyZSBBbGVjIGNoZWNrcyBQaWNvIHdlYiBvcmRlcnMgZXZlcnkgZGF5LiBQbGVhc2UgbWFrZSBzdXJlIEFsZWMgY2hlY2tzIHRoZW0gYnkgbm9vbiBkYWlseSBhbmQgZ2V0cyBOaWNrIHdoYXQgaGUgbmVlZHMuIiwgIjM4NCI6ICJBIGxvdCBvZiBjYW5jZWxsZWQga2FsbGF4ZXMgYXJlIHNpdHRpbmcgaWRsZSBpbiB0aGUgYmFzZW1lbnQuIFBsZWFzZSBnaXZlIHRoaXMgdG8gc29tZW9uZSBvbiB5b3VyIHRlYW0gdG8gcHV0IHRoZW0gYmFjayB0byB1c2UuIiwgIjM4NSI6ICJNYW5vbG8gc2F5cyBhIGxvdCBvZiBiaW4gc3RvY2sgaGFzbid0IHNvbGQgaW4gYSB5ZWFyIG9yIG1vcmUuIFBsZWFzZSBoYXZlIE1hbm9sbyBrZWVwIGJpbiB0YWJzIGZvciB0b3AgYXJ0aXN0cyBvbmx5IGFuZCBnZXQgdGhlIG9sZCBzdG9jayBvbmxpbmUuIiwgIjM4NiI6ICJUaGVyZSBhcmUgYSBsb3Qgb2YgcG9zdGVycyBpbiB0aGUgYmFjayBvZiBIb2xseXdvb2QuIFBsZWFzZSBoYXZlIENvZHkgZ2V0IHRoZW0gcHJpY2VkIGFuZCBvdXQgZm9yIHNhbGUgb3IgbGlzdGVkIG9ubGluZS4iLCAiMzgyIjogIkpvbiB0aGlua3MgdGhlIHRyYWRpbmcgY2FyZHMgc2VjdGlvbiBpcyB0b28gc21hbGwuIFBsZWFzZSBoYXZlIEphY29iIHdyaXRlIGEgc2hvcnQgcHJvcG9zYWwgZm9yIGdyb3dpbmcgaXQgYW5kIHNoYXJlIGl0IHdpdGggSm9uLiJ9'), true);
+            foreach ($d as $id => $desc) { $t = DB::table('weekly_tasks')->where('id', $id)->first(); if (!$t) { echo "MISSING $id\n"; continue; } $n = DB::table('weekly_tasks')->where('id', $id)->update(['description' => $desc, 'updated_at' => now()]); echo "#$id {$t->title} updated=$n\n"; }
+            PHP
