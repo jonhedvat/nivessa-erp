@@ -59,7 +59,7 @@ class LinkPreview
         if ($f && $t) $desc = ($f === $t ? $f : $f . ' to ' . $t) . ' · Nivessa ERP';
         $e = function ($s) { return htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); };
         $full = $title === 'Nivessa ERP' ? $title : $title . ' - Nivessa ERP';
-        $image = url('/img/og/' . $img . '.png') . '?v=1';
+        $image = url('/img/og/' . $img . '.png') . '?v=2';
         $html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' . $e($full) . '</title>'
             . '<meta property="og:type" content="website"><meta property="og:site_name" content="Nivessa ERP">'
             . '<meta property="og:title" content="' . $e($full) . '"><meta property="og:description" content="' . $e($desc) . '">'
