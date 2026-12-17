@@ -1075,6 +1075,13 @@ class InventoryCheckService
     {
         $this->logSupplierPriceChanges($business_id, $supplierKey, $payload, $oldRows, $checkedUpcs);
         $path = $this->supplierFeedPath($business_id, $supplierKey);
+        // Keep the 12/17/26 prices as the study's baseline: the first save
+        // after that day copies the feed as it stood (nothing writes feeds
+        // until the Sunday refresh, so this is that day's pricing).
+        try {
+            $base = $this->supplierBaselinePath($business_id, $supplierKey);
+            if (date('Y-m-d') <= '2027-01-18' && is_file($path) && !is_file($base)) @copy($path, $base);
+        } catch (\Throwable $e) {}
         $dir = dirname($path);
         if (!is_dir($dir)) { @mkdir($dir, 0775, true); }
         $tmp = $path . '.tmp';
@@ -1136,6 +1143,45 @@ class InventoryCheckService
         } catch (\Throwable $e) {
             \Log::warning('supplier price-change log skipped: ' . $e->getMessage());
         }
+    }
+
+    protected function supplierBaselinePath(int $business_id, string $supplierKey): string
+    {
+        return storage_path('app/supplier-prices-' . $business_id . '-' . $supplierKey . '-baseline-2026-12-17.json');
+    }
+
+    /**
+     * Per supplier: how many barcodes in the 12/17/26 baseline still have a
+     * price now, and how many of those changed since. Owner-only page, so the
+     * file reads are fine.
+     */
+    public function supplierChangesSinceBaseline(int $business_id): array
+    {
+        $out = [];
+        $norm = function ($u) { return ltrim((string) preg_replace('/\D+/', '', (string) $u), '0'); };
+        foreach (['ams', 'matador', 'alliance', 'secretly', 'redeye', 'monostereo'] as $k) {
+            $bp = $this->supplierBaselinePath($business_id, $k);
+            $fp = $this->supplierFeedPath($business_id, $k);
+            if (!is_file($bp) && date('Y-m-d') <= '2026-12-17' && is_file($fp)) @copy($fp, $bp); // opening this page on 12/17 takes the snapshot
+            if (!is_file($bp)) continue;
+            $b = json_decode((string) @file_get_contents($bp), true);
+            $base = [];
+            foreach ((array) ($b['rows'] ?? []) as $r) {
+                $u = $norm($r['upc'] ?? '');
+                if ($u !== '' && (float) ($r['cost'] ?? 0) > 0) $base[$u] = round((float) $r['cost'], 2);
+            }
+            $both = 0; $changed = 0; $up = 0;
+            foreach ((array) ($this->loadSupplierFeed($business_id, $k)['rows'] ?? []) as $r) {
+                $u = $norm($r['upc'] ?? '');
+                if ($u === '' || !isset($base[$u])) continue;
+                $c = round((float) ($r['cost'] ?? 0), 2);
+                if ($c <= 0) continue;
+                $both++;
+                if (abs($c - $base[$u]) >= 0.01) { $changed++; if ($c > $base[$u]) $up++; }
+            }
+            $out[$k] = ['baseline' => count($base), 'compared' => $both, 'changed' => $changed, 'up' => $up, 'down' => $changed - $up];
+        }
+        return $out;
     }
 
     public function loadSupplierPriceChanges(int $business_id): array

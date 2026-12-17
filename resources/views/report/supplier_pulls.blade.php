@@ -18,6 +18,14 @@
     <p id="sp-status" style="font-weight:600;margin-top:12px;"></p>
     <h2 style="font-size:20px;font-weight:700;margin:32px 0 6px;">How often prices change</h2>
     <p style="font-size:14px;margin:0 0 10px;">Tracking from 12/17/26 to 01/18/27. Each row is one day a supplier's prices were refreshed, compared with the refresh before it.</p>
+    @if (!empty($sinceBaseline))
+    <p style="font-size:14px;font-weight:700;margin:8px 0 4px;">Since 12/17/26 prices</p>
+    <ul style="font-size:14px;margin:0 0 12px;padding-left:18px;">
+        @foreach ($sinceBaseline as $sup => $b)
+        <li>{{ $sup === 'ams' ? 'AMS' : ucfirst($sup) }}: {{ number_format($b['changed']) }} of {{ number_format($b['compared']) }} changed ({{ $b['compared'] ? round(100 * $b['changed'] / $b['compared'], 1) : 0 }}%), {{ number_format($b['up']) }} up, {{ number_format($b['down']) }} down</li>
+        @endforeach
+    </ul>
+    @endif
     @if (empty($priceChanges))
         <p style="font-size:14px;font-weight:600;">Nothing logged yet. The first numbers show up after the next refresh.</p>
     @else

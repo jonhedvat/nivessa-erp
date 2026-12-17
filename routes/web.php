@@ -902,7 +902,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
         if (!$u || strtolower(trim((string) $u->first_name)) !== 'jonathan' || strtolower(trim((string) $u->last_name)) !== 'hedvat') { abort(403, 'Owner-only.'); }
         $token = \App\Http\Controllers\SupplierHarvestController::tokenFor((int) request()->session()->get('user.business_id'));
         $priceChanges = app(\App\Services\InventoryCheckService::class)->loadSupplierPriceChanges((int) request()->session()->get('user.business_id'));
-        return view('report.supplier_pulls', compact('token', 'priceChanges'));
+        $sinceBaseline = app(\App\Services\InventoryCheckService::class)->supplierChangesSinceBaseline((int) request()->session()->get('user.business_id'));
+        return view('report.supplier_pulls', compact('token', 'priceChanges', 'sinceBaseline'));
     });
     Route::get('/reports/alliance-price-pull', function () {
         $u = auth()->user();
