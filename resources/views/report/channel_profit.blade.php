@@ -64,7 +64,7 @@
         @endforeach
     </div>
     <div class="cp-ins">
-        <div class="cp-good"><h3>Good</h3>@forelse($ins['good'] as $i)<div class="cp-it"><span class="cp-dot"></span><div><b>{{ $i[0] }}</b>{{ $i[1] }}</div></div>@empty<div class="cp-it">Nothing stands out yet.</div>@endforelse</div>
+        <div class="cp-good"><h3>Highlights</h3>@forelse($ins['good'] as $i)<div class="cp-it"><span class="cp-dot"></span><div><b>{{ $i[0] }}</b>{{ $i[1] }}</div></div>@empty<div class="cp-it">Nothing stands out yet.</div>@endforelse</div>
         <div class="cp-bad"><h3>Needs attention</h3>@forelse($ins['bad'] as $i)<div class="cp-it"><span class="cp-dot"></span><div><b>{{ $i[0] }}</b>{{ $i[1] }}</div></div>@empty<div class="cp-it">Nothing stands out.</div>@endforelse</div>
     </div>
 
