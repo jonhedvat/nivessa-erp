@@ -1,4 +1,4 @@
-# READ-ONLY (Sarah 12/16): sidebar favorites.
+# One-off (Sarah 12/16): star P&L, Cash Flow, Channel Profit, Expenses for Jon.
 name: Diag Discogs vs ERP inventory
 on:
   workflow_dispatch: {}
@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            foreach ([1, 8] as $uid) { $u = App\User::find($uid); $f = storage_path('app/sidebar-favorites/' . $u->business_id . '-' . $uid . '.json'); echo "FAV $uid " . (is_file($f) ? file_get_contents($f) : 'none') . "\n"; }
+            $u = App\User::find(1); $f = storage_path('app/sidebar-favorites/' . $u->business_id . '-1.json'); $cur = is_file($f) ? (json_decode(file_get_contents($f), true) ?: []) : []; copy($f, $f . '.bak-20261216'); $base = 'https://playlist.nivessa.com'; $have = array_column($cur, 'url'); foreach ([['/reports/profit-loss', 'P&L'], ['/reports/cash-flow', 'Cash Flow'], ['/reports/channel-profit', 'Profit by Channel'], ['/reports/expense-report', 'Expense Report']] as $a) { if (!in_array($base . $a[0], $have, true)) $cur[] = ['url' => $base . $a[0], 'label' => $a[1]]; } file_put_contents($f, json_encode(array_values($cur), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX); echo "JONFAV " . implode(' | ', array_column($cur, 'label')) . "\n";
             PHP
             echo "=== done ==="
