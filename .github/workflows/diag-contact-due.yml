@@ -1,0 +1,31 @@
+name: Diag contact due (POS unpaid amount)
+
+# Read-only: for one contact id, print the POS "Unpaid sale in ERP" amount
+# (unpaid sales only) next to the old all-in due that also counted purchases.
+
+on:
+  workflow_dispatch:
+    inputs:
+      contact_id:
+        description: Contact id (from diag-customer-credit-lookup)
+        required: true
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run on prod
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          CONTACT_ID: ${{ inputs.contact_id }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: CONTACT_ID
+          command_timeout: 5m
+          script: |
+            echo 'PD9waHAKLy8gUmVhZC1vbmx5OiBQT1MgIlVucGFpZCBzYWxlIiBhbW91bnQgKHNlbGxzIG9ubHkpIHZzIG9sZCBhbGwtaW4gY29udGFjdCBkdWUuCiRjaWQgPSAoaW50KSBnZXRlbnYoIkNPTlRBQ1RfSUQiKTsKJHUgPSBuZXcgXEFwcFxVdGlsc1xVdGlsKCk7CmVjaG8gImNvbnRhY3QgIyRjaWQgc2VsbHNfb25seT0iIC4gJHUtPmdldENvbnRhY3REdWUoJGNpZCwgbnVsbCwgdHJ1ZSkgLiAiIGFsbF9pbj0iIC4gJHUtPmdldENvbnRhY3REdWUoJGNpZCkgLiAiXG4iOwplY2hvICJET05FXG4iOw==' | base64 -d > /tmp/contact_due.php
+            cd /www/playlist.nivessa.com/app && CONTACT_ID="$CONTACT_ID" php artisan tinker /tmp/contact_due.php 2>&1
+            rm -f /tmp/contact_due.php
