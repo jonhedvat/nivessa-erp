@@ -176,7 +176,7 @@ class SupplierHarvestController extends Controller
             'imported_at' => now()->toIso8601String(),
             'imported_by' => 'webami-bookmarklet',
             'rows' => array_values($byKey),
-        ]);
+        ], (array) ($existing['rows'] ?? []), array_fill_keys(array_column($clean, 'upc'), true));
         return $this->cors(response()->json(['success' => true, 'saved' => count($clean), 'total' => count($byKey)]));
     }
 

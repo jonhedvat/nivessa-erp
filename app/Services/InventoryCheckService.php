@@ -1071,14 +1071,79 @@ class InventoryCheckService
         }
     }
 
-    public function saveSupplierFeed(int $business_id, string $supplierKey, array $payload): void
+    public function saveSupplierFeed(int $business_id, string $supplierKey, array $payload, ?array $oldRows = null, ?array $checkedUpcs = null): void
     {
+        $this->logSupplierPriceChanges($business_id, $supplierKey, $payload, $oldRows, $checkedUpcs);
         $path = $this->supplierFeedPath($business_id, $supplierKey);
         $dir = dirname($path);
         if (!is_dir($dir)) { @mkdir($dir, 0775, true); }
         $tmp = $path . '.tmp';
         file_put_contents($tmp, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         @rename($tmp, $path);
+    }
+
+    /**
+     * Price-change study (Sarah 12/17/26, runs one month, until 01/18/27):
+     * each time a supplier feed is saved, count how many of the checked
+     * barcodes changed cost vs the last save, per supplier per day, so we can
+     * see how often each supplier really changes prices. Never blocks or
+     * fails a save. Stored in storage/app/supplier-price-changes-{biz}.json.
+     */
+    public function logSupplierPriceChanges(int $business_id, string $supplierKey, array $payload, ?array $oldRows = null, ?array $checkedUpcs = null): void
+    {
+        try {
+            if (date('Y-m-d') > '2027-01-18') return;
+            $norm = function ($u) { return ltrim((string) preg_replace('/\D+/', '', (string) $u), '0'); };
+            if ($oldRows === null) {
+                $oldRows = (array) ($this->loadSupplierFeed($business_id, $supplierKey)['rows'] ?? []);
+            }
+            $old = [];
+            foreach ($oldRows as $r) {
+                $u = $norm($r['upc'] ?? '');
+                if ($u !== '' && isset($r['cost']) && (float) $r['cost'] > 0) $old[$u] = round((float) $r['cost'], 2);
+            }
+            if (!$old) return; // first ever save: nothing to compare against
+            $checked = 0; $changed = 0; $up = 0; $down = 0; $samples = [];
+            foreach ((array) ($payload['rows'] ?? []) as $r) {
+                $u = $norm($r['upc'] ?? '');
+                if ($u === '' || !isset($old[$u])) continue;
+                if ($checkedUpcs !== null && !isset($checkedUpcs[$u])) continue;
+                $c = round((float) ($r['cost'] ?? 0), 2);
+                if ($c <= 0) continue;
+                $checked++;
+                if (abs($c - $old[$u]) >= 0.01) {
+                    $changed++;
+                    if ($c > $old[$u]) $up++; else $down++;
+                    if (count($samples) < 15) $samples[] = ['upc' => $u, 'title' => (string) ($r['title'] ?? ''), 'from' => $old[$u], 'to' => $c];
+                }
+            }
+            if (!$checked) return;
+            $path = storage_path('app/supplier-price-changes-' . $business_id . '.json');
+            $fh = fopen($path, 'c+');
+            if (!$fh) return;
+            flock($fh, LOCK_EX);
+            $log = json_decode((string) stream_get_contents($fh), true);
+            if (!is_array($log)) $log = [];
+            $day = date('Y-m-d');
+            $e = $log[$supplierKey][$day] ?? ['checked' => 0, 'changed' => 0, 'up' => 0, 'down' => 0, 'samples' => []];
+            $e['checked'] += $checked; $e['changed'] += $changed; $e['up'] += $up; $e['down'] += $down;
+            $e['samples'] = array_slice(array_merge($e['samples'], $samples), 0, 15);
+            $log[$supplierKey][$day] = $e;
+            ftruncate($fh, 0); rewind($fh);
+            fwrite($fh, json_encode($log, JSON_UNESCAPED_SLASHES));
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        } catch (\Throwable $e) {
+            \Log::warning('supplier price-change log skipped: ' . $e->getMessage());
+        }
+    }
+
+    public function loadSupplierPriceChanges(int $business_id): array
+    {
+        $path = storage_path('app/supplier-price-changes-' . $business_id . '.json');
+        if (!is_file($path)) return [];
+        $j = json_decode((string) @file_get_contents($path), true);
+        return is_array($j) ? $j : [];
     }
 
     /**

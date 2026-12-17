@@ -16,6 +16,27 @@
         @endforeach
     </table>
     <p id="sp-status" style="font-weight:600;margin-top:12px;"></p>
+    <h2 style="font-size:20px;font-weight:700;margin:32px 0 6px;">How often prices change</h2>
+    <p style="font-size:14px;margin:0 0 10px;">Tracking from 12/17/26 to 01/18/27. Each row is one day a supplier's prices were refreshed, compared with the refresh before it.</p>
+    @if (empty($priceChanges))
+        <p style="font-size:14px;font-weight:600;">Nothing logged yet. The first numbers show up after the next refresh.</p>
+    @else
+    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        <tr><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #E6DCCF;">Supplier</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #E6DCCF;">Date</th><th style="text-align:right;padding:6px 8px;border-bottom:1px solid #E6DCCF;">Prices checked</th><th style="text-align:right;padding:6px 8px;border-bottom:1px solid #E6DCCF;">Changed</th><th style="text-align:right;padding:6px 8px;border-bottom:1px solid #E6DCCF;">Up / down</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #E6DCCF;">Examples</th></tr>
+        @foreach ($priceChanges as $sup => $days)
+            @foreach (collect($days)->sortKeysDesc() as $day => $e)
+            <tr>
+                <td style="padding:6px 8px;border-bottom:1px solid #F3ECE1;font-weight:600;">{{ ucfirst($sup) }}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid #F3ECE1;">{{ date('m/d/y', strtotime($day)) }}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid #F3ECE1;text-align:right;">{{ number_format($e['checked']) }}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid #F3ECE1;text-align:right;">{{ number_format($e['changed']) }} ({{ $e['checked'] ? round(100 * $e['changed'] / $e['checked'], 1) : 0 }}%)</td>
+                <td style="padding:6px 8px;border-bottom:1px solid #F3ECE1;text-align:right;">{{ number_format($e['up']) }} / {{ number_format($e['down']) }}</td>
+                <td style="padding:6px 8px;border-bottom:1px solid #F3ECE1;font-size:13px;">@foreach (array_slice($e['samples'] ?? [], 0, 3) as $x){{ $x['title'] ?: $x['upc'] }}: ${{ number_format($x['from'], 2) }} to ${{ number_format($x['to'], 2) }}<br>@endforeach</td>
+            </tr>
+            @endforeach
+        @endforeach
+    </table>
+    @endif
     <p style="color:#6B6155;font-size:13px;margin-top:14px;">Keep these buttons private: they can write supplier prices into the ERP.</p>
 </div>
 @endsection
