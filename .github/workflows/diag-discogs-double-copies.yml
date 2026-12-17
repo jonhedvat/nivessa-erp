@@ -1,0 +1,65 @@
+# READ-ONLY: are ERP-listed Discogs items in the ERP twice (store product + DG- import)?
+# READ-ONLY: show one ERP task's status.
+name: Diag Discogs double copies (read-only)
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: diag-discogs-dupes
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Diag Discogs double copies (read-only) (guarded)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 20m
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $svc = new App\Services\DiscogsService(1); $user = App\Services\DiscogsInventorySyncService::username($svc, 'nivessa');
+            $skus = []; $dg = 0; $pages = 30; $rows = [];
+            for ($p = 1; $p <= $pages; $p++) {
+              $r = null; for ($t = 0; $t < 6; $t++) { $r = $svc->fetchInventoryPage($user, $p, 100, 'For Sale'); if (empty($r['error'])) break; sleep(!empty($r['retry']) ? 65 : 5); }
+              if (!empty($r['error'])) { echo "STOP page $p {$r['error']}\n"; break; }
+              foreach ($r['listings'] ?? [] as $l) $rows[] = ['id' => (int) $l['id'], 'ext' => trim((string) ($l['external_id'] ?? '')), 'posted' => substr((string) ($l['posted'] ?? ''), 0, 10), 'rel' => (int) ($l['release']['id'] ?? 0), 'desc' => (string) ($l['release']['description'] ?? ''), 'loc' => (string) ($l['location'] ?? '')];
+              sleep(1);
+            }
+            echo "LISTINGS read=" . count($rows) . " oldest_posted=" . (end($rows)['posted'] ?? '') . "\n";
+            $known = DB::table('discogs_erp_listings')->pluck('listing_id')->map(fn($x) => (int) $x)->flip();
+            $dgSkus = DB::table('variations')->where('sub_sku', 'like', 'DG-%')->pluck('product_id', 'sub_sku');
+            $c = ['erp_made' => 0, 'erp_made_unlinked' => 0, 'double' => 0, 'double_instock' => 0];
+            foreach ($rows as $l) {
+              if ($l['ext'] === '' || str_starts_with($l['ext'], 'DG-')) continue;
+              $orig = DB::table('variations')->where('sub_sku', $l['ext'])->first(); if (!$orig) continue;
+              $c['erp_made']++;
+              if (!isset($known[$l['id']])) $c['erp_made_unlinked']++;
+              $dupPid = $dgSkus['DG-' . $l['id']] ?? null;
+              if ($dupPid) {
+                $c['double']++;
+                $q1 = (float) DB::table('variation_location_details')->where('variation_id', $orig->id)->sum('qty_available');
+                $dv = DB::table('variations')->where('sub_sku', 'DG-' . $l['id'])->value('id');
+                $q2 = (float) DB::table('variation_location_details')->where('variation_id', $dv)->sum('qty_available');
+                if ($q1 > 0 && $q2 > 0) $c['double_instock']++;
+                $dc = DB::table('products')->where('id', $dupPid)->value('created_at');
+                if ($c['double'] <= 25) echo "DOUBLE\tlisting {$l['id']} posted {$l['posted']}\t{$l['desc']}\tERP sku {$l['ext']} qty $q1\tDG product #$dupPid made $dc qty $q2\tkallax {$l['loc']}\n";
+              }
+            }
+            echo "SUM " . json_encode($c) . "\n";
+            $byDay = DB::table('products as p')->join('variations as v', 'v.product_id', '=', 'p.id')->where('v.sub_sku', 'like', 'DG-%')->where('p.created_at', '>=', '2026-12-01')->selectRaw('DATE(p.created_at) d, COUNT(*) n')->groupBy('d')->pluck('n', 'd');
+            echo "DG_PRODUCTS_CREATED_BY_DAY " . json_encode($byDay) . "\n";
+            PHP
