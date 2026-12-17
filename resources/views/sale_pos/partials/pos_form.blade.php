@@ -129,7 +129,7 @@
 					<i class="fa fa-star"></i>&nbsp; Sign up for a Nivessa account
 				</button>
 			</div>
-			<small class="text-danger hide contact_due_text"><strong>@lang('account.customer_due'):</strong> <span></span></small>
+			<small class="text-danger hide contact_due_text"><strong>Unpaid sale in ERP:</strong> <span></span> &mdash; possibly paid but not rung up. Not money the customer owes &mdash; don't charge them.</small>
 		</div>
 	</div>
 	<div class="col-md-12">

@@ -20,7 +20,7 @@
 					<button type="button" class="btn btn-default bg-white btn-flat add_new_customer" data-name=""  @if(!auth()->user()->can('customer.create')) disabled @endif><i class="fa fa-plus-circle text-primary fa-lg"></i></button>
 				</span>
 			</div>
-			<small class="text-danger @if(empty($customer_due)) hide @endif contact_due_text"><strong>@lang('account.customer_due'):</strong> <span>{{$customer_due ?? ''}}</span></small>
+			<small class="text-danger @if(empty($customer_due)) hide @endif contact_due_text"><strong>Unpaid sale in ERP:</strong> <span>{{$customer_due ?? ''}}</span> &mdash; possibly paid but not rung up. Not money the customer owes &mdash; don't charge them.</small>
 		</div>
 	</div>
 	<div class="col-md-8">
