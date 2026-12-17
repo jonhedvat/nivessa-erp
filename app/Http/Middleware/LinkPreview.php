@@ -35,6 +35,10 @@ class LinkPreview
 
     public function handle($request, Closure $next)
     {
+        // Thumbnail with the page's own name for pages without a fixed one.
+        if ($request->isMethod('GET') && $request->path() === 'og-image.png') {
+            return self::image((string) $request->query('t', 'Nivessa ERP'));
+        }
         // Global middleware (no session yet): preview bots never sign in, and the
         // bot check alone decides. Only page names come back, never data.
         if (!$request->isMethod('GET') || !preg_match(self::BOTS, (string) $request->userAgent()) || $request->is('img/*', 'css/*', 'js/*', 'api/*')) {
@@ -59,7 +63,9 @@ class LinkPreview
         if ($f && $t) $desc = ($f === $t ? $f : $f . ' to ' . $t) . ' · Nivessa ERP';
         $e = function ($s) { return htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); };
         $full = $title === 'Nivessa ERP' ? $title : $title . ' - Nivessa ERP';
-        $image = url('/img/og/' . $img . '.png') . '?v=4';
+        $image = $img === 'erp' && $title !== 'Nivessa ERP'
+            ? url('/og-image.png') . '?t=' . rawurlencode($title) . '&v=1'
+            : url('/img/og/' . $img . '.png') . '?v=4';
         $html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' . $e($full) . '</title>'
             . '<meta property="og:type" content="website"><meta property="og:site_name" content="Nivessa ERP">'
             . '<meta property="og:title" content="' . $e($full) . '"><meta property="og:description" content="' . $e($desc) . '">'
@@ -68,5 +74,44 @@ class LinkPreview
             . '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' . $e($full) . '"><meta name="twitter:image" content="' . $e($image) . '">'
             . '<meta name="robots" content="noindex, nofollow"></head><body>' . $e($full) . '</body></html>';
         return response($html, 200)->header('Content-Type', 'text/html; charset=utf-8')->header('X-Robots-Tag', 'noindex');
+    }
+
+    /** Draw the preview card (same look as public/img/og/*.png), cached on disk. */
+    public static function image(string $t)
+    {
+        $t = trim(preg_replace('/[^A-Za-z0-9 &\'-]/', ' ', $t));
+        $t = substr(preg_replace('/\s+/', ' ', $t), 0, 48) ?: 'Nivessa ERP';
+        $file = storage_path('app/og/' . md5($t . '|v1') . '.png');
+        if (!is_file($file)) {
+            @mkdir(dirname($file), 0775, true);
+            $fd = resource_path('fonts/');
+            $im = imagecreatetruecolor(1200, 630);
+            $cream = imagecolorallocate($im, 253, 245, 231); $brown = imagecolorallocate($im, 59, 46, 42);
+            $mid = imagecolorallocate($im, 107, 91, 79); $yel = imagecolorallocate($im, 255, 238, 148);
+            imagefilledrectangle($im, 0, 0, 1200, 630, $cream);
+            $logo = @imagecreatefrompng(public_path('img/nivessa-logo.png'));
+            if ($logo) {
+                $lw = 340; $lh = (int) round(imagesy($logo) * $lw / imagesx($logo));
+                imagealphablending($im, true);
+                imagecopyresampled($im, $logo, 80, 70, 0, 0, $lw, $lh, imagesx($logo), imagesy($logo));
+            }
+            $size = 81; // points; GD uses pt (about 108px)
+            while ($size > 45) {
+                $b = imagettfbbox($size, 0, $fd . 'Poppins-Bold.ttf', $t);
+                if ($b[2] - $b[0] <= 1040) break;
+                $size -= 3;
+            }
+            imagettftext($im, $size, 0, 80, 215 + (int) round($size * 1.25), $brown, $fd . 'Poppins-Bold.ttf', $t);
+            imagettftext($im, 37, 0, 80, 215 + (int) round($size * 1.25) + 90, $mid, $fd . 'Poppins-Regular.ttf', 'Nivessa Records');
+            imagefilledrectangle($im, 0, 520, 1200, 630, $brown);
+            $x = 80;
+            foreach (str_split('NIVESSA ERP') as $ch) {
+                $bb = imagettftext($im, 31, 0, $x, 590, $yel, $fd . 'Poppins-SemiBold.ttf', $ch);
+                $x = $bb[2] + 6;
+            }
+            imagepng($im, $file, 6);
+            imagedestroy($im);
+        }
+        return response()->file($file, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=604800']);
     }
 }
