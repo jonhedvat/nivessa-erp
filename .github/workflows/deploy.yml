@@ -17,6 +17,10 @@ on:
   push:
     # Deploy only from these branches (GitHub default branch might be main or master).
     branches: [main, master]
+    # Workflow-only commits (diag/one-off task scripts) don't change the app, so
+    # don't redeploy and recycle FPM workers for them (Sarah: never disrupt cashiers).
+    paths-ignore:
+      - '.github/workflows/**'
   workflow_dispatch:
     inputs:
       run_migrate:
