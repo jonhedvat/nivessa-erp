@@ -29,7 +29,7 @@
 
     <div class="as-head">
         <div>
-            <h1 class="as-title">All Tasks</h1>
+            <h1 class="as-title">{{ $store ? ($storeLabels[$store] ?? ucfirst($store)) . ' Tasks' : 'All Tasks' }}</h1>
             <div class="as-sub">Everything on the team's list today and this week.</div>
         </div>
     </div>
