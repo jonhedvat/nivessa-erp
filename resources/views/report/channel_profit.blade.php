@@ -25,6 +25,12 @@
 .cp-muted { color:#8e8273; font-size:13px; }
 .cp-notes li { margin-bottom:4px; color:#5a5045; }
 .cp-scroll { overflow-x:auto; }
+.cp-ins { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+.cp-good, .cp-bad { border-radius:10px; padding:12px 16px; }
+.cp-good { background:#ecfdf3; border:1px solid #86efac; } .cp-bad { background:#fef2f2; border:1px solid #fca5a5; }
+.cp-good h3, .cp-bad h3 { font-size:16px; font-weight:800; margin:0 0 6px; } .cp-good h3 { color:#166534; } .cp-bad h3 { color:#991b1b; }
+.cp-good ul, .cp-bad ul { margin:0; padding-left:18px; color:#111827; line-height:1.5; } .cp-good li, .cp-bad li { margin-bottom:4px; }
+@media (max-width:900px) { .cp-ins { grid-template-columns:1fr; } }
 @media print { .no-print { display:none !important; } .cp-card { border:none; padding:0; } }
 </style>
 
@@ -37,6 +43,11 @@
             <a href="{{ url('/reports/channel-profit?export=csv') }}">Download CSV</a> ·
             <a href="{{ url('/reports/sales-by-channel') }}">Sales by Channel (any date range)</a> ·
             <a href="{{ url('/reports/whatnot-seller') }}">Whatnot seller report</a></p>
+    </div>
+
+    <div class="cp-ins">
+        <div class="cp-good"><h3>Good</h3><ul>@forelse($ins['good'] as $i)<li>{{ $i }}</li>@empty<li>Nothing stands out yet.</li>@endforelse</ul></div>
+        <div class="cp-bad"><h3>Needs attention</h3><ul>@forelse($ins['bad'] as $i)<li>{{ $i }}</li>@empty<li>Nothing stands out.</li>@endforelse</ul></div>
     </div>
 
     <div class="cp-card">
