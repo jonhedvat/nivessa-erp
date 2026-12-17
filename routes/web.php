@@ -1048,6 +1048,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/sells/pos/get_manual_product_rows', [SellPosController::class, 'getManualProductRows']);
     Route::post('/sells/pos/get_plastic_bag_row', [SellPosController::class, 'getPlasticBagRow']);
     Route::get('/sells/pos/get-customer-account-info', [SellPosController::class, 'getCustomerAccountInfo']);
+    Route::get('/sells/pos/customer-credit-history/{contact_id}', 'StoreCreditLogController@contactHistory');
     Route::get('/sells/pos/lookup-gift-card', [SellPosController::class, 'lookupGiftCard']);
     Route::get('/sells/pos/get-customer-preorders/{contact_id}', 'PreorderController@getCustomerPreorders');
     Route::post('/sells/pos/get_payment_row', 'SellPosController@getPaymentRow');

@@ -638,6 +638,7 @@ $(function () {
                     $('#modal_last_purchase_date').text(contact.last_purchase_date || 'Never');
                     $('#modal_total_gift_card_balance').text(__currency_trans_from_en(data.total_gift_card_balance || 0, true));
                     $('#modal_store_credit_contact_id').val(contact.id);
+                    if (typeof window.loadCustomerCreditHistory === 'function') { window.loadCustomerCreditHistory(contact.id); }
                     $('#modal_store_credit_amount').val('');
 
                     // Update gift cards list

@@ -234,6 +234,70 @@
         });
     });
 
+    // Credit History box in #customer_account_modal: every time credit was
+    // added, removed, rewarded or spent on a sale, newest first. Each page's
+    // account-modal loader calls this once it knows the contact id.
+    var CREDIT_HISTORY_LABELS = {
+        add:    ['Credit added', '#15803d'],
+        buy:    ['Credit for a buy (sold us items)', '#15803d'],
+        reward: ['Spend reward', '#15803d'],
+        remove: ['Credit removed', '#b91c1c'],
+        spent:  ['Used on a purchase', '#b91c1c']
+    };
+    function creditEsc(v) { return $('<div>').text(v == null ? '' : String(v)).html(); }
+    function creditMoney(v) { return '$' + Math.abs(parseFloat(v || 0)).toFixed(2); }
+
+    window.loadCustomerCreditHistory = function (contactId) {
+        var $list = $('#modal_credit_history_list');
+        if (!$list.length || !contactId) { return; }
+        $('#modal_credit_history_summary').text('');
+        $list.html('<tr><td colspan="6" class="text-center text-muted"><i class="fa fa-spinner fa-spin"></i> Loading credit history…</td></tr>');
+        $.ajax({
+            url: '/sells/pos/customer-credit-history/' + encodeURIComponent(contactId),
+            type: 'GET',
+            dataType: 'json',
+            success: function (res) {
+                // Ignore a late response for a customer we've since moved off.
+                if (String($('#modal_store_credit_contact_id').val()) !== String(contactId)) { return; }
+                if (!res || !res.success) {
+                    $list.html('<tr><td colspan="6" class="text-center text-muted">Could not load credit history</td></tr>');
+                    return;
+                }
+                var d = res.data, ev = d.events || [];
+                if (!ev.length) {
+                    $list.html('<tr><td colspan="6" class="text-center text-muted">No store credit history</td></tr>');
+                    return;
+                }
+                $('#modal_credit_history_summary').text('(' + ev.length + ' event' + (ev.length !== 1 ? 's' : '') +
+                    ' · ' + creditMoney(d.total_added) + ' added · ' + creditMoney(d.total_used) + ' used/removed)');
+                var html = '';
+                ev.forEach(function (e) {
+                    var lab = CREDIT_HISTORY_LABELS[e.type] || [e.type, '#333'];
+                    var pos = parseFloat(e.amount) > 0;
+                    var note = e.reason || '';
+                    if (e.type === 'spent' && e.sale_id) {
+                        note = '<a href="/sells/' + e.sale_id + '" target="_blank">' +
+                            creditEsc(e.invoice_no ? ('Sale ' + e.invoice_no) : 'View sale') + '</a>';
+                    } else {
+                        note = creditEsc(note);
+                    }
+                    html += '<tr>' +
+                        '<td style="white-space:nowrap;">' + creditEsc(e.date) + '</td>' +
+                        '<td style="color:' + lab[1] + ';font-weight:600;">' + creditEsc(lab[0]) + '</td>' +
+                        '<td class="text-right" style="white-space:nowrap;color:' + lab[1] + ';font-weight:600;">' + (pos ? '+' : '−') + creditMoney(e.amount) + '</td>' +
+                        '<td class="text-right">' + (e.balance_after != null ? creditMoney(e.balance_after) : '<span class="text-muted">—</span>') + '</td>' +
+                        '<td>' + creditEsc(e.employee || '') + '</td>' +
+                        '<td style="font-size:12px;">' + note + '</td>' +
+                        '</tr>';
+                });
+                $list.html(html);
+            },
+            error: function () {
+                $list.html('<tr><td colspan="6" class="text-center text-muted">Could not load credit history</td></tr>');
+            }
+        });
+    };
+
     // Single delegated handler for the shared #customer_account_modal (POS,
     // contact list, Buy From Customer). All DOM updates are guarded so the
     // same handler is safe on every page. Replaces the per-page copies.
@@ -247,6 +311,7 @@
             $('#modal_account_balance').text(__currency_trans_from_en(result.new_balance || 0, true));
             $('#modal_store_credit_amount').val('');
             $('#modal_store_credit_reason').val('');
+            loadCustomerCreditHistory(contactId);
             // POS-only: keep the advance/store-credit payment row in sync.
             if ($('#customer_id').length && $('#customer_id').val() == contactId) {
                 $('#advance_balance').val(result.new_balance || 0);

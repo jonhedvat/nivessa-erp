@@ -90,25 +90,26 @@
                     
                     <div class="row" style="margin-top: 20px;">
                         <div class="col-md-12">
-                            <div class="box box-warning">
+                            <div class="box box-primary">
                                 <div class="box-header">
-                                    <h3 class="box-title">Pending Preorders <small id="modal_preorder_count">(0 preorders)</small></h3>
+                                    <h3 class="box-title">Credit History <small id="modal_credit_history_summary"></small></h3>
                                 </div>
                                 <div class="box-body">
                                     <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
-                                        <table class="table table-striped table-hover">
+                                        <table class="table table-striped table-hover" style="margin-bottom:0;">
                                             <thead>
                                                 <tr>
-                                                    <th>Product</th>
-                                                    <th>SKU</th>
-                                                    <th>Quantity</th>
-                                                    <th>Order Date</th>
-                                                    <th>Expected Date</th>
+                                                    <th>Date</th>
+                                                    <th>What happened</th>
+                                                    <th class="text-right">Amount</th>
+                                                    <th class="text-right">Balance after</th>
+                                                    <th>By</th>
+                                                    <th>Note</th>
                                                 </tr>
                                             </thead>
-                                            <tbody id="modal_preorders_list">
+                                            <tbody id="modal_credit_history_list">
                                                 <tr>
-                                                    <td colspan="5" class="text-center text-muted">No pending preorders</td>
+                                                    <td colspan="6" class="text-center text-muted">No store credit history</td>
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -117,7 +118,7 @@
                             </div>
                         </div>
                     </div>
-                    
+
                     <div class="row" style="margin-top: 20px;">
                         <div class="col-md-12">
                             <div class="box box-info">
@@ -148,6 +149,36 @@
                             </div>
                         </div>
                     </div>
+                    <div class="row" style="margin-top: 20px;">
+                        <div class="col-md-12">
+                            <div class="box box-warning">
+                                <div class="box-header">
+                                    <h3 class="box-title">Pending Preorders <small id="modal_preorder_count">(0 preorders)</small></h3>
+                                </div>
+                                <div class="box-body">
+                                    <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                                        <table class="table table-striped table-hover">
+                                            <thead>
+                                                <tr>
+                                                    <th>Product</th>
+                                                    <th>SKU</th>
+                                                    <th>Quantity</th>
+                                                    <th>Order Date</th>
+                                                    <th>Expected Date</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="modal_preorders_list">
+                                                <tr>
+                                                    <td colspan="5" class="text-center text-muted">No pending preorders</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
                 </div>
             </div>
             <div class="modal-footer">

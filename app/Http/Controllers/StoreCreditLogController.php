@@ -173,7 +173,7 @@ class StoreCreditLogController extends Controller
      * reward, past and future, shows up here with its real timestamp, amount,
      * running balance, and "reached $X cumulative" reason.
      */
-    protected function collectSpendRewards($business_id)
+    protected function collectSpendRewards($business_id, $contact_id = null)
     {
         $out = [];
         if (!Schema::hasTable('store_credit_logs')) {
@@ -182,6 +182,9 @@ class StoreCreditLogController extends Controller
 
         StoreCreditLog::where('business_id', $business_id)
             ->where('source', 'spend_reward')
+            ->when($contact_id, function ($q) use ($contact_id) {
+                $q->where('contact_id', $contact_id);
+            })
             ->with('contact:id,name,email')
             ->orderBy('id')
             ->chunk(1000, function ($rows) use (&$out) {
@@ -218,7 +221,7 @@ class StoreCreditLogController extends Controller
      * per sale, so nothing is double-counted:
      *   advance line  >  "Store credit used:" note  >  redeem log row.
      */
-    protected function collectRedemptions($business_id)
+    protected function collectRedemptions($business_id, $contact_id = null)
     {
         $byTx = [];
 
@@ -229,6 +232,9 @@ class StoreCreditLogController extends Controller
             ->leftJoin('users as u', 'u.id', '=', 'tp.created_by')
             ->where('t.business_id', $business_id)
             ->where('t.type', 'sell')
+            ->when($contact_id, function ($q) use ($contact_id) {
+                $q->where('t.contact_id', $contact_id);
+            })
             ->where('tp.is_return', 0)
             ->where(function ($q) {
                 $q->where('tp.method', 'advance')
@@ -269,6 +275,9 @@ class StoreCreditLogController extends Controller
         if (Schema::hasTable('store_credit_logs') && Schema::hasColumn('store_credit_logs', 'transaction_id')) {
             StoreCreditLog::where('business_id', $business_id)
                 ->where('source', 'redeem')
+                ->when($contact_id, function ($q) use ($contact_id) {
+                    $q->where('contact_id', $contact_id);
+                })
                 ->with('user:id,first_name,last_name', 'contact:id,name')
                 ->get()
                 ->each(function ($row) use (&$byTx) {
@@ -356,7 +365,7 @@ class StoreCreditLogController extends Controller
      * Lookup of structured rows keyed by contact_id|minute|amount so we can
      * attach the reliable employee full name + offer id to a parsed event.
      */
-    protected function buildStructuredEnrichmentMap($business_id)
+    protected function buildStructuredEnrichmentMap($business_id, $contact_id = null)
     {
         $map = [];
         if (!Schema::hasTable('store_credit_logs')) {
@@ -364,6 +373,9 @@ class StoreCreditLogController extends Controller
         }
 
         StoreCreditLog::where('business_id', $business_id)
+            ->when($contact_id, function ($q) use ($contact_id) {
+                $q->where('contact_id', $contact_id);
+            })
             ->where('source', '!=', 'redeem') // additions only; redemptions enriched elsewhere
             ->with('user:id,first_name,last_name')
             ->select(['id', 'contact_id', 'user_id', 'amount', 'created_at', 'buy_customer_offer_id'])
@@ -384,6 +396,88 @@ class StoreCreditLogController extends Controller
             });
 
         return $map;
+    }
+
+    /**
+     * One customer's store-credit history (added, removed, rewarded, spent),
+     * newest first. Feeds the "Credit History" box in the shared customer
+     * account popup (POS, Contacts, Buy From Customer) — so any logged-in
+     * staff member can see it, not just admins. Same sources as index():
+     * balance_notes lines + spend-reward log rows + redemptions on sales.
+     */
+    public function contactHistory(Request $request, $contact_id)
+    {
+        $business_id = (int) $request->session()->get('user.business_id');
+        $contact = Contact::where('business_id', $business_id)
+            ->where('id', (int) $contact_id)
+            ->select(['id', 'balance', 'balance_notes'])
+            ->first();
+        if (!$contact) {
+            return response()->json(['success' => false, 'msg' => 'Contact not found']);
+        }
+
+        $enrich = $this->buildStructuredEnrichmentMap($business_id, $contact->id);
+        $events = [];
+        foreach ($this->parseBalanceNotes((string) $contact->balance_notes) as $ev) {
+            $key = $contact->id . '|' . $ev['ts'] . '|' . number_format($ev['amount'], 2, '.', '');
+            $match = $enrich[$key] ?? null;
+            $events[] = [
+                'type'          => $ev['signed'] < 0 ? 'remove' : ($ev['has_form'] ? 'buy' : 'add'),
+                'ts'            => $ev['ts'],
+                'employee'      => $match['employee'] ?? $ev['who'],
+                'amount'        => $ev['signed'],
+                'balance_after' => $ev['balance'],
+                'reason'        => $ev['reason'],
+                'sale_id'       => null,
+                'invoice_no'    => null,
+            ];
+        }
+        foreach ($this->collectSpendRewards($business_id, $contact->id) as $r) {
+            $events[] = $this->slimEvent($r, 'reward');
+        }
+        foreach ($this->collectRedemptions($business_id, $contact->id) as $r) {
+            $events[] = $this->slimEvent($r, 'spent');
+        }
+
+        usort($events, function ($a, $b) {
+            return strcmp($b['ts'], $a['ts']);
+        });
+
+        $added = 0.0;
+        $used = 0.0;
+        foreach ($events as &$e) {
+            if ($e['amount'] > 0) {
+                $added += $e['amount'];
+            } else {
+                $used += abs($e['amount']);
+            }
+            $e['date'] = $e['ts'] ? date('m/d/Y g:i A', strtotime($e['ts'])) : '';
+        }
+        unset($e);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'events'      => array_values($events),
+                'total_added' => round($added, 2),
+                'total_used'  => round($used, 2),
+                'balance'     => (float) ($contact->balance ?? 0),
+            ],
+        ]);
+    }
+
+    protected function slimEvent(array $r, $type)
+    {
+        return [
+            'type'          => $type,
+            'ts'            => $r['ts'],
+            'employee'      => $r['employee'],
+            'amount'        => (float) $r['amount'],
+            'balance_after' => $r['balance_after'],
+            'reason'        => $r['reason'],
+            'sale_id'       => $r['sale_id'],
+            'invoice_no'    => $r['invoice_no'],
+        ];
     }
 
     protected function guardAdmin()
