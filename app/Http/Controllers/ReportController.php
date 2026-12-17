@@ -9121,6 +9121,21 @@ class ReportController extends Controller
      * gracefully: the budget grid renders even if QB is down, and the report
      * explains itself if no budget has been uploaded yet.
      */
+    /** One Accounting page for Jon: tabs switch between the money reports (Sarah 12/16/26). */
+    public function accountingHub(Request $request)
+    {
+        $this->ensureAdminOnlyReportAccess();
+        $tabs = [
+            'pl' => ['P&L', '/reports/profit-loss'],
+            'cash' => ['Cash flow', '/reports/cash-flow'],
+            'channel' => ['Profit by channel', '/reports/channel-profit'],
+            'lfl' => ['Like-for-like sales', '/reports/lfl-sales'],
+            'expenses' => ['Expenses', '/reports/expense-report'],
+        ];
+        $tab = array_key_exists((string) $request->query('tab'), $tabs) ? (string) $request->query('tab') : 'pl';
+        return view('report.accounting_hub', compact('tabs', 'tab'));
+    }
+
     public function cashFlowReport(Request $request)
     {
         $this->ensureAdminOnlyReportAccess();

@@ -1526,6 +1526,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/discogs', 'ReportController@discogsReport');
     Route::get('/reports/ebay', 'ReportController@ebayReport');
     Route::get('/reports/cash-flow', 'ReportController@cashFlowReport');
+    Route::get('/accounting', 'ReportController@accountingHub')->name('accounting.hub');
     Route::post('/reports/cash-flow/budget', 'ReportController@uploadCashFlowBudget');
     Route::get('/admin/qb-balance-fix', 'QbBalanceFixController@index');
     Route::post('/admin/qb-balance-fix', 'QbBalanceFixController@apply')->middleware('admin.only');

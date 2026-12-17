@@ -1,0 +1,26 @@
+@extends('layouts.app')
+@section('title', 'Accounting')
+@section('content')
+<style>
+  .acc-wrap { padding:14px 18px 30px; }
+  .acc-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+  .acc-head h1 { margin:0; font-size:24px; font-weight:800; color:#111827; }
+  .acc-tabs { display:flex; gap:8px; flex-wrap:wrap; }
+  .acc-tabs a { padding:9px 16px; border-radius:999px; border:1px solid #c7d2fe; background:#eef2ff; color:#1e1b4b !important; font-weight:700; font-size:14px; text-decoration:none !important; }
+  .acc-tabs a.on { background:#1e40af; border-color:#1e40af; color:#fff !important; }
+  .acc-frame { width:100%; height:calc(100vh - 150px); min-height:700px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; }
+  .acc-open { font-size:13px; font-weight:600; color:#111 !important; }
+</style>
+<div class="acc-wrap">
+  <div class="acc-head">
+    <h1>Accounting</h1>
+    <div class="acc-tabs">
+      @foreach($tabs as $k => $t)
+        <a href="{{ url('/accounting?tab=' . $k) }}" class="{{ $tab === $k ? 'on' : '' }}">{{ $t[0] }}</a>
+      @endforeach
+    </div>
+    <a class="acc-open" href="{{ url($tabs[$tab][1]) }}" target="_blank">Open full page</a>
+  </div>
+  <iframe class="acc-frame" src="{{ url($tabs[$tab][1]) . '?embed=1' }}" title="{{ $tabs[$tab][0] }}"></iframe>
+</div>
+@endsection

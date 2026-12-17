@@ -40,7 +40,12 @@
                     body.className += " sidebar-collapse";
                 }
             </script>
-            @if(!$pos_layout)
+            @php $erpEmbed = request()->query('embed') === '1'; @endphp
+            @if($erpEmbed)
+                {{-- Shown inside another ERP page (Accounting hub tabs, Sarah 12/16/26): no header or sidebar --}}
+                <style>.content-wrapper { margin-left:0 !important; padding-top:0 !important; } .main-footer, #erp-help-launcher, .erp-help-launcher, .bug-report-fab { display:none !important; }</style>
+                <script>document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('form').forEach(function (f) { if ((f.method || 'get').toLowerCase() === 'get' && !f.querySelector('input[name=embed]')) { var i = document.createElement('input'); i.type = 'hidden'; i.name = 'embed'; i.value = '1'; f.appendChild(i); } }); });</script>
+            @elseif(!$pos_layout)
                 @include('layouts.partials.header')
                 @include('layouts.partials.sidebar')
             @else
