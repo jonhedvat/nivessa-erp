@@ -450,7 +450,7 @@ class ChannelProfitController extends Controller
             $dp = $stats['discogs'][$prev] ?? null;
             if ($dc && $dp && $rate($dc) < $rate($dp)) $good[] = 'Discogs cancellations fell from ' . round($rate($dp)) . '% in ' . $mon($prev) . ' to ' . round($rate($dc)) . '% in ' . $mon($last) . '.';
 
-            if ($wl && $rate($wl) >= 20) $bad[] = 'The website cancelled ' . $wl['cancelled_orders'] . ' of ' . $wl['orders'] . ' orders in ' . $mon($last) . ' (' . round($rate($wl)) . '%, ' . $usd($wl['cancelled_amt']) . ') and refunded ' . $usd($wl['refunded_amt']) . ' on ' . $wl['refunded_orders'] . ' orders..';
+            if ($wl && $rate($wl) >= 20) $bad[] = 'The website cancelled ' . $wl['cancelled_orders'] . ' of ' . $wl['orders'] . ' orders in ' . $mon($last) . ' (' . round($rate($wl)) . '%, ' . $usd($wl['cancelled_amt']) . ') and refunded ' . $usd($wl['refunded_amt']) . ' on ' . $wl['refunded_orders'] . ' orders.';
             if ($dc && $rate($dc) >= 8) $bad[] = 'Discogs still cancels ' . round($rate($dc)) . '% of orders (' . $dc['cancelled_orders'] . ' in ' . $mon($last) . ', ' . $usd($dc['cancelled_amt']) . ').';
             $wo = []; foreach ($full as $m) if (isset($stats['web'][$m])) $wo[$m] = $stats['web'][$m]['orders'];
             if (count($wo) >= 3) { $a = array_slice($wo, -3, 1, true); $fa = reset($a); $fl = end($wo); if ($fl < $fa) $bad[] = 'Website orders are slipping: ' . $fa . ' in ' . $mon(key($a)) . ' down to ' . $fl . ' in ' . $mon($last) . '.'; }
