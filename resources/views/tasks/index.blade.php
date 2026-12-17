@@ -6,6 +6,10 @@
 <style>
 .as-all .as-cols, .as-all .as-row { grid-template-columns: minmax(0, 1fr) 132px 150px 96px 96px 104px 120px 64px; }
 .as-all .as-row { cursor: default; }
+.as-sort { color: #6d6e6f !important; text-decoration: none !important; white-space: nowrap; }
+.as-sort .fa { margin-left: 3px; opacity: .5; }
+.as-sort:hover, .as-sort.on { color: #1e1f21 !important; }
+.as-sort.on .fa { opacity: 1; }
 .as-tname { display: flex; flex-direction: column; min-width: 0; }
 .as-tname .as-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .as-tname .as-desc { color: #6d6e6f; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -99,7 +103,17 @@
 
     <div class="as-table as-all">
         <div class="as-cols">
-            <div>Task name</div><div>Status</div><div>Due date</div><div>Date created</div><div>Priority</div><div>Store</div><div>Assignees</div><div></div>
+            @php
+                $sq = request()->except(['sort', 'dir', 'page']);
+                $sortCols = ['title' => 'Task name', 'status' => 'Status', 'due' => 'Due date', 'created' => 'Date created', 'priority' => 'Priority', 'store' => 'Store'];
+            @endphp
+            @foreach($sortCols as $sk => $sl)
+                @php
+                    $nextDir = ($sort === $sk && $dir === 'desc') ? 'asc' : 'desc';
+                @endphp
+                <div><a class="as-sort {{ $sort === $sk ? 'on' : '' }}" href="{{ action('TaskController@index') }}?{{ http_build_query(array_merge($sq, ['sort' => $sk, 'dir' => $nextDir])) }}">{{ $sl }} <i class="fa {{ $sort === $sk ? ($dir === 'asc' ? 'fa-caret-up' : 'fa-caret-down') : 'fa-sort' }}"></i></a></div>
+            @endforeach
+            <div>Assignees</div><div></div>
         </div>
 
         @foreach($groups as $key => $title)

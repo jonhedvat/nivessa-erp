@@ -473,13 +473,42 @@ class TaskController extends Controller
             });
         }
 
-        $tasks = $query->orderByRaw("FIELD(priority, 'high', 'medium', 'low')")
-            ->orderByDesc('start_date')
-            ->paginate(50)->appends($request->except('page'));
+        // Column sort (?sort=&dir=). Default keeps the old priority-first order.
+        $sort = $request->input('sort');
+        $dir = $request->input('dir') === 'asc' ? 'asc' : 'desc';
+        switch ($sort) {
+            case 'title':
+                $query->orderBy('title', $dir);
+                break;
+            case 'status':
+                $query->orderByRaw("FIELD(status, 'not_started', 'in_progress', 'complete') " . $dir);
+                break;
+            case 'due':
+                $query->orderByRaw('no_due_date asc')->orderBy('end_date', $dir)->orderBy('due_time', $dir);
+                break;
+            case 'created':
+                $query->orderBy('created_at', $dir);
+                break;
+            case 'priority':
+                $query->orderByRaw("FIELD(priority, 'low', 'medium', 'high') " . $dir);
+                break;
+            case 'store':
+                $query->orderBy('store', $dir);
+                break;
+            default:
+                $sort = null;
+        }
+        if ($sort === null) {
+            $query->orderByRaw("FIELD(priority, 'high', 'medium', 'low')")->orderByDesc('start_date');
+        } else {
+            $query->orderByDesc('id');
+        }
+
+        $tasks = $query->paginate(50)->appends($request->except('page'));
         $priorityLabels = self::PRIORITY_LABELS;
         $canToggleStore = $this->isAdmin();
 
-        return view('tasks.index', compact('tasks', 'search', 'type', 'status', 'priority', 'assignedToMe', 'store', 'storeLabels', 'priorityLabels', 'canToggleStore'));
+        return view('tasks.index', compact('tasks', 'search', 'type', 'status', 'priority', 'assignedToMe', 'store', 'storeLabels', 'priorityLabels', 'canToggleStore', 'sort', 'dir'));
     }
 
     /**

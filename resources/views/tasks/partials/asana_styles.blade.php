@@ -9,10 +9,14 @@
 .as-avatars .as-avatar:first-child { margin-left: 0; }
 .as-title { font-size: 24px; font-weight: 600; margin: 0; line-height: 1.2; }
 .as-sub { color: #6d6e6f; font-size: 13px; margin-top: 2px; }
-.as-nav { display: flex; gap: 22px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap; border-bottom: 1px solid #edeae9; margin: 14px 0 18px; }
+.as-nav { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap; border-bottom: 1px solid #edeae9; margin: 14px 0 18px; }
 .as-nav a { padding: 8px 0; color: #6d6e6f !important; font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none !important; }
 .as-nav a.on { color: #1e1f21 !important; border-bottom-color: #1e1f21; font-weight: 500; }
 .as-nav a:hover { color: #1e1f21 !important; }
+.as-nav { align-items: center; }
+.as-nav a.as-main { padding: 7px 16px; margin-bottom: 8px; border: 1px solid #cfcbcb; border-radius: 18px; color: #1e1f21 !important; font-size: 15px; font-weight: 600; background: #fff; }
+.as-nav a.as-main:hover { background: #f1f5fd; border-color: #a9c1ec; }
+.as-nav a.as-main.on { background: #dbe7fb; border-color: #4573d2; color: #1e3f8a !important; }
 .as-btn:hover { background: #3a64bd; }
 .as-table { background: #fff; border: 1px solid #edeae9; border-radius: 8px; overflow: hidden; }
 .as-cols, .as-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 100px 110px 120px; align-items: center; }
