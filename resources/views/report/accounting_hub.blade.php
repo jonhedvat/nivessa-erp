@@ -10,6 +10,9 @@
   .acc-tabs a.on { background:#1e40af; border-color:#1e40af; color:#fff !important; }
   .acc-frame { width:100%; height:calc(100vh - 150px); min-height:700px; border:1px solid #e5e7eb; border-radius:12px; background:#fff; }
   .acc-open { font-size:13px; font-weight:600; color:#111 !important; }
+  .acc-more { margin-top:18px; padding:12px 14px; border:1px solid #e5e7eb; border-radius:12px; background:#f9fafb; }
+  .acc-more b { color:#111827; margin-right:10px; }
+  .acc-more a { display:inline-block; margin:4px 12px 4px 0; font-weight:600; color:#1e40af !important; }
 </style>
 <div class="acc-wrap">
   <div class="acc-head">
@@ -30,5 +33,14 @@
   @else
   <iframe class="acc-frame" src="{{ url($tabs[$tab][1]) . '?embed=1' }}" title="{{ $tabs[$tab][0] }}"></iframe>
   @endif
+  <div class="acc-more">
+    <b>Other reports:</b>
+    <a href="{{ url('/reports/profit-loss') }}">Sales P&amp;L</a>
+    <a href="{{ url('/reports/cash-flow') }}">Weekly cash budget</a>
+    <a href="{{ url('/reports/channel-profit') }}">Profit by channel</a>
+    <a href="{{ url('/reports/lfl-sales') }}">Like-for-Like Sales</a>
+    <a href="{{ url('/reports/revenue-drivers') }}">Revenue Drivers</a>
+    <a href="{{ url('/reports/expense-report') }}">Expense Report</a>
+  </div>
 </div>
 @endsection
