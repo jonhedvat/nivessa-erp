@@ -12,9 +12,16 @@
   .sp-kpi .l { font-size:12px; font-weight:700; color:#374151; text-transform:uppercase; }
   .sp-kpi .v { font-size:24px; font-weight:800; color:#111827; }
   .sp-kpi .s { font-size:13px; color:#374151; }
-  .sp-wrap { overflow:auto; border:1px solid #e5e7eb; border-radius:12px; background:#fff; max-height:calc(100vh - 140px); }
-  .sp-t { border-collapse:collapse; width:100%; font-size:13px; }
-  .sp-t th, .sp-t td { padding:5px 9px; text-align:right; white-space:nowrap; border-bottom:1px solid #f1f5f9; color:#111827; }
+  .sp-wrap { border:1px solid #e5e7eb; border-radius:12px; background:#fff; }
+  .sp-t tr.d { display:none; }
+  .sp-t.open-rev tr.d-rev, .sp-t.open-var tr.d-var, .sp-t.open-fix tr.d-fix, .sp-t.open-below tr.d-below { display:table-row; }
+  .sp-t tr.tg td:first-child { cursor:pointer; }
+  .sp-t tr.tg td:first-child::before { content:'+ '; color:#1e40af; font-weight:800; }
+  .sp-t.open-rev tr.tg-rev td:first-child::before, .sp-t.open-var tr.tg-var td:first-child::before, .sp-t.open-fix tr.tg-fix td:first-child::before, .sp-t.open-below tr.tg-below td:first-child::before { content:'- '; }
+  .sp-ins ul { columns:2; column-gap:28px; }
+  .sp-ins li { break-inside:avoid; font-size:13px; }
+  .sp-t { border-collapse:collapse; width:100%; font-size:12.5px; table-layout:auto; }
+  .sp-t th, .sp-t td { padding:5px 6px; text-align:right; white-space:nowrap; border-bottom:1px solid #f1f5f9; color:#111827; }
   .sp-t th:first-child, .sp-t td:first-child { text-align:left; position:sticky; left:0; background:#fff; }
   .sp-t thead th { position:sticky; top:0; background:#1e3a8a; color:#fff; z-index:2; }
   .sp-t thead th:first-child { background:#1e3a8a; z-index:3; }
@@ -39,7 +46,7 @@
   <div class="sp-kpi"><div class="l">Net profit YTD</div><div class="v">${{ number_format(array_sum($net)) }}</div><div class="s">{{ $M[$n-1] }}: ${{ number_format($net[$n-1]) }} ({{ $pc($net[$n-1], $rev[$n-1]) }})</div></div>
 </div>
 <div class="sp-wrap">
-<table class="sp-t">
+<table class="sp-t" id="sp-t">
   <thead><tr><th>{{ $d['title'] }}</th>@foreach($M as $mm)<th>{{ $mm }}</th>@endforeach<th class="ytd">YTD</th></tr></thead>
   <tbody>
   @php
@@ -54,24 +61,25 @@
       return $h . '<td class="ytd">' . $pc(array_sum($a), array_sum($b)) . '</td></tr>';
     };
   @endphp
-  {!! $row('Revenue', $rev, 'sec') !!}
-  @foreach($d['revenue'] as $r){!! $row($r[0], $r[1], 'ind') !!}@endforeach
-  {!! $row('Variable expenses', $var, 'sec') !!}
-  {!! $row('COGS', $cogs, 'ind') !!}
-  @foreach($d['cogs'] as $r){!! $row($r[0], $r[1], 'ind2') !!}@endforeach
-  @foreach($d['variable'] as $r){!! $row($r[0], $r[1], 'ind') !!}@endforeach
+  {!! $row('Revenue', $rev, 'sec tg tg-rev') !!}
+  @foreach($d['revenue'] as $r){!! $row($r[0], $r[1], 'ind d d-rev') !!}@endforeach
+  {!! $row('Variable expenses', $var, 'sec tg tg-var') !!}
+  {!! $row('COGS', $cogs, 'ind d d-var') !!}
+  @foreach($d['cogs'] as $r){!! $row($r[0], $r[1], 'ind2 d d-var') !!}@endforeach
+  @foreach($d['variable'] as $r){!! $row($r[0], $r[1], 'ind d d-var') !!}@endforeach
   {!! $row('Gross profit', $gp, 'tot') !!}
   {!! $prow('Gross margin, %', $gp, $rev) !!}
-  {!! $row('Fixed expenses', $fixed, 'sec') !!}
-  @foreach($d['fixed'] as $r)@if(array_sum(array_map('abs', $r[1])) > 0){!! $row($r[0], $r[1], 'ind') !!}@endif @endforeach
+  {!! $row('Fixed expenses', $fixed, 'sec tg tg-fix') !!}
+  @foreach($d['fixed'] as $r)@if(array_sum(array_map('abs', $r[1])) > 0){!! $row($r[0], $r[1], 'ind d d-fix') !!}@endif @endforeach
   {!! $row('Operating Profit', $op, 'tot') !!}
   {!! $prow('Operating Profit Margin, %', $op, $rev) !!}
-  {!! $row('Expenses below EBITDA', $below, 'sec') !!}
-  @foreach($d['below'] as $r){!! $row($r[0], $r[1], 'ind') !!}@endforeach
+  {!! $row('Expenses below EBITDA (sales tax)', $below, 'sec tg tg-below') !!}
+  @foreach($d['below'] as $r){!! $row($r[0], $r[1], 'ind d d-below') !!}@endforeach
   {!! $row('Net Profit', $net, 'tot') !!}
   {!! $prow('Net Profit Margin, %', $net, $rev) !!}
   {!! $row("Owner's Draw", $d['draw'], '') !!}
   </tbody>
 </table>
 </div>
-<div style="font-size:13px; color:#111827; margin-top:8px;">{{ $d['note'] }}. Source: Nivessa P&L Jan-Nov 2026 - Accrual Basis (Sabina).xlsx.</div>
+<script>document.getElementById('sp-t').addEventListener('click', function (e) { var tr = e.target.closest('tr.tg'); if (!tr) return; ['rev','var','fix','below'].forEach(function (k) { if (tr.classList.contains('tg-' + k)) document.getElementById('sp-t').classList.toggle('open-' + k); }); });</script>
+<div style="font-size:13px; color:#111827; margin-top:8px;">Click a section (+) to see its lines. {{ $d['note'] }}. Source: Nivessa P&L Jan-Nov 2026 - Accrual Basis (Sabina).xlsx.</div>

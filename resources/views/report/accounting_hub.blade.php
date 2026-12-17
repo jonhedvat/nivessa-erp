@@ -2,7 +2,7 @@
 @section('title', 'Accounting')
 @section('content')
 <style>
-  .acc-wrap { padding:14px 18px 30px; }
+  .acc-wrap { padding:10px 14px 20px; }
   .acc-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
   .acc-head h1 { margin:0; font-size:24px; font-weight:800; color:#111827; }
   .acc-tabs { display:flex; gap:8px; flex-wrap:wrap; }
