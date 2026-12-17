@@ -54,6 +54,13 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(10)
             ->runInBackground();
 
+        // Website refunds/cancellations/shipping for Profit by Channel: one
+        // small call a night after close, never on a page view.
+        $schedule->command('channel-stats:pull')
+            ->dailyAt('02:40')
+            ->timezone('America/Los_Angeles')
+            ->withoutOverlapping(30);
+
         $schedule->command('stock:refresh-cache')
             ->dailyAt('00:15')
             ->timezone('America/Los_Angeles')

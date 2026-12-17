@@ -84,6 +84,46 @@
     </div>
 
     <div class="cp-card">
+        <h2>Orders, cancellations, refunds and shipping (website and Discogs)</h2>
+        @if(!$stats)
+            <p class="cp-neg"><strong>Not pulled yet. The ERP reads these from the website once a night after close.</strong></p>
+        @else
+        @php
+            $pct = function ($a, $b) { return $b > 0 ? round(100 * $a / $b) . '%' : '-'; };
+            $days = function ($r) { return !empty($r['ship_h_n']) ? number_format($r['ship_h_sum'] / $r['ship_h_n'] / 24, 1) : '-'; };
+        @endphp
+        @foreach(['web' => 'Website (nivessa.com)', 'discogs' => 'Discogs'] as $sc => $sl)
+        <h3 style="font-size:15px;font-weight:800;margin:12px 0 6px;">{{ $sl }}</h3>
+        <div class="cp-scroll">
+        <table class="cp-table">
+            <thead><tr><th>Month</th><th>Orders placed</th><th>Cancelled</th><th>Cancel rate</th><th>Refunded</th>@if($sc === 'web')<th>Items cancelled (order kept)</th>@endif<th>Shipped</th><th>Avg days to ship</th><th>Shipped within 2 days</th>@if($sc === 'web')<th>Pickups picked up</th><th>Avg days to pickup</th>@endif</tr></thead>
+            <tbody>
+            @foreach(array_reverse($d['months']) as $m)
+                @php $r = $stats[$sc][$m] ?? null; @endphp
+                @if($r)
+                <tr>
+                    <td>{{ $mlabel($m) }}{{ $m === $d['current_month'] ? ' (so far)' : '' }}</td>
+                    <td>{{ number_format($r['orders']) }} ({{ $money($r['gross']) }})</td>
+                    <td class="{{ $r['cancelled_orders'] ? 'cp-neg' : '' }}">{{ $r['cancelled_orders'] }} ({{ $money($r['cancelled_amt']) }})</td>
+                    <td>{{ $pct($r['cancelled_orders'], $r['orders']) }}</td>
+                    <td class="{{ $r['refunded_orders'] ? 'cp-neg' : '' }}">{{ $r['refunded_orders'] }} ({{ $money($r['refunded_amt']) }})</td>
+                    @if($sc === 'web')<td>{{ $r['partial_orders'] }}</td>@endif
+                    <td>{{ $r['shipped'] }} of {{ $r['shipping_orders'] }} ({{ $pct($r['shipped'], $r['shipping_orders']) }})</td>
+                    <td>{{ $days($r) }}</td>
+                    <td>{{ $pct($r['ship_2d'], $r['ship_h_n']) }}</td>
+                    @if($sc === 'web')<td>{{ $r['picked_up'] }} of {{ $r['pickup_orders'] }}</td><td>{{ !empty($r['pick_h_n']) ? number_format($r['pick_h_sum'] / $r['pick_h_n'] / 24, 1) : '-' }}</td>@endif
+                </tr>
+                @endif
+            @endforeach
+            </tbody>
+        </table>
+        </div>
+        @endforeach
+        <p class="cp-muted" style="margin-top:8px;">From the website's own order records, pulled once a night after close (last pulled {{ \Carbon\Carbon::parse($stats['saved_at'])->format('m/d/y g:ia') }}), so this page never slows the site. Orders placed counts every paid order that month at item prices. Cancelled = whole order cancelled or refunded. Refunded = money actually sent back (card, gift card or store credit), including refunds for single items. Shipped and days to ship count orders that were not cancelled; days are from order to marked shipped. Discogs refunds are orders Discogs marked refunded.</p>
+        @endif
+    </div>
+
+    <div class="cp-card">
         <h2>Whatnot: is a stream worth it?</h2>
         <div class="cp-scroll">
         <table class="cp-table">

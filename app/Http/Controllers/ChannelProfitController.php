@@ -83,7 +83,7 @@ class ChannelProfitController extends Controller
             }, 'channel-profit-' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv']);
         }
 
-        return view('report.channel_profit', ['d' => $d, 'labels' => self::$channels]);
+        return view('report.channel_profit', ['d' => $d, 'labels' => self::$channels, 'stats' => \App\Console\Commands\PullChannelStats::load()]);
     }
 
     /**
