@@ -3987,6 +3987,11 @@ a, b, c, d, e</textarea>
             cond = parseGrade(gradeWords[0]);
             sleeve = gradeWords[1] ? parseGrade(gradeWords[1], true) : (cond ? null : parseGrade(gradeWords[0], true));
         }
+        // A master (discogs.com/master/123, or "m123" as Discogs writes it)
+        // is the album as a whole, not one pressing: flag it so the person
+        // gets the master-vs-release popup instead of a silent skip.
+        const masterMatch = head.match(/\/master\/(\d+)/i) || head.match(/^\[?m(\d+)\]?$/i);
+        if (masterMatch) return { type: 'master', id: masterMatch[1], raw: trimmed };
         let id = null;
         if (/^\d+$/.test(head)) {
             id = head;
@@ -3996,6 +4001,49 @@ a, b, c, d, e</textarea>
         }
         if (!id) return null;
         return { type: 'discogs', id: id, price: price, cond: cond, sleeve: sleeve };
+    }
+
+    // Popup for master links/IDs: explains master vs release in plain words
+    // and links each master so they can pick their exact version.
+    function showDiscogsMasterHelp(masters, otherCount, $fetchBtn) {
+        const esc = t => $('<div>').text(t).html();
+        const n = masters.length;
+        const list = masters.slice(0, 10).map(m =>
+            `<li><a href="https://www.discogs.com/master/${esc(m.id)}" target="_blank" rel="noopener">discogs.com/master/${esc(m.id)}</a> <small style="color:#666;">(opens Discogs so you can pick your version)</small></li>`
+        ).join('') + (n > 10 ? `<li>…and ${n - 10} more</li>` : '');
+        const html = `<div style="text-align:left;font-size:15px;line-height:1.5;">`
+            + `${n === 1 ? 'One of your lines is a' : n + ' of your lines are'} Discogs <b style="color:#b91c1c;">master</b>. We need the <b style="color:#15803d;">release</b> instead.<br><br>`
+            + `<div style="display:flex;gap:10px;flex-wrap:wrap;">`
+            + `<div style="flex:1;min-width:220px;border:2px solid #fca5a5;background:#fef2f2;border-radius:6px;padding:8px 10px;">`
+            + `<div style="font-weight:800;color:#b91c1c;">✗ MASTER (won't work)</div>`
+            + `The album in general, every version ever made lumped together.<br>`
+            + `<code style="font-size:13px;">discogs.com/<b>master</b>/12345</code><br>`
+            + `<small>Like saying "Abbey Road" — but which copy?</small></div>`
+            + `<div style="flex:1;min-width:220px;border:2px solid #86efac;background:#f0fdf4;border-radius:6px;padding:8px 10px;">`
+            + `<div style="font-weight:800;color:#15803d;">✓ RELEASE (use this)</div>`
+            + `The one exact copy in your hand: the year, country, label, reissue or original, color vinyl, CD vs LP.<br>`
+            + `<code style="font-size:13px;">discogs.com/<b>release</b>/1873085</code><br>`
+            + `<small>Like "Abbey Road, 1969 UK Apple LP" — this copy.</small></div>`
+            + `</div><br>`
+            + `<b>How to fix it:</b><ol style="margin:4px 0 8px 18px;padding:0;">`
+            + `<li>Open the master link below. It shows a list of all the versions.</li>`
+            + `<li>Find the one that matches your copy. Check the <b>catalog number</b> on the spine or label, plus the year and country.</li>`
+            + `<li>Click it. The link at the top now says <b>/release/</b>. Copy that link into the box instead.</li></ol>`
+            + `<b>Your master ${n === 1 ? 'line' : 'lines'}:</b><ul style="margin:4px 0 0 18px;padding:0;">${list}</ul></div>`;
+        const buttons = { cancel: { text: 'Go back & fix', visible: true, value: false } };
+        if (otherCount) buttons.confirm = { text: `Skip ${n === 1 ? 'it' : 'them'}, add the other ${otherCount}`, value: true, className: 'btn btn-default' };
+        swal({
+            title: 'That\'s a master, not a release',
+            content: { element: 'div', attributes: { innerHTML: html } },
+            icon: 'warning',
+            buttons: buttons
+        }).then(function (go) {
+            if (go) {
+                $fetchBtn.data('skipMasterNudge', true).trigger('click');
+            } else {
+                $('#bulk_discogs_ids').focus();
+            }
+        });
     }
 
     // Short grade -> the Discogs wording the website shows.
@@ -4022,6 +4070,7 @@ a, b, c, d, e</textarea>
             const e = parseDiscogsBulkLine(l);
             if (!e) return `<div style="color:#b91c1c;font-weight:700;">${esc(l.trim())}: can't read this line. Start with the Discogs number.</div>`;
             if (e.type === 'csv') return `<div>${esc(e.csv.name)}: added as typed (not from Discogs)</div>`;
+            if (e.type === 'master') return `<div style="color:#b91c1c;font-weight:700;">${esc(l.trim())}: this is a Discogs MASTER, not a release. Open it, click the version that matches your copy, and paste that link (it has /release/ in it).</div>`;
             const bits = [`Discogs ${e.id}`, e.price ? `$${e.price}` : '<span style="color:#b91c1c;font-weight:700;">no price</span>',
                 e.cond ? `Media ${esc(e.cond)}` : '<span style="color:#b91c1c;font-weight:700;">add a grade (VG+ VG+, G VG+...)</span>'];
             if (e.sleeve) bits.push(`Sleeve ${esc(e.sleeve)}`);
@@ -4032,9 +4081,15 @@ a, b, c, d, e</textarea>
 
     $('#fetch_discogs_ids').on('click', function() {
         const raw = $('#bulk_discogs_ids').val() || '';
-        const entries = raw.split(/\r?\n/)
+        const parsed = raw.split(/\r?\n/)
                            .map(parseDiscogsBulkLine)
                            .filter(Boolean);
+        const masters = parsed.filter(e => e.type === 'master');
+        const entries = parsed.filter(e => e.type !== 'master');
+        if (masters.length && !$(this).data('skipMasterNudge')) {
+            showDiscogsMasterHelp(masters, entries.length, $(this));
+            return;
+        }
         if (!entries.length) {
             toastr.warning('Paste at least one Discogs release ID, release URL, or CSV row.');
             return;
@@ -4084,6 +4139,7 @@ a, b, c, d, e</textarea>
             return;
         }
         $fetchBtn.removeData('skipGradeNudge');
+        $fetchBtn.removeData('skipMasterNudge');
         const promptParts = [];
         if (discogsCount) promptParts.push(`fetch ${discogsCount} from Discogs`);
         if (csvCount) promptParts.push(`add ${csvCount} CSV row${csvCount === 1 ? '' : 's'}`);
