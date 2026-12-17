@@ -3,7 +3,6 @@
 namespace App\Http\Middleware;
 
 use Closure;
-use Illuminate\Support\Facades\Auth;
 
 /**
  * Link previews for ERP links sent in iMessage, Slack, etc. (Sarah 12/16/26).
@@ -36,7 +35,9 @@ class LinkPreview
 
     public function handle($request, Closure $next)
     {
-        if (!$request->isMethod('GET') || Auth::check() || !preg_match(self::BOTS, (string) $request->userAgent())) {
+        // Global middleware (no session yet): preview bots never sign in, and the
+        // bot check alone decides. Only page names come back, never data.
+        if (!$request->isMethod('GET') || !preg_match(self::BOTS, (string) $request->userAgent()) || $request->is('img/*', 'css/*', 'js/*', 'api/*')) {
             return $next($request);
         }
         $path = trim($request->path(), '/');
