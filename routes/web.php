@@ -27,6 +27,12 @@ use App\Http\Controllers\SellPosController;
 Route::get('/events-feed.json', 'EventsController@publicFeed');
 Route::get('/rsd-ordered.json', 'RsdOrderController@publicOrdered');
 Route::get('/rsd-stock.csv', 'RsdOrderController@publicStock');
+// Website's own Discogs jobs (same server IP = same 60/min Discogs limit) wait
+// while staff are in Mass Add / listing. Only says "busy until" (Jon 12/17).
+Route::get('/discogs-busy.json', function () {
+    $u = (int) \Cache::get('discogs-interactive-until', 0);
+    return response()->json(['busy' => $u > time(), 'until' => $u]);
+});
 // Per-store "pays more / pays less" genres for nivessa.com /buy-sell-trade pages.
 Route::get('/buy-premiums.json', [\App\Http\Controllers\Api\NivessaBuyPremiumsController::class, 'publicFeed']);
 // Used-vinyl titles + typical sold price for the nivessa.com /vinyl-worth value database.
