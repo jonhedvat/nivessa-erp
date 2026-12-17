@@ -1,0 +1,37 @@
+# READ-ONLY: show one ERP task's status.
+name: Check task (read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      id: { description: 'Task id', required: true }
+
+concurrency:
+  group: check-task
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Check task (read-only) (guarded)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 90s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            T_ID="${{ inputs.id }}" php artisan tinker --no-ansi <<'PHP'
+            $id = (int) getenv('T_ID'); $t = DB::table('weekly_tasks')->where('id', $id)->first();
+            echo $t ? "TASK {$t->id} status={$t->status} title={$t->title} deleted_at=" . ($t->deleted_at ?? 'none') . "\n" : "TASK $id NOT FOUND\n";
+            PHP
