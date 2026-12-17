@@ -1,0 +1,339 @@
+{
+ "cf": {
+  "title": "Statement of Cash Flows - November 2026",
+  "cols": [
+   "Nivessa Two (Hollywood)",
+   "Nivessa One (Pico)",
+   "Nivessa Holdings"
+  ],
+  "ops": [
+   [
+    "Net income (QuickBooks)",
+    [
+     16993.87,
+     -1273.83,
+     -5518.65
+    ]
+   ],
+   [
+    "Credit cards (charges not yet paid / paid down)",
+    [
+     419.12,
+     -3012.56,
+     29.49
+    ]
+   ],
+   [
+    "Intercompany (Due to/from the other companies)",
+    [
+     -6489.46,
+     -1152.16,
+     7641.62
+    ]
+   ],
+   [
+    "Payroll liabilities and payroll tax holding",
+    [
+     0.01,
+     0.0,
+     3270.5
+    ]
+   ],
+   [
+    "Sales tax to pay (collected minus paid to CDTFA)",
+    [
+     -1412.92,
+     0.0,
+     0.0
+    ]
+   ]
+  ],
+  "fin": [
+   [
+    "Personal expenses (car sale pass-through, personal card charges)",
+    [
+     0.0,
+     -645.44,
+     0.0
+    ]
+   ]
+  ],
+  "open": [
+   35613.1,
+   12578.17,
+   2793.5
+  ],
+  "notes": [
+   "Built from each company's QuickBooks Statement of Cash Flows for 11/01-11/30/2026; every column ties to QuickBooks cash at 11/30.",
+   "Two's cash includes the $10,205.43 card autopay dated 11/26 that has not left Business Checking yet (bank shows $53,291.99). Once it posts, QuickBooks and bank agree.",
+   "Intercompany lines net to zero across the three companies."
+  ]
+ },
+ "bs": {
+  "title": "Balance Sheet - as of November 30, 2026",
+  "assets": [
+   [
+    "Bank accounts",
+    [
+     45115.84,
+     6494.18,
+     8216.46
+    ]
+   ],
+   [
+    "Due from other Nivessa companies",
+    [
+     41729.04,
+     -3379.65,
+     0.0
+    ]
+   ],
+   [
+    "Inventory (QuickBooks)",
+    [
+     3715.86,
+     0,
+     0
+    ]
+   ],
+   [
+    "Payroll tax holding and other",
+    [
+     2056.85,
+     1040.74,
+     746.9
+    ]
+   ],
+   [
+    "Furniture & fixtures",
+    [
+     195.46,
+     0,
+     0
+    ]
+   ]
+  ],
+  "liab": [
+   [
+    "Credit cards",
+    [
+     8623.24,
+     2170.18,
+     29.49
+    ]
+   ],
+   [
+    "Due to other Nivessa companies",
+    [
+     0,
+     0,
+     38375.39
+    ]
+   ],
+   [
+    "Payroll liabilities",
+    [
+     1129.28,
+     2106.77,
+     746.9
+    ]
+   ],
+   [
+    "Sales tax payable",
+    [
+     192.97,
+     5374.2,
+     0
+    ]
+   ]
+  ],
+  "equity": [
+   [
+    "Opening balance / retained earnings",
+    [
+     123130.31,
+     -5000.0,
+     0
+    ]
+   ],
+   [
+    "Owner's draws / distributions / personal",
+    [
+     -102427.17,
+     -39181.4,
+     -11000.0
+    ]
+   ],
+   [
+    "Net income 2026 year to date",
+    [
+     62164.42,
+     38685.52,
+     -19188.42
+    ]
+   ]
+  ],
+  "notes": [
+   "From each company's QuickBooks Balance Sheet at 11/30/2026 (Two and One cash basis, Holdings accrual).",
+   "Intercompany: Two-One ties exactly. Holdings shows $26 more owed to Two than Two shows (three small August Zelles booked only in Holdings).",
+   "Two's card balance and checking both reflect the 11/26 autopay; the bank debit has not posted yet."
+  ],
+  "sheet": "https://docs.google.com/spreadsheets/d/1bA6nBq67MeFDoiCxEH3eGsWhRy2DKe-YAtnFGEeuSN4/edit"
+ },
+ "lib": [
+  [
+   "P&L and cash flow",
+   [
+    [
+     "P&L 2026 main (Sabina's original, Jan-Jul)",
+     "https://docs.google.com/spreadsheets/d/1LuPHlScBdKhglUCa43IC5HXl5zfnWEhyICpDZKgPwHQ/edit"
+    ],
+    [
+     "P&L 2026 main (continued, with store tabs)",
+     "https://docs.google.com/spreadsheets/d/1uX32unEOSC7qQrxUzbFQ19oovvoek5RP8KmAb3ScIb4/edit"
+    ],
+    [
+     "P&L Jan-Nov 2026, Sabina format (shown on the P&L tab)",
+     "https://docs.google.com/spreadsheets/d/1VHWp1_EQRxkZC-BacuTFrZ33EOzGpXF91dkJRFxG8RQ/edit"
+    ],
+    [
+     "Cash Flow & Balance Sheet, Nov 2026 (shown on the Cash flow tab)",
+     "https://docs.google.com/spreadsheets/d/1bA6nBq67MeFDoiCxEH3eGsWhRy2DKe-YAtnFGEeuSN4/edit"
+    ],
+    [
+     "P&L 2026 v2 (her March draft)",
+     "https://drive.google.com/file/d/1G8uz6zRzA3s0c71bq2wLeNPYsfnAY256/view"
+    ],
+    [
+     "Cash flow Nivessa (her original; overstated cash, replaced by the bank-based restatement)",
+     "https://drive.google.com/file/d/1kOObKoR6Jq3XDeh_phcnNsV6zzP_UkYH/view"
+    ]
+   ]
+  ],
+  [
+   "Monthly sales analysis",
+   [
+    [
+     "Jan 2026",
+     "https://drive.google.com/file/d/1WAtN-_m9byEkAlIzY2C4xXJAIfAR2lij/view"
+    ],
+    [
+     "Feb 2026",
+     "https://drive.google.com/file/d/1m8-Uy8j3ssdn0yk08QJgHynKA0_irvF9/view"
+    ],
+    [
+     "Feb 2026 dashboard",
+     "https://drive.google.com/file/d/1bZ-ZtImAR4e8ixYW9OCKSrQYFK_i20H4/view"
+    ],
+    [
+     "Mar 2026",
+     "https://docs.google.com/spreadsheets/d/1k1kKgrKt8HlmB6t_QzHqEUzGMf7Y-ui89kQf5X-Dvqc/edit"
+    ],
+    [
+     "Apr 2026",
+     "https://docs.google.com/spreadsheets/d/1G1Uk8hxV-PFJuMVj79H4hZwAkCI6kklmEjumDIF_ONQ/edit"
+    ],
+    [
+     "May 2026",
+     "https://drive.google.com/file/d/1MDTdFh06kY8lu_rwrYWruzEpFphwymad/view"
+    ],
+    [
+     "Jun 2026",
+     "https://docs.google.com/spreadsheets/d/1QbxFZHXUW31yMHKdWvtjxsUItz7uZd5GXJpSX91vxDA/edit"
+    ],
+    [
+     "Jul 2026",
+     "https://drive.google.com/file/d/1jSMjp7H1Ghad_sKxlzwFsIXDTIOpPUBY/view"
+    ],
+    [
+     "2025 sales analysis",
+     "https://drive.google.com/file/d/1loV8YE7KiKqFxUIYElnyqrylyblGycv7/view"
+    ]
+   ]
+  ],
+  [
+   "Monthly decks",
+   [
+    [
+     "March deck",
+     "https://drive.google.com/file/d/1FUSVRoQtLLF7RqcrfmCBhI7lKyTKN9ZQ/view"
+    ],
+    [
+     "April deck",
+     "https://drive.google.com/file/d/19oh4sHN8Hr5iJQVsDRQN4MgWAf_WkKNR/view"
+    ],
+    [
+     "May deck",
+     "https://drive.google.com/file/d/1jQ020sdpFBltYOmmftS5Sw1LfIMe67vq/view"
+    ],
+    [
+     "July deck",
+     "https://drive.google.com/file/d/1y9QdWQy5Nzli2hdmzB-XZGXI-4ZQUsbW/view"
+    ],
+    [
+     "Purchasing deck",
+     "https://drive.google.com/file/d/1T7HYxiIFxndyESnby7nXAJYvEwrvDn5v/view"
+    ],
+    [
+     "MR = MC (pricing)",
+     "https://drive.google.com/file/d/1XCou2BI0Hip8atajBpnzEMKesqFUozHW/view"
+    ]
+   ]
+  ],
+  [
+   "Buying, inventory and pricing",
+   [
+    [
+     "Purchasing analysis",
+     "https://docs.google.com/spreadsheets/d/14gQgIXied7t0-TjU0PtD_i_btdWj-l1EJ5x1UKcB_6I/edit"
+    ],
+    [
+     "ABC - Nivessa master file",
+     "https://drive.google.com/file/d/1NJZPDlpHb3N_le-11TOvUUNpaq_3v9mo/view"
+    ],
+    [
+     "ABC-XYZ Discogs",
+     "https://drive.google.com/file/d/1yE4dH-D10nUmYqcNKW7aEk8cbYTHRdol/view"
+    ],
+    [
+     "ABC Hollywood Nov-Dec",
+     "https://drive.google.com/file/d/1SBDoOFERBCcBH-jlMl2YzF3t0sglam5m/view"
+    ],
+    [
+     "New items plan for Discogs",
+     "https://drive.google.com/file/d/112E-HbdTAdXHnaFwCUnqOoZAahuq5EdY/view"
+    ]
+   ]
+  ],
+  [
+   "Other analysis",
+   [
+    [
+     "Conversion analysis",
+     "https://drive.google.com/file/d/1S1xQkhnOe3KeuodY7Fk4AFEzXQL_tmMs/view"
+    ],
+    [
+     "Competitive analysis",
+     "https://drive.google.com/file/d/1KWubu8HKgoHjEJraoNsmajsm51UlgHKt/view"
+    ],
+    [
+     "Employee productivity analysis",
+     "https://drive.google.com/file/d/1HUg0eJPCj1rtVaGUDy-N93t4qL_cUqYB/view"
+    ],
+    [
+     "Operating system 30-60-90 plan",
+     "https://docs.google.com/document/d/1BYnTGP_hWy7gXU8MqWdzI__PDkcD9AKdwciSvG2Z3qk/edit"
+    ],
+    [
+     "Friday accounting meeting 02/07/26",
+     "https://drive.google.com/file/d/1HODFw2DLcotljC990kigow96f2GWAn6J/view"
+    ],
+    [
+     "Nivessa documents list",
+     "https://drive.google.com/file/d/1QsiZrkf1vxHthnkRHqqBQxmZGmfXb4z4/view"
+    ]
+   ]
+  ]
+ ],
+ "folder": "https://drive.google.com/drive/folders/1khAX3pkYxvxn-mEoOYWISUIB9kpxMZPZ"
+}

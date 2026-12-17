@@ -23,6 +23,10 @@
   </div>
   @if($pnl)
     @include('report.partials.sabina_pnl', $pnl)
+  @elseif($extra && $tab === 'cfbs')
+    @include('report.partials.sabina_cfbs', $extra)
+  @elseif($extra && $tab === 'files')
+    @include('report.partials.sabina_files', $extra)
   @else
   <iframe class="acc-frame" src="{{ url($tabs[$tab][1]) . '?embed=1' }}" title="{{ $tabs[$tab][0] }}"></iframe>
   @endif

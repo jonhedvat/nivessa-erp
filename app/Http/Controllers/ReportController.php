@@ -9127,15 +9127,18 @@ class ReportController extends Controller
         $this->ensureAdminOnlyReportAccess();
         $tabs = [
             'sabina' => ['P&L (Sabina)', null],
+            'cfbs' => ['Cash flow & balance sheet', null],
+            'files' => ["Sabina's files", null],
             'pl' => ['Sales P&L', '/reports/profit-loss'],
-            'cash' => ['Cash flow', '/reports/cash-flow'],
+            'cash' => ['Weekly cash budget', '/reports/cash-flow'],
             'channel' => ['Profit by channel', '/reports/channel-profit'],
             'lfl' => ['Like-for-like sales', '/reports/lfl-sales'],
             'expenses' => ['Expenses', '/reports/expense-report'],
         ];
         $tab = array_key_exists((string) $request->query('tab'), $tabs) ? (string) $request->query('tab') : 'sabina';
         $pnl = $tab === 'sabina' ? $this->sabinaPnl() : null;
-        return view('report.accounting_hub', compact('tabs', 'tab', 'pnl'));
+        $extra = in_array($tab, ['cfbs', 'files'], true) ? (json_decode((string) @file_get_contents(resource_path('data/sabina_cashflow_library.json')), true) ?: []) : null;
+        return view('report.accounting_hub', compact('tabs', 'tab', 'pnl', 'extra'));
     }
 
     /** Sabina's P&L layout (resources/data/sabina_pnl_2026.json) with her subtotals and plain-English insights. */
