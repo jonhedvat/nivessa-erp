@@ -4,7 +4,7 @@
 @section('content')
 @include('tasks.partials.asana_styles')
 <style>
-.as-all .as-cols, .as-all .as-row { grid-template-columns: minmax(0, 1fr) 132px 150px 96px 104px 120px 64px; }
+.as-all .as-cols, .as-all .as-row { grid-template-columns: minmax(0, 1fr) 132px 150px 96px 96px 104px 120px 64px; }
 .as-all .as-row { cursor: default; }
 .as-tname { display: flex; flex-direction: column; min-width: 0; }
 .as-tname .as-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -99,7 +99,7 @@
 
     <div class="as-table as-all">
         <div class="as-cols">
-            <div>Task name</div><div>Status</div><div>Due date</div><div>Priority</div><div>Store</div><div>Assignees</div><div></div>
+            <div>Task name</div><div>Status</div><div>Due date</div><div>Date created</div><div>Priority</div><div>Store</div><div>Assignees</div><div></div>
         </div>
 
         @foreach($groups as $key => $title)
@@ -171,6 +171,7 @@
                                     </span>
                                 @endif
                             </div>
+                            <div class="as-hide-sm" title="{{ $t->created_at ? $t->created_at->format('m/d/y g:i A') : '' }}">{{ $t->created_at ? $t->created_at->format('m/d/y') : '' }}</div>
                             <div class="as-hide-sm"><span class="as-pill as-p-{{ $t->priority }}">{{ $priorityLabels[$t->priority] ?? ucfirst($t->priority) }}</span></div>
                             <div class="as-hide-sm"><span class="as-pill as-tag">{{ $t->store ? ($storeLabels[$t->store] ?? ucfirst($t->store)) : 'Both' }}</span></div>
                             <div class="as-hide-sm">
