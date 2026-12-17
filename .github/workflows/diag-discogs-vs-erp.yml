@@ -41,6 +41,6 @@ jobs:
             set +e
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $t=microtime(true); Artisan::call('channel-stats:pull'); echo "PULL " . trim(Artisan::output()) . " secs=" . round(microtime(true)-$t,1) . "\n"; echo "STATS " . json_encode(App\Console\Commands\PullChannelStats::load()) . "\n"; Auth::setUser(App\User::find(8)); session(['user.business_id'=>App\User::find(8)->business_id]); $r = app(Illuminate\Contracts\Http\Kernel::class)->handle(Illuminate\Http\Request::create('/reports/channel-profit','GET')); $h=(string)$r->getContent(); echo "PAGE " . $r->getStatusCode() . " err=" . (preg_match('/Whoops|ErrorException|Undefined (index|variable|offset)/', $h) ? 'YES' : 'no') . " card=" . substr_count($h,'Orders, cancellations, refunds') . " notyet=" . substr_count($h,'Not pulled yet') . "\n";
+            Auth::setUser(App\User::find(8)); session(['user.business_id'=>App\User::find(8)->business_id]); $r = app(Illuminate\Contracts\Http\Kernel::class)->handle(Illuminate\Http\Request::create('/reports/channel-profit','GET')); $h=(string)$r->getContent(); echo "PAGE " . $r->getStatusCode() . " err=" . (preg_match('/Whoops|ErrorException|Undefined (index|variable|offset)/', $h) ? 'YES' : 'no') . "\n"; if (preg_match('#<div class="cp-ins">(.*?)</div>\s*</div>#s', $h, $mm)) echo "INS " . preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(str_replace(['</li>','</h3>'], [' || ',': '], $mm[1])))) . "\n";
             PHP
             echo "=== done ==="
