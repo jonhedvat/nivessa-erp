@@ -508,7 +508,18 @@ class TaskController extends Controller
         $priorityLabels = self::PRIORITY_LABELS;
         $canToggleStore = $this->isAdmin();
 
-        return view('tasks.index', compact('tasks', 'search', 'type', 'status', 'priority', 'assignedToMe', 'store', 'storeLabels', 'priorityLabels', 'canToggleStore', 'sort', 'dir'));
+        $sections = collect();
+        if (\Illuminate\Support\Facades\Schema::hasTable('task_sections')) {
+            $sections = \App\TaskSection::where('business_id', $business_id)
+                ->when(!empty($store), function ($q) use ($store) {
+                    $q->where(function ($w) use ($store) {
+                        $w->whereNull('store')->orWhere('store', $store);
+                    });
+                })
+                ->orderBy('sort_order')->orderBy('id')->get();
+        }
+
+        return view('tasks.index', compact('tasks', 'search', 'type', 'status', 'priority', 'assignedToMe', 'store', 'storeLabels', 'priorityLabels', 'canToggleStore', 'sort', 'dir', 'sections'));
     }
 
     /**

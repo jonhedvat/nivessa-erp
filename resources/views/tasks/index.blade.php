@@ -10,6 +10,16 @@
 .as-sort .fa { margin-left: 3px; opacity: .5; }
 .as-sort:hover, .as-sort.on { color: #1e1f21 !important; }
 .as-sort.on .fa { opacity: 1; }
+.as-sec-acts { margin-left: 6px; opacity: 0; transition: opacity .1s; }
+.as-section-h:hover .as-sec-acts { opacity: 1; }
+.as-sec-name[contenteditable=true] { outline: 1px solid #4573d2; border-radius: 4px; padding: 0 4px; cursor: text; }
+.as-add-section { padding: 14px 16px 18px; }
+.as-add-section button { border: 0; background: none; color: #6d6e6f; font-size: 15px; font-weight: 600; padding: 4px 0; cursor: pointer; }
+.as-add-section button:hover { color: #1e1f21; }
+.as-add-section input { border: 1px solid #4573d2; border-radius: 6px; padding: 6px 10px; font-size: 15px; font-weight: 600; width: 320px; max-width: 100%; }
+.as-row.as-dragging { opacity: .4; }
+.as-section.as-drop-over .as-rows { outline: 2px dashed #4573d2; outline-offset: -2px; background: #f1f5fd; }
+.as-move-sec { border: 1px solid #edeae9; border-radius: 6px; padding: 2px 6px; font-size: 12px; margin-left: 4px; }
 .as-tname { display: flex; flex-direction: column; min-width: 0; }
 .as-tname .as-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .as-tname .as-desc { color: #6d6e6f; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -98,7 +108,19 @@
             'daily' => 'Today',
             'weekly' => 'This week',
         ];
-        $byType = $tasks->getCollection()->groupBy('task_type');
+        $sectionIds = $sections->pluck('id')->all();
+        $inSection = function ($t) use ($sectionIds) { return !empty($t->task_section_id) && in_array($t->task_section_id, $sectionIds); };
+        $byType = $tasks->getCollection()->reject($inSection)->groupBy('task_type');
+        $bySection = $tasks->getCollection()->filter($inSection)->groupBy('task_section_id');
+        $allGroups = [];
+        foreach ($groups as $gk => $gt) {
+            if (!$type || $type === $gk) {
+                $allGroups[] = ['title' => $gt, 'rows' => $byType->get($gk, collect()), 'section' => null];
+            }
+        }
+        foreach ($sections as $sec) {
+            $allGroups[] = ['title' => $sec->name, 'rows' => $bySection->get($sec->id, collect()), 'section' => $sec];
+        }
     @endphp
 
     <div class="as-table as-all">
@@ -116,20 +138,28 @@
             <div>Assignees</div><div></div>
         </div>
 
-        @foreach($groups as $key => $title)
+        @foreach($allGroups as $g)
             @php
-                $rows = $byType->get($key, collect());
+                $rows = $g['rows'];
+                $title = $g['title'];
+                $sec = $g['section'];
             @endphp
-            @if(!$type || $type === $key)
-            <div class="as-section">
-                <div class="as-section-h"><span class="as-caret"><i class="fa fa-caret-down"></i></span> {{ $title }} <span class="as-count">{{ $rows->where('status', '!=', 'complete')->count() }} open{{ $rows->where('status', 'complete')->count() ? ', ' . $rows->where('status', 'complete')->count() . ' done' : '' }}</span></div>
+            <div class="as-section" data-section="{{ $sec ? $sec->id : '' }}">
+                <div class="as-section-h"><span class="as-caret"><i class="fa fa-caret-down"></i></span> <span class="as-sec-name">{{ $title }}</span> <span class="as-count">{{ $rows->where('status', '!=', 'complete')->count() }} open{{ $rows->where('status', 'complete')->count() ? ', ' . $rows->where('status', 'complete')->count() . ' done' : '' }}</span>
+                    @if($sec)
+                        <span class="as-sec-acts">
+                            <button type="button" class="as-icon-btn" data-sec-rename="{{ $sec->id }}" title="Rename section"><i class="fa fa-pencil"></i></button>
+                            <button type="button" class="as-icon-btn del" data-sec-delete="{{ $sec->id }}" title="Delete section"><i class="fa fa-trash"></i></button>
+                        </span>
+                    @endif
+                </div>
                 <div class="as-rows">
                     @forelse($rows as $t)
                         @php
                             $due = \App\Http\Controllers\TeamProgressController::dueAt($t);
                             $isDone = $t->status === 'complete';
                         @endphp
-                        <div class="as-row {{ $isDone ? 'done' : '' }}">
+                        <div class="as-row {{ $isDone ? 'done' : '' }}" draggable="true" data-task="{{ $t->id }}">
                             <div>
                                 @if($isDone)
                                     <span class="as-check done" title="Completed{{ $t->completedBy ? ' by ' . $t->completedBy->user_full_name : '' }}">{!! \App\Http\Controllers\TeamProgressController::CHECK_SVG !!}</span>
@@ -223,6 +253,17 @@
                                     &middot; Completed by {{ $t->completedBy->user_full_name }}{{ $t->completed_at ? ', ' . $t->completed_at->format('M j g:i A') : '' }}
                                 @endif
                             </div>
+                            @if($sections->count())
+                                <div class="as-who">
+                                    Section:
+                                    <select class="as-move-sec" data-task="{{ $t->id }}">
+                                        <option value="">{{ $t->task_type === 'weekly' ? 'This week' : 'Today' }}</option>
+                                        @foreach($sections as $so)
+                                            <option value="{{ $so->id }}" @if($t->task_section_id == $so->id) selected @endif>{{ $so->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            @endif
                             @foreach($t->notes as $note)
                                 <div class="as-n">
                                     {!! \App\Http\Controllers\TeamProgressController::avatar($note->user_id, $note->author ? trim($note->author->first_name . ' ' . $note->author->last_name) : 'Someone', 'sm') !!}
@@ -240,12 +281,15 @@
                             </form>
                         </div>
                     @empty
-                        <div class="as-empty">No tasks here. Click "Add task" to create one.</div>
+                        <div class="as-empty">{{ $sec ? 'Drag tasks here.' : 'No tasks here. Click "Add task" to create one.' }}</div>
                     @endforelse
                 </div>
             </div>
-            @endif
         @endforeach
+        <div class="as-add-section">
+            <button type="button" id="asAddSecBtn"><i class="fa fa-plus"></i> Add section</button>
+            <input type="text" id="asAddSecInput" maxlength="120" placeholder="Section name, then Enter" style="display:none;">
+        </div>
     </div>
 
     <div class="text-center">{{ $tasks->links() }}</div>
@@ -255,6 +299,101 @@
 
 @include('tasks.partials.asana_script')
 <script>
+(function () {
+    var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    var base = @json(url('/tasks'));
+    var curStore = @json($store);
+    function send(method, url, data) {
+        var body = new FormData();
+        Object.keys(data || {}).forEach(function (k) { body.append(k, data[k] == null ? '' : data[k]); });
+        if (method !== 'POST') { body.append('_method', method); }
+        return fetch(url, { method: 'POST', headers: { 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, body: body, credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); });
+    }
+    function fail() { alert('Could not save that. Try again.'); }
+
+    var addBtn = document.getElementById('asAddSecBtn'), addIn = document.getElementById('asAddSecInput');
+    if (addBtn) {
+        addBtn.addEventListener('click', function () { addBtn.style.display = 'none'; addIn.style.display = 'inline-block'; addIn.focus(); });
+        addIn.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { addIn.value = ''; addIn.style.display = 'none'; addBtn.style.display = ''; }
+            if (e.key !== 'Enter' || !addIn.value.trim()) { return; }
+            e.preventDefault();
+            addIn.disabled = true;
+            send('POST', base + '/sections', { name: addIn.value.trim(), store: curStore || '' })
+                .then(function () { location.reload(); }, function () { addIn.disabled = false; fail(); });
+        });
+        addIn.addEventListener('blur', function () { if (!addIn.value.trim()) { addIn.style.display = 'none'; addBtn.style.display = ''; } });
+    }
+
+    document.querySelectorAll('[data-sec-rename]').forEach(function (b) {
+        b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var name = b.closest('.as-section-h').querySelector('.as-sec-name');
+            var old = name.textContent;
+            name.contentEditable = 'true';
+            name.focus();
+            document.getSelection().selectAllChildren(name);
+            function done(save) {
+                name.contentEditable = 'false';
+                name.onkeydown = name.onblur = null;
+                var v = name.textContent.trim();
+                if (!save || !v || v === old) { name.textContent = old; return; }
+                send('PUT', base + '/sections/' + b.dataset.secRename, { name: v }).catch(function () { name.textContent = old; fail(); });
+            }
+            name.onclick = function (ev) { ev.stopPropagation(); };
+            name.onkeydown = function (ev) {
+                if (ev.key === 'Enter') { ev.preventDefault(); done(true); }
+                if (ev.key === 'Escape') { done(false); }
+            };
+            name.onblur = function () { done(true); };
+        });
+    });
+    document.querySelectorAll('[data-sec-delete]').forEach(function (b) {
+        b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (!confirm('Delete this section? Its tasks move back to Today / This week.')) { return; }
+            send('DELETE', base + '/sections/' + b.dataset.secDelete).then(function () { location.reload(); }, fail);
+        });
+    });
+
+    document.querySelectorAll('.as-move-sec').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+            send('POST', base + '/' + sel.dataset.task + '/section', { section_id: sel.value }).then(function () { location.reload(); }, fail);
+        });
+    });
+
+    var dragged = null;
+    document.querySelectorAll('.as-row[draggable]').forEach(function (row) {
+        row.addEventListener('dragstart', function (e) {
+            dragged = row;
+            row.classList.add('as-dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', row.dataset.task);
+        });
+        row.addEventListener('dragend', function () {
+            row.classList.remove('as-dragging');
+            document.querySelectorAll('.as-drop-over').forEach(function (s) { s.classList.remove('as-drop-over'); });
+        });
+    });
+    document.querySelectorAll('.as-section').forEach(function (sec) {
+        sec.addEventListener('dragover', function (e) { if (dragged) { e.preventDefault(); sec.classList.add('as-drop-over'); } });
+        sec.addEventListener('dragleave', function (e) { if (!sec.contains(e.relatedTarget)) { sec.classList.remove('as-drop-over'); } });
+        sec.addEventListener('drop', function (e) {
+            e.preventDefault();
+            sec.classList.remove('as-drop-over');
+            var from = dragged ? dragged.closest('.as-section') : null;
+            if (!dragged || from === sec || (!from.dataset.section && !sec.dataset.section)) { return; }
+            var row = dragged, detail = document.getElementById('d' + row.dataset.task);
+            var rows = sec.querySelector('.as-rows');
+            var empty = rows.querySelector('.as-empty');
+            if (empty) { empty.remove(); }
+            rows.appendChild(row);
+            if (detail) { rows.appendChild(detail); }
+            send('POST', base + '/' + row.dataset.task + '/section', { section_id: sec.dataset.section || '' }).catch(function () { fail(); location.reload(); });
+        });
+    });
+})();
 document.querySelectorAll('[data-toggle-detail]').forEach(function (b) {
     b.addEventListener('click', function () {
         var d = document.getElementById(b.getAttribute('data-toggle-detail'));
