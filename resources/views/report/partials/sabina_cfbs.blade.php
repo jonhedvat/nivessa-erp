@@ -26,15 +26,23 @@
   .cb-notes { padding:10px 14px; font-size:13px; color:#111827; }
   .cb-notes li { margin-bottom:4px; }
 </style>
-<div class="sp-ins" style="background:#eef6ff; border:1px solid #bfdbfe; border-radius:12px; padding:14px 18px; margin-bottom:14px;">
-  <h3 style="margin:0 0 8px; font-size:17px; font-weight:800; color:#1e3a8a;">What the numbers say</h3>
-  <ul style="margin:0; padding-left:20px; font-size:14px; color:#111827; line-height:1.5;">
-    <li>Cash across the three companies went from ${{ number_format($cashOpen) }} on 10/31 to ${{ number_format($cashTot) }} on 11/30 ({{ $cashTot >= $cashOpen ? 'up' : 'down' }} ${{ number_format(abs($cashTot - $cashOpen)) }}).</li>
-    <li>Hollywood (Two) made ${{ number_format($cf['ops'][0][1][0]) }} in November; Pico (One) lost ${{ number_format(abs($cf['ops'][0][1][1])) }} and Holdings ${{ number_format(abs($cf['ops'][0][1][2])) }} on QuickBooks' books.</li>
-    <li>Holdings owes the other companies ${{ number_format($bs['liab'][1][1][2]) }}; Hollywood is owed ${{ number_format($bs['assets'][1][1][0]) }}. Most of the group's cash sits in Hollywood.</li>
-    <li>Owner draws in 2026 total ${{ number_format(abs(array_sum($bs['equity'][1][1]))) }}, against ${{ number_format(array_sum($bs['equity'][2][1])) }} of net income year to date across the three companies.</li>
-    <li>Pico has ${{ number_format($bs['liab'][3][1][1], 2) }} of sales tax payable on its books; set it aside before it is due.</li>
-  </ul>
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+  <div style="background:#ecfdf3; border:1px solid #86efac; border-radius:12px; padding:12px 16px;">
+    <h3 style="margin:0 0 6px; font-size:16px; font-weight:800; color:#166534;">Good</h3>
+    <ul style="margin:0; padding-left:18px; font-size:13px; color:#111827; line-height:1.45;">
+      <li>Cash across the three companies went {{ $cashTot >= $cashOpen ? 'up' : 'down' }} ${{ number_format(abs($cashTot - $cashOpen)) }} in November, from ${{ number_format($cashOpen) }} to ${{ number_format($cashTot) }}.</li>
+      <li>Hollywood (Two) made ${{ number_format($cf['ops'][0][1][0]) }} in November and holds most of the group's cash (${{ number_format($bs['assets'][0][1][0]) }}).</li>
+    </ul>
+  </div>
+  <div style="background:#fef2f2; border:1px solid #fca5a5; border-radius:12px; padding:12px 16px;">
+    <h3 style="margin:0 0 6px; font-size:16px; font-weight:800; color:#991b1b;">Needs attention</h3>
+    <ul style="margin:0; padding-left:18px; font-size:13px; color:#111827; line-height:1.45;">
+      <li>Pico (One) lost ${{ number_format(abs($cf['ops'][0][1][1])) }} and Holdings lost ${{ number_format(abs($cf['ops'][0][1][2])) }} in November on QuickBooks' books.</li>
+      <li>Owner draws in 2026 total ${{ number_format(abs(array_sum($bs['equity'][1][1]))) }}, more than the ${{ number_format(array_sum($bs['equity'][2][1])) }} of QuickBooks net income year to date.</li>
+      <li>Holdings owes the other companies ${{ number_format($bs['liab'][1][1][2]) }}.</li>
+      <li>Pico has ${{ number_format($bs['liab'][3][1][1], 2) }} of sales tax payable; set it aside before it is due.</li>
+    </ul>
+  </div>
 </div>
 <div class="cb-grid">
   <div class="cb-card">

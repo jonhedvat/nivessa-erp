@@ -18,8 +18,13 @@
   .sp-t tr.tg td:first-child { cursor:pointer; }
   .sp-t tr.tg td:first-child::before { content:'+ '; color:#1e40af; font-weight:800; }
   .sp-t.open-rev tr.tg-rev td:first-child::before, .sp-t.open-var tr.tg-var td:first-child::before, .sp-t.open-fix tr.tg-fix td:first-child::before, .sp-t.open-below tr.tg-below td:first-child::before { content:'- '; }
-  .sp-ins ul { columns:2; column-gap:28px; }
-  .sp-ins li { break-inside:avoid; font-size:13px; }
+  .sp-gb { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+  .sp-good, .sp-bad { border-radius:12px; padding:12px 16px; }
+  .sp-good { background:#ecfdf3; border:1px solid #86efac; }
+  .sp-bad { background:#fef2f2; border:1px solid #fca5a5; }
+  .sp-gb h3 { margin:0 0 6px; font-size:16px; font-weight:800; }
+  .sp-good h3 { color:#166534; } .sp-bad h3 { color:#991b1b; }
+  .sp-gb ul { margin:0; padding-left:18px; } .sp-gb li { font-size:13px; color:#111827; margin-bottom:4px; line-height:1.4; }
   .sp-t { border-collapse:collapse; width:100%; font-size:12.5px; table-layout:auto; }
   .sp-t th, .sp-t td { padding:5px 6px; text-align:right; white-space:nowrap; border-bottom:1px solid #f1f5f9; color:#111827; }
   .sp-t th:first-child, .sp-t td:first-child { text-align:left; position:sticky; left:0; background:#fff; }
@@ -34,10 +39,13 @@
   .sp-t .ind2 td:first-child { padding-left:36px; }
   .sp-t td.ytd, .sp-t th.ytd { font-weight:800; background:#fefce8; }
   .sp-t .neg { color:#b91c1c; }
+  .sp-t td.hl-bad { background:#fee2e2 !important; color:#991b1b; font-weight:700; }
+  .sp-t td.hl-good { background:#dcfce7 !important; color:#166534; font-weight:700; }
+  .sp-key span { display:inline-block; padding:2px 8px; border-radius:6px; font-weight:700; margin-right:6px; }
 </style>
-<div class="sp-ins">
-  <h3>What the numbers say</h3>
-  <ul style="margin:0; padding-left:20px;">@foreach($ins as $i)<li>{{ $i }}</li>@endforeach</ul>
+<div class="sp-gb">
+  <div class="sp-good"><h3>Good</h3><ul>@foreach($ins as $i)<li>{{ $i }}</li>@endforeach</ul></div>
+  <div class="sp-bad"><h3>Needs attention</h3><ul>@foreach($bad as $i)<li>{{ $i }}</li>@endforeach</ul></div>
 </div>
 <div class="sp-kpis">
   <div class="sp-kpi"><div class="l">Revenue YTD</div><div class="v">${{ number_format(array_sum($rev)) }}</div><div class="s">{{ $M[$n-1] }}: ${{ number_format($rev[$n-1]) }}</div></div>
@@ -50,36 +58,48 @@
   <thead><tr><th>{{ $d['title'] }}</th>@foreach($M as $mm)<th>{{ $mm }}</th>@endforeach<th class="ytd">YTD</th></tr></thead>
   <tbody>
   @php
-    $row = function ($label, $vals, $cls = '') use ($fmt) {
+    // Highlight months that stand out from the line's own average (Sarah 12/16/26).
+    $row = function ($label, $vals, $cls = '', $upIsGood = false) use ($fmt) {
       $h = '<tr class="' . $cls . '"><td>' . e($label) . '</td>';
-      foreach ($vals as $v) $h .= '<td class="' . ($v < 0 ? 'neg' : '') . '">' . $fmt($v) . '</td>';
+      $nz = array_values(array_filter($vals, function ($x) { return abs($x) > 0.005; }));
+      $avg = count($nz) ? array_sum($nz) / count($nz) : 0;
+      foreach ($vals as $v) {
+        $hl = ''; $tip = '';
+        if (count($nz) >= 4 && abs($avg) >= 200 && abs($v - $avg) >= max(500, abs($avg) * 0.35)) {
+          $up = $v > $avg;
+          $hl = ($up === $upIsGood) ? ' hl-good' : ' hl-bad';
+          $tip = ' title="' . ($up ? 'Above' : 'Below') . ' its average of ' . number_format($avg) . ' by ' . number_format(abs($v - $avg)) . '"';
+        }
+        $h .= '<td class="' . ($v < 0 ? 'neg' : '') . $hl . '"' . $tip . '>' . $fmt($v) . '</td>';
+      }
       $t = array_sum($vals); return $h . '<td class="ytd ' . ($t < 0 ? 'neg' : '') . '">' . $fmt($t) . '</td></tr>';
     };
     $prow = function ($label, $a, $b) use ($pc) {
       $h = '<tr class="pct"><td>' . e($label) . '</td>';
-      foreach ($a as $i => $v) $h .= '<td>' . $pc($v, $b[$i]) . '</td>';
+      $ytd = array_sum($b) ? array_sum($a) / array_sum($b) : 0;
+      foreach ($a as $i => $v) { $r = $b[$i] ? $v / $b[$i] : 0; $hl = ($r - $ytd) <= -0.05 ? 'hl-bad' : (($r - $ytd) >= 0.05 ? 'hl-good' : ''); $h .= '<td class="' . $hl . '">' . $pc($v, $b[$i]) . '</td>'; }
       return $h . '<td class="ytd">' . $pc(array_sum($a), array_sum($b)) . '</td></tr>';
     };
   @endphp
-  {!! $row('Revenue', $rev, 'sec tg tg-rev') !!}
-  @foreach($d['revenue'] as $r){!! $row($r[0], $r[1], 'ind d d-rev') !!}@endforeach
+  {!! $row('Revenue', $rev, 'sec tg tg-rev', true) !!}
+  @foreach($d['revenue'] as $r){!! $row($r[0], $r[1], 'ind d d-rev', true) !!}@endforeach
   {!! $row('Variable expenses', $var, 'sec tg tg-var') !!}
   {!! $row('COGS', $cogs, 'ind d d-var') !!}
   @foreach($d['cogs'] as $r){!! $row($r[0], $r[1], 'ind2 d d-var') !!}@endforeach
   @foreach($d['variable'] as $r){!! $row($r[0], $r[1], 'ind d d-var') !!}@endforeach
-  {!! $row('Gross profit', $gp, 'tot') !!}
+  {!! $row('Gross profit', $gp, 'tot', true) !!}
   {!! $prow('Gross margin, %', $gp, $rev) !!}
   {!! $row('Fixed expenses', $fixed, 'sec tg tg-fix') !!}
   @foreach($d['fixed'] as $r)@if(array_sum(array_map('abs', $r[1])) > 0){!! $row($r[0], $r[1], 'ind d d-fix') !!}@endif @endforeach
-  {!! $row('Operating Profit', $op, 'tot') !!}
+  {!! $row('Operating Profit', $op, 'tot', true) !!}
   {!! $prow('Operating Profit Margin, %', $op, $rev) !!}
   {!! $row('Expenses below EBITDA (sales tax)', $below, 'sec tg tg-below') !!}
   @foreach($d['below'] as $r){!! $row($r[0], $r[1], 'ind d d-below') !!}@endforeach
-  {!! $row('Net Profit', $net, 'tot') !!}
+  {!! $row('Net Profit', $net, 'tot', true) !!}
   {!! $prow('Net Profit Margin, %', $net, $rev) !!}
   {!! $row("Owner's Draw", $d['draw'], '') !!}
   </tbody>
 </table>
 </div>
 <script>document.getElementById('sp-t').addEventListener('click', function (e) { var tr = e.target.closest('tr.tg'); if (!tr) return; ['rev','var','fix','below'].forEach(function (k) { if (tr.classList.contains('tg-' + k)) document.getElementById('sp-t').classList.toggle('open-' + k); }); });</script>
-<div style="font-size:13px; color:#111827; margin-top:8px;">Click a section (+) to see its lines. {{ $d['note'] }}. Source: Nivessa P&L Jan-Nov 2026 - Accrual Basis (Sabina).xlsx.</div>
+<div style="font-size:13px; color:#111827; margin-top:8px;"><span class="sp-key"><span style="background:#dcfce7;color:#166534;">Green</span>better than usual <span style="background:#fee2e2;color:#991b1b;margin-left:8px;">Red</span>worse than usual (hover a cell for how far off its average).</span> Click a section (+) to see its lines. {{ $d['note'] }}. Source: Nivessa P&L Jan-Nov 2026 - Accrual Basis (Sabina).xlsx.</div>
