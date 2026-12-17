@@ -22,7 +22,7 @@ class PullChannelStats extends Command
         $base = rtrim((string) config('nivessa.website_api_url', 'https://nivessa.com'), '/');
         $key = trim((string) config('nivessa.website_api_key'));
         if ($key === '') { $this->error('no website api key'); return 1; }
-        $ch = curl_init($base . '/api/v1/order/channel-stats?months=6');
+        $ch = curl_init($base . '/api/v1/order/channel-stats?months=12');
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 40,
             CURLOPT_HTTPHEADER => ['X-API-Key: ' . $key, 'Accept: application/json', 'User-Agent: NivessaERP/1.0'],

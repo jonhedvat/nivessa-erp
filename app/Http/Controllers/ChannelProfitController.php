@@ -62,12 +62,14 @@ class ChannelProfitController extends Controller
             abort(403, 'This report is admin-only.');
         }
         $business_id = (int) $request->session()->get('user.business_id');
-        $key = 'channel_profit_v3_' . $business_id . '_' . date('Y-m-d');
+        $fm = preg_match('/^\d{4}-\d{2}$/', (string) $request->get('from')) ? $request->get('from') : null;
+        $tm = preg_match('/^\d{4}-\d{2}$/', (string) $request->get('to')) ? $request->get('to') : null;
+        $key = 'channel_profit_v4_' . $business_id . '_' . date('Y-m-d') . '_' . $fm . '_' . $tm;
         if ($request->get('refresh')) {
             Cache::forget($key);
         }
-        $d = Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), function () use ($business_id) {
-            return self::compute($business_id);
+        $d = Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), function () use ($business_id, $fm, $tm) {
+            return self::compute($business_id, $fm, $tm);
         });
 
         if ($request->input('export') === 'csv') {
@@ -126,14 +128,20 @@ class ChannelProfitController extends Controller
     }
 
     /** All the numbers; static so a read-only diag can call it. */
-    public static function compute(int $business_id): array
+    public static function compute(int $business_id, ?string $fromMonth = null, ?string $toMonth = null): array
     {
         $tz = 'America/Los_Angeles';
-        $start = Carbon::now($tz)->startOfMonth()->subMonths(self::MONTHS - 1);
+        $nowM = Carbon::now($tz)->startOfMonth();
+        $end = $toMonth ? Carbon::createFromFormat('Y-m-d', $toMonth . '-01', $tz)->startOfMonth() : $nowM->copy();
+        if ($end->gt($nowM)) $end = $nowM->copy();
+        $start = $fromMonth ? Carbon::createFromFormat('Y-m-d', $fromMonth . '-01', $tz)->startOfMonth() : $end->copy()->subMonths(self::MONTHS - 1);
+        if ($start->gt($end)) $start = $end->copy();
+        if ($start->diffInMonths($end) > 23) $start = $end->copy()->subMonths(23);
         $from = $start->toDateString();
+        $toEx = $end->copy()->addMonth()->toDateString();
         $months = [];
-        for ($i = 0; $i < self::MONTHS; $i++) {
-            $months[] = $start->copy()->addMonths($i)->format('Y-m');
+        for ($c = $start->copy(); $c->lte($end); $c->addMonth()) {
+            $months[] = $c->format('Y-m');
         }
 
         $locs = DB::table('business_locations')->where('business_id', $business_id)->pluck('name', 'id')->all();
@@ -182,9 +190,9 @@ class ChannelProfitController extends Controller
                 LEFT JOIN variations v ON v.id = l.variation_id
                 LEFT JOIN products p ON p.id = l.product_id
                 WHERE t.business_id = ? AND t.type = 'sell' AND t.status = 'final'
-                  AND t.transaction_date >= ? AND l.parent_sell_line_id IS NULL
+                  AND t.transaction_date >= ? AND t.transaction_date < ? AND l.parent_sell_line_id IS NULL
             ) z GROUP BY b, m";
-        $raw = DB::select($sql, [$business_id, $from]);
+        $raw = DB::select($sql, [$business_id, $from, $toEx]);
 
         // Website + Discogs revenue, orders and units come from the website's
         // own order records (net of cancellations): the ERP copies of web
@@ -242,18 +250,18 @@ class ChannelProfitController extends Controller
                 LEFT JOIN categories c ON c.id = p.category_id
                 LEFT JOIN categories sc ON sc.id = p.sub_category_id
                 WHERE t.business_id = ? AND t.type = 'sell' AND t.status = 'final'
-                  AND t.transaction_date >= ? AND l.parent_sell_line_id IS NULL
+                  AND t.transaction_date >= ? AND t.transaction_date < ? AND l.parent_sell_line_id IS NULL
                   AND t.location_id IN (?, ?) AND t.channel = 'in_store' AND COALESCE(t.is_whatnot, 0) = 0
                   AND (c.name LIKE '%used%' OR sc.name LIKE '%used%')
-            ) z WHERE uc IS NOT NULL", [$business_id, $from, $pico, $hw]);
+            ) z WHERE uc IS NOT NULL", [$business_id, $from, $toEx, $pico, $hw]);
         $discogsRatio = ($ur && $ur->r > 0) ? (float) $ur->c / (float) $ur->r : null;
 
         // Booked expenses by month: Clover fees per store, Whatnot host pay, Whatnot fees.
         $exp = DB::select("SELECT DATE_FORMAT(t.transaction_date, '%Y-%m') m, t.location_id loc, LOWER(ec.name) cat, SUM(t.final_total) amt
               FROM transactions t JOIN expense_categories ec ON ec.id = t.expense_category_id
-             WHERE t.business_id = ? AND t.type = 'expense' AND t.transaction_date >= ?
+             WHERE t.business_id = ? AND t.type = 'expense' AND t.transaction_date >= ? AND t.transaction_date < ?
                AND (ec.name LIKE '%clover%' OR ec.name LIKE '%whatnot%')
-             GROUP BY m, loc, cat", [$business_id, $from]);
+             GROUP BY m, loc, cat", [$business_id, $from, $toEx]);
         $clover = []; $host = []; $wnFees = [];
         foreach ($exp as $e) {
             if (strpos($e->cat, 'clover') !== false) {
@@ -393,7 +401,8 @@ class ChannelProfitController extends Controller
         };
         $current = Carbon::now($tz)->format('Y-m');
         $full = array_values(array_filter($months, function ($m) use ($current) { return $m !== $current; }));
-        $last3 = array_slice($full, -3);
+        $last3 = ($fromMonth || $toMonth) ? $full : array_slice($full, -3);
+        if (!$last3) $last3 = $months;
 
         return [
             'months'          => $months,
@@ -403,6 +412,7 @@ class ChannelProfitController extends Controller
             'total_all'       => $sum($months),
             'total_last3'     => $sum($last3),
             'last3'           => $last3,
+            'filtered'        => (bool) ($fromMonth || $toMonth),
             'discogs_ratio'   => $discogsRatio,
             'order_records'   => $orderRec,
             'erp_booked'      => $erpBooked,

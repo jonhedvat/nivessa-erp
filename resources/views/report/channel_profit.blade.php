@@ -27,6 +27,11 @@
 .cp-muted { color:#374151; font-size:12px; }
 .cp-notes li { margin-bottom:4px; color:#5a5045; }
 .cp-scroll { overflow-x:auto; }
+.cp-filter { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-top:10px; font-size:14px; }
+.cp-filter label { font-weight:700; color:#111827; margin:0; } .cp-filter select { margin-left:4px; padding:4px 8px; border:1px solid #d1c7b0; border-radius:6px; }
+.cp-filter button { padding:5px 14px; border-radius:6px; border:1px solid #1e40af; background:#1e40af; color:#fff; font-weight:700; }
+.cp-filter a { padding:4px 10px; border-radius:999px; background:#eef2ff; border:1px solid #c7d2fe; color:#1e1b4b !important; font-weight:600; font-size:13px; text-decoration:none !important; }
+.cp-pos { color:#166534; font-weight:700; }
 .cp-kpis { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; margin-bottom:12px; }
 .cp-kpi { background:#fff; border:1px solid #e5e1d8; border-radius:10px; padding:10px 14px; }
 .cp-kpi .l { font-size:12px; font-weight:700; color:#374151; text-transform:uppercase; letter-spacing:.03em; }
@@ -47,10 +52,27 @@
 <section class="content cp-wrap">
     <div class="cp-card">
         <h1>Profit by Channel</h1>
-        <p class="cp-sub">Pico, Hollywood, website, Discogs and Whatnot, month by month for the last {{ count($d['months']) }} months ({{ $mlabel($d['current_month']) }} is month to date). Revenue is before tax. Numbers marked <sup class="cp-est">est</sup> are estimates (see the notes at the bottom).</p>
+        <p class="cp-sub">{{ $mlabel($d['months'][0]) }} to {{ $mlabel(end($d['months'])) }}{{ in_array($d['current_month'], $d['months']) ? ' (' . $mlabel($d['current_month']) . ' is month to date)' : '' }}. Revenue is before tax. Numbers marked <sup class="cp-est">est</sup> are estimates (see the notes at the bottom).</p>
+        @php
+            $mopts = []; for ($i = 0; $i < 24; $i++) { $mopts[] = \Carbon\Carbon::now('America/Los_Angeles')->startOfMonth()->subMonths($i)->format('Y-m'); }
+            $selF = $d['months'][0]; $selT = end($d['months']);
+            $q = function ($f, $t) { return url('/reports/channel-profit?from=' . $f . '&to=' . $t); };
+            $nowM = \Carbon\Carbon::now('America/Los_Angeles')->startOfMonth();
+            $lastFull = $nowM->copy()->subMonth()->format('Y-m');
+        @endphp
+        <form method="GET" action="{{ url('/reports/channel-profit') }}" class="cp-filter no-print">
+            <label>From <select name="from">@foreach(array_reverse($mopts) as $o)<option value="{{ $o }}" {{ $o === $selF ? 'selected' : '' }}>{{ $mlabel($o) }}</option>@endforeach</select></label>
+            <label>To <select name="to">@foreach($mopts as $o)<option value="{{ $o }}" {{ $o === $selT ? 'selected' : '' }}>{{ $mlabel($o) }}</option>@endforeach</select></label>
+            <button type="submit">Show</button>
+            <a href="{{ $q($nowM->format('Y-m'), $nowM->format('Y-m')) }}">This month</a>
+            <a href="{{ $q($lastFull, $lastFull) }}">Last month</a>
+            <a href="{{ $q($nowM->copy()->subMonths(3)->format('Y-m'), $lastFull) }}">Last 3 months</a>
+            <a href="{{ url('/reports/channel-profit') }}">Last 6 months</a>
+            <a href="{{ $q($nowM->format('Y') . '-01', $nowM->format('Y-m')) }}">This year</a>
+        </form>
         <p class="cp-muted no-print" style="margin-top:8px;">Updated {{ \Carbon\Carbon::parse($d['generated_at'])->diffForHumans() }} ·
-            <a href="{{ url('/reports/channel-profit?refresh=1') }}">Refresh</a> ·
-            <a href="{{ url('/reports/channel-profit?export=csv') }}">Download CSV</a> ·
+            <a href="{{ request()->fullUrlWithQuery(['refresh' => 1]) }}">Refresh</a> ·
+            <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}">Download CSV</a> ·
             <a href="{{ url('/reports/sales-by-channel') }}">Sales by Channel (any date range)</a> ·
             <a href="{{ url('/reports/whatnot-seller') }}">Whatnot seller report</a></p>
     </div>
@@ -69,7 +91,7 @@
     </div>
 
     <div class="cp-card">
-        <h2>Last 3 full months ({{ $mlabel($d['last3'][0] ?? $d['current_month']) }} to {{ $mlabel(end($d['last3']) ?: $d['current_month']) }})</h2>
+        <h2>{{ $d['filtered'] ? 'Totals' : 'Last 3 full months' }} ({{ $mlabel($d['last3'][0] ?? $d['current_month']) }} to {{ $mlabel(end($d['last3']) ?: $d['current_month']) }})</h2>
         <div class="cp-scroll">
         <table class="cp-table">
             <thead><tr><th>Channel</th><th>Revenue</th><th>Orders</th><th>Avg order</th><th>Units</th><th>COGS</th><th>Gross profit</th><th>Margin</th><th>Fees</th><th>Host pay</th><th>Profit after fees</th></tr></thead>
@@ -125,7 +147,7 @@
         <h3 style="font-size:15px;font-weight:800;margin:12px 0 6px;">{{ $sl }}</h3>
         <div class="cp-scroll">
         <table class="cp-table">
-            <thead><tr><th>Month</th><th>Orders placed</th><th>Cancelled</th><th>Cancel rate</th><th>Refunded</th>@if($sc === 'web')<th>Items cancelled (order kept)</th>@endif<th>Shipped</th><th>Avg days to ship</th><th>Shipped within 2 days</th>@if($sc === 'web')<th>Pickups picked up</th><th>Avg days to pickup</th>@endif</tr></thead>
+            <thead><tr><th>Month</th><th>Orders placed</th><th>Shipped</th><th>Shipped $</th>@if($sc === 'web')<th>Shipped in full</th><th>Shipped partly</th>@endif<th>Avg days to ship</th><th>Within 2 days</th>@if($sc === 'web')<th>Pickups picked up</th>@endif<th>Cancelled</th><th>Cancel rate</th><th>Refunded</th></tr></thead>
             <tbody>
             @foreach(array_reverse($d['months']) as $m)
                 @php $r = $stats[$sc][$m] ?? null; @endphp
@@ -133,14 +155,15 @@
                 <tr>
                     <td>{{ $mlabel($m) }}{{ $m === $d['current_month'] ? ' (so far)' : '' }}</td>
                     <td>{{ number_format($r['orders']) }} ({{ $money($r['gross']) }})</td>
+                    <td class="cp-pos">{{ $r['shipped'] }} of {{ $r['shipping_orders'] }} ({{ $pct($r['shipped'], $r['shipping_orders']) }})</td>
+                    <td class="cp-pos">{{ isset($r['shipped_amt']) ? $money($r['shipped_amt']) : '-' }}</td>
+                    @if($sc === 'web')<td class="cp-pos">{{ $r['shipped_full'] ?? '-' }}</td><td>{{ $r['shipped_partial'] ?? '-' }}</td>@endif
+                    <td>{{ $days($r) }}</td>
+                    <td>{{ $pct($r['ship_2d'], $r['ship_h_n']) }}</td>
+                    @if($sc === 'web')<td>{{ $r['picked_up'] }} of {{ $r['pickup_orders'] }}</td>@endif
                     <td class="{{ $r['cancelled_orders'] ? 'cp-neg' : '' }}">{{ $r['cancelled_orders'] }} ({{ $money($r['cancelled_amt']) }})</td>
                     <td>{{ $pct($r['cancelled_orders'], $r['orders']) }}</td>
                     <td class="{{ $r['refunded_orders'] ? 'cp-neg' : '' }}">{{ $r['refunded_orders'] }} ({{ $money($r['refunded_amt']) }})</td>
-                    @if($sc === 'web')<td>{{ $r['partial_orders'] }}</td>@endif
-                    <td>{{ $r['shipped'] }} of {{ $r['shipping_orders'] }} ({{ $pct($r['shipped'], $r['shipping_orders']) }})</td>
-                    <td>{{ $days($r) }}</td>
-                    <td>{{ $pct($r['ship_2d'], $r['ship_h_n']) }}</td>
-                    @if($sc === 'web')<td>{{ $r['picked_up'] }} of {{ $r['pickup_orders'] }}</td><td>{{ !empty($r['pick_h_n']) ? number_format($r['pick_h_sum'] / $r['pick_h_n'] / 24, 1) : '-' }}</td>@endif
                 </tr>
                 @endif
             @endforeach
@@ -148,7 +171,7 @@
         </table>
         </div>
         @endforeach
-        <p class="cp-muted" style="margin-top:8px;">From the website's own order records, pulled once a night after close (last pulled {{ \Carbon\Carbon::parse($stats['saved_at'])->format('m/d/y g:ia') }}), so this page never slows the site. Orders placed counts every paid order that month at item prices. Cancelled = whole order cancelled or refunded. Refunded = money actually sent back (card, gift card or store credit), including refunds for single items. Shipped and days to ship count orders that were not cancelled; days are from order to marked shipped. Discogs refunds are orders Discogs marked refunded.</p>
+        <p class="cp-muted" style="margin-top:8px;">From the website's own order records, pulled once a night after close (last pulled {{ \Carbon\Carbon::parse($stats['saved_at'])->format('m/d/y g:ia') }}), so this page never slows the site. Orders placed counts every paid order that month at item prices. Cancelled = whole order cancelled or refunded. Refunded = money actually sent back (card, gift card or store credit), including refunds for single items. Shipped and days to ship count orders that were not cancelled; days are from order to marked shipped. Shipped $ is the item value that went out. Shipped partly = shipped with at least one item cancelled. Discogs refunds are orders Discogs marked refunded.</p>
         @endif
     </div>
 
