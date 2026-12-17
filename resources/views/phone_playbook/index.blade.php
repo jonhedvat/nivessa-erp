@@ -358,7 +358,7 @@
             <div class="qa">
                 <p class="q">Reply</p>
                 <span class="say">So sorry, [name], that copy just sold and our website hadn't caught up yet. We do have [alternative] for $[price], or I can text you when another copy comes in. Which would you like?</span>
-                <p class="note">Report the listing with the Report a bug button so it gets fixed.</p>
+                <p class="note">Report the listing with the Improve this page button so it gets fixed.</p>
             </div>
         </div>
         <div class="card" id="condition" style="margin-top:14px">

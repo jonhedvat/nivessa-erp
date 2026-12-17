@@ -52,9 +52,9 @@
 		<div class="bq-head">
 			<div>
 				<h2>Bug Fixes</h2>
-				<div class="bq-sub">Use the Report a bug or a fix button at the bottom right of any page (on the POS it is in the menu), then follow it here. Tag anyone and they get a Slack message. Every fix is checked by Sarah or Jon before it goes live.</div>
+				<div class="bq-sub">Use the Improve this page button at the bottom right of any page (on the POS it is in the menu), then follow it here. Tag anyone and they get a Slack message. Every fix is checked by Sarah or Jon before it goes live.</div>
 			</div>
-			<button type="button" class="bq-btn bq-btn-go" onclick="window.erpOpenBugReport && window.erpOpenBugReport()">Report a bug or a fix</button>
+			<button type="button" class="bq-btn bq-btn-go" onclick="window.erpOpenBugReport && window.erpOpenBugReport()">Improve this page</button>
 		</div>
 		@if($is_admin)
 			<div class="bq-sub" style="margin-top:10px;">

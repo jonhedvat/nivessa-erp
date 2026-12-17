@@ -163,7 +163,7 @@
           </li>
           <li>
             <a href="#" onclick="if(window.erpOpenBugReport){window.erpOpenBugReport();} return false;">
-              <i class="fa fa-bug text-danger" aria-hidden="true"></i>&nbsp; Report a bug or a fix
+              <i class="fa fa-magic" aria-hidden="true" style="color:#C9962B;"></i>&nbsp; Improve this page
             </a>
           </li>
           <li>

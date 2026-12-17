@@ -57,13 +57,13 @@
 </style>
 
 @if(!$__bq_pos)
-<button type="button" id="erp-bug-launcher" title="Report a bug or a fix (Ctrl+Shift+B)">Report a bug or a fix</button>
+<button type="button" id="erp-bug-launcher" title="Improve this page: report a bug or send a wish (Ctrl+Shift+B)"><i class="fa fa-magic" aria-hidden="true" style="color:#C9962B;margin-right:6px;"></i>Improve this page</button>
 @endif
 
-<div id="erp-bug-overlay" role="dialog" aria-label="Report a bug or a fix">
+<div id="erp-bug-overlay" role="dialog" aria-label="Improve this page">
   <div id="erp-bug-box">
     <form id="erp-bug-form">
-      <h3>Report a bug or a fix</h3>
+      <h3><i class="fa fa-magic" aria-hidden="true" style="color:#C9962B;margin-right:6px;"></i>Improve this page</h3>
       <div class="eb-row">
         <button type="button" class="eb-pill eb-kind on" data-kind="bug">Something is broken</button>
         <button type="button" class="eb-pill eb-kind" data-kind="request">I want a fix or change</button>
