@@ -1,0 +1,40 @@
+# READ-ONLY: Whatnot monthly profit + stream hours.
+# READ-ONLY: show one ERP task's status.
+name: Diag Whatnot profit (read-only)
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: diag-whatnot
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Diag Whatnot profit (read-only) (guarded)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 5m
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $d = App\Http\Controllers\ChannelProfitController::compute(1, '2026-06', '2026-12');
+            foreach ($d['months'] as $m) { $r = $d['rows'][$m]['whatnot'] ?? null; if ($r) echo "WN $m rev=" . round($r['revenue']) . " orders={$r['orders']} units={$r['units']} cogs=" . round($r['cogs']) . " fees=" . round($r['fees']) . " host=" . round($r['host_pay']) . " net=" . round($r['net']) . "\n"; }
+            echo "WNBLOCK " . json_encode($d['whatnot']) . "\n";
+            $s = App\Services\WhatnotSeller::streams(); $by = [];
+            foreach ($s as $x) { $mm = substr((string) ($x['start'] ?? $x['date'] ?? $x['STREAM_START_LA'] ?? ''), 0, 7); $by[$mm]['n'] = ($by[$mm]['n'] ?? 0) + 1; $by[$mm]['min'] = ($by[$mm]['min'] ?? 0) + (float) ($x['minutes'] ?? $x['MINUTES'] ?? 0); }
+            ksort($by); echo "STREAMS " . json_encode($by) . " sample=" . json_encode(array_slice($s, -1)) . "\n";
+            PHP
