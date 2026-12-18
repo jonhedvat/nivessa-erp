@@ -1,4 +1,4 @@
-# READ-ONLY: why purchase edits take ~3 min. Processlist + EXPLAIN + timings inside a rolled-back transaction.
+# READ-ONLY: time pieces of the /purchases list page.
 name: Diag purchase save slow (read-only)
 
 on:
@@ -29,10 +29,12 @@ jobs:
           command_timeout: 10m
           script: |
             cd /www/playlist.nivessa.com/app
-            grep -h "purchase_update_timing" storage/logs/laravel*.log 2>/dev/null | tail -5
-            ls -t storage/logs | head -3
-            for k in 1 2 3 4 5 6 7 8 9 10 11 12; do mysql_out=$(php artisan tinker --no-ansi <<'PHP'
-            foreach (Illuminate\Support\Facades\DB::select("SELECT time, state, LEFT(info, 300) AS q FROM information_schema.processlist WHERE command <> 'Sleep' AND time > 1 AND info IS NOT NULL AND info NOT LIKE '%processlist%'") as $p) echo "PROC t={$p->time} state={$p->state} q=" . preg_replace('/\s+/', ' ', $p->q) . "\n";
+            grep -h "purchase_update_timing" storage/logs/laravel*.log 2>/dev/null | tail -3
+            php artisan tinker --no-ansi <<'PHP'
+            $b = 1;
+            $t = microtime(true); $x = App\BusinessLocation::forDropdown($b); echo "T locations " . round(microtime(true)-$t,2) . "s n=" . count($x) . "\n";
+            $t = microtime(true); $x = App\Contact::suppliersDropdown($b, false); echo "T suppliers " . round(microtime(true)-$t,2) . "s n=" . count($x) . "\n";
+            $t = microtime(true); $x = App\User::forDropdown($b, false); echo "T users " . round(microtime(true)-$t,2) . "s n=" . count($x) . "\n";
+            $t = microtime(true); $x = App\Help\Catalog::tour('purchase.index'); echo "T tour " . round(microtime(true)-$t,2) . "s\n";
+            echo "contacts total=" . DB::table('contacts')->count() . "\n";
             PHP
-            ); echo "$mysql_out" | grep PROC; sleep 5; done
-            ps -eo pid,etime,pcpu,args | grep -E "php-fpm|php " | grep -v grep | sort -k3 -nr | head -8
