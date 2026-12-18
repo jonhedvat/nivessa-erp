@@ -84,8 +84,21 @@ class LoginController extends Controller
 
         $this->businessUtil->activityLog(auth()->user(), 'logout');
 
+        // Sarah 2026-12-18: signing out never clocks you out, so remind anyone
+        // still clocked in on the login page. Never blocks sign-out.
+        $still_clocked_in = false;
+        try {
+            $still_clocked_in = auth()->check()
+                && (bool) \App\Services\TimeClockService::openPunch((int) auth()->id());
+        } catch (\Throwable $ex) {
+            \Log::warning('logout clock-out reminder check failed: ' . $ex->getMessage());
+        }
+
         request()->session()->flush();
         \Auth::logout();
+        if ($still_clocked_in) {
+            return redirect('/login')->with('clock_out_reminder', true);
+        }
         return redirect('/login');
     }
 

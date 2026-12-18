@@ -82,6 +82,9 @@
                 <p class="niv-sub">Sign in to the Nivessa dashboard</p>
 
                 {{-- Time clock (Sarah 10/13): one click to the store computer clock, no login needed. --}}
+                @if (session('clock_out_reminder'))
+                    <div style="background:#FEE2E2;border:2px solid #DC2626;color:#7F1D1D;border-radius:14px;padding:14px 16px;margin:0 0 14px;font-size:17px;font-weight:700;text-align:center;">You're signed out, but you're still clocked in. If you're leaving, tap Clock in / out below to clock out.</div>
+                @endif
                 <a href="{{ url('/clock?mode=computer') }}" style="display:block;text-align:center;background:#FACC15;color:#111;font-size:22px;font-weight:800;padding:16px 18px;border-radius:14px;text-decoration:none;margin:0 0 18px;border:2px solid #E8B90F;">Clock in / out</a>
                 <form method="POST" action="{{ route('login') }}" id="login-form">
                     {{ csrf_field() }}
