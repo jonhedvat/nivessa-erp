@@ -30,7 +30,6 @@ jobs:
           script: |
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $s = \App\Console\Commands\PullChannelStats::load();
-            echo "saved_at " . ($s['saved_at'] ?? 'NONE') . "\n";
-            foreach (['web','discogs'] as $ch) foreach (($s[$ch] ?? []) as $m => $r) echo "ROW $ch $m gross=" . ($r['gross'] ?? '?') . " cx=" . ($r['cancelled_amt'] ?? '?') . " orders=" . ($r['orders'] ?? '?') . " cxo=" . ($r['cancelled_orders'] ?? '?') . " net=" . round(($r['gross'] ?? 0) - ($r['cancelled_amt'] ?? 0)) . "\n";
+            $d = \App\Http\Controllers\ChannelProfitController::compute(1, '2026-09', '2026-11');
+            foreach ($d['total_all'] as $ch => $t) echo "TOT $ch rev=" . round($t['revenue']) . " orders=" . $t['orders'] . " net=" . round($t['net']) . "\n";
             PHP
