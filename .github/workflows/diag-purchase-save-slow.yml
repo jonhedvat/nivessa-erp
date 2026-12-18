@@ -29,29 +29,10 @@ jobs:
           command_timeout: 10m
           script: |
             cd /www/playlist.nivessa.com/app
-            php artisan tinker --no-ansi <<'PHP'
-            use Illuminate\Support\Facades\DB;
-            for ($k = 0; $k < 6; $k++) {
-              foreach (DB::select("SELECT id, time, state, LEFT(info, 400) AS q FROM information_schema.processlist WHERE command <> 'Sleep' AND time > 2 AND info IS NOT NULL AND info NOT LIKE '%processlist%'") as $p) echo "PROC t={$p->time} state={$p->state} q=" . preg_replace('/\s+/', ' ', $p->q) . "\n";
-              sleep(5);
-            }
-            foreach (DB::select("SHOW INDEX FROM transaction_sell_lines_purchase_lines") as $i) echo "IDX tspl {$i->Key_name} {$i->Column_name}\n";
-            echo "TSPL rows=" . DB::table('transaction_sell_lines_purchase_lines')->count() . " pl0=" . DB::table('transaction_sell_lines_purchase_lines')->where('purchase_line_id', 0)->count() . "\n";
-            $t = microtime(true);
-            $n = DB::table('transaction_sell_lines_purchase_lines')->where('purchase_line_id', 0)->join('transaction_sell_lines as tsl','tsl.id','=','transaction_sell_lines_purchase_lines.sell_line_id')->join('transactions as t','tsl.transaction_id','=','t.id')->where('t.location_id', 1)->where('tsl.variation_id', 172353)->count();
-            echo "OVERSELL q " . round(microtime(true)-$t, 2) . "s n=$n\n";
-            foreach (DB::select("EXPLAIN SELECT tspl.* FROM transaction_sell_lines_purchase_lines tspl JOIN transaction_sell_lines tsl ON tsl.id=tspl.sell_line_id JOIN transactions t ON tsl.transaction_id=t.id WHERE tspl.purchase_line_id=0 AND t.location_id=1 AND tsl.variation_id=172353 AND tsl.product_id=172422") as $e) echo "EXPLAIN " . json_encode($e) . "\n";
-            // time each step on one purchase, rolled back
-            $tr = App\Transaction::find(192011);
-            $pu = app(App\Utils\ProductUtil::class); $tu = app(App\Utils\TransactionUtil::class);
-            DB::beginTransaction();
-            try {
-              $t = microtime(true); $tu->adjustMappingPurchaseSellAfterEditingPurchase('received', $tr, []); echo "STEP adjustMapping " . round(microtime(true)-$t,2) . "s\n";
-              $t = microtime(true); $pu->adjustStockOverSelling($tr); echo "STEP adjustOversell " . round(microtime(true)-$t,2) . "s\n";
-              $t = microtime(true); $tu->updatePaymentStatus($tr->id); echo "STEP payStatus " . round(microtime(true)-$t,2) . "s\n";
-              $t = microtime(true); $tu->activityLog($tr, 'edited', $tr->replicate()); echo "STEP activityLog " . round(microtime(true)-$t,2) . "s\n";
-              $t = microtime(true); App\Services\PurchaseDuplicateGuard::warnings(1, $tr->contact_id, $tr->location_id, '', [172353], 'received', null); echo "STEP dupGuard " . round(microtime(true)-$t,2) . "s\n";
-            } catch (\Throwable $e) { echo "ERR " . $e->getMessage() . "\n"; }
-            DB::rollBack();
-            echo "ROLLED BACK\n";
+            grep -h "purchase_update_timing" storage/logs/laravel*.log 2>/dev/null | tail -5
+            ls -t storage/logs | head -3
+            for k in 1 2 3 4 5 6 7 8 9 10 11 12; do mysql_out=$(php artisan tinker --no-ansi <<'PHP'
+            foreach (Illuminate\Support\Facades\DB::select("SELECT time, state, LEFT(info, 300) AS q FROM information_schema.processlist WHERE command <> 'Sleep' AND time > 1 AND info IS NOT NULL AND info NOT LIKE '%processlist%'") as $p) echo "PROC t={$p->time} state={$p->state} q=" . preg_replace('/\s+/', ' ', $p->q) . "\n";
             PHP
+            ); echo "$mysql_out" | grep PROC; sleep 5; done
+            ps -eo pid,etime,pcpu,args | grep -E "php-fpm|php " | grep -v grep | sort -k3 -nr | head -8
