@@ -1,0 +1,36 @@
+# READ-ONLY: saved website/Discogs channel stats per month for Profit by Channel.
+name: Diag channel stats (read-only)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: diag-channel-stats
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Channel stats (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $s = \App\Console\Commands\PullChannelStats::load();
+            echo "saved_at " . ($s['saved_at'] ?? 'NONE') . "\n";
+            foreach (['web','discogs'] as $ch) foreach (($s[$ch] ?? []) as $m => $r) echo "ROW $ch $m gross=" . ($r['gross'] ?? '?') . " cx=" . ($r['cancelled_amt'] ?? '?') . " orders=" . ($r['orders'] ?? '?') . " cxo=" . ($r['cancelled_orders'] ?? '?') . " net=" . round(($r['gross'] ?? 0) - ($r['cancelled_amt'] ?? 0)) . "\n";
+            PHP
