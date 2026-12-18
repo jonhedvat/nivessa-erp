@@ -1,0 +1,57 @@
+# READ-ONLY: why purchase edits take ~3 min. Processlist + EXPLAIN + timings inside a rolled-back transaction.
+name: Diag purchase save slow (read-only)
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: diag-purchase-slow
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Diag (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 10m
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            use Illuminate\Support\Facades\DB;
+            for ($k = 0; $k < 6; $k++) {
+              foreach (DB::select("SELECT id, time, state, LEFT(info, 400) AS q FROM information_schema.processlist WHERE command <> 'Sleep' AND time > 2 AND info IS NOT NULL AND info NOT LIKE '%processlist%'") as $p) echo "PROC t={$p->time} state={$p->state} q=" . preg_replace('/\s+/', ' ', $p->q) . "\n";
+              sleep(5);
+            }
+            foreach (DB::select("SHOW INDEX FROM transaction_sell_lines_purchase_lines") as $i) echo "IDX tspl {$i->Key_name} {$i->Column_name}\n";
+            echo "TSPL rows=" . DB::table('transaction_sell_lines_purchase_lines')->count() . " pl0=" . DB::table('transaction_sell_lines_purchase_lines')->where('purchase_line_id', 0)->count() . "\n";
+            $t = microtime(true);
+            $n = DB::table('transaction_sell_lines_purchase_lines')->where('purchase_line_id', 0)->join('transaction_sell_lines as tsl','tsl.id','=','transaction_sell_lines_purchase_lines.sell_line_id')->join('transactions as t','tsl.transaction_id','=','t.id')->where('t.location_id', 1)->where('tsl.variation_id', 172353)->count();
+            echo "OVERSELL q " . round(microtime(true)-$t, 2) . "s n=$n\n";
+            foreach (DB::select("EXPLAIN SELECT tspl.* FROM transaction_sell_lines_purchase_lines tspl JOIN transaction_sell_lines tsl ON tsl.id=tspl.sell_line_id JOIN transactions t ON tsl.transaction_id=t.id WHERE tspl.purchase_line_id=0 AND t.location_id=1 AND tsl.variation_id=172353 AND tsl.product_id=172422") as $e) echo "EXPLAIN " . json_encode($e) . "\n";
+            // time each step on one purchase, rolled back
+            $tr = App\Transaction::find(192011);
+            $pu = app(App\Utils\ProductUtil::class); $tu = app(App\Utils\TransactionUtil::class);
+            DB::beginTransaction();
+            try {
+              $t = microtime(true); $tu->adjustMappingPurchaseSellAfterEditingPurchase('received', $tr, []); echo "STEP adjustMapping " . round(microtime(true)-$t,2) . "s\n";
+              $t = microtime(true); $pu->adjustStockOverSelling($tr); echo "STEP adjustOversell " . round(microtime(true)-$t,2) . "s\n";
+              $t = microtime(true); $tu->updatePaymentStatus($tr->id); echo "STEP payStatus " . round(microtime(true)-$t,2) . "s\n";
+              $t = microtime(true); $tu->activityLog($tr, 'edited', $tr->replicate()); echo "STEP activityLog " . round(microtime(true)-$t,2) . "s\n";
+              $t = microtime(true); App\Services\PurchaseDuplicateGuard::warnings(1, $tr->contact_id, $tr->location_id, '', [172353], 'received', null); echo "STEP dupGuard " . round(microtime(true)-$t,2) . "s\n";
+            } catch (\Throwable $e) { echo "ERR " . $e->getMessage() . "\n"; }
+            DB::rollBack();
+            echo "ROLLED BACK\n";
+            PHP
