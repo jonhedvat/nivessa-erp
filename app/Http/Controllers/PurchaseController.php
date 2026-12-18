@@ -1013,7 +1013,7 @@ class PurchaseController extends Controller
             $__mark('hooks');
             DB::commit();
             $__mark('commit');
-            \Log::info('purchase_update_timing', ['id' => $id, 'lines' => count((array) $request->input('purchases', []))] + $__tm);
+            \Log::info('purchase_update_timing', ['id' => $id, 'n' => count((array) $request->input('purchases', [])), 'total' => defined('LARAVEL_START') ? round(microtime(true) - LARAVEL_START, 2) : null] + $__tm);
 
             $output = ['success' => 1,
                             'msg' => __('purchase.purchase_update_success')
