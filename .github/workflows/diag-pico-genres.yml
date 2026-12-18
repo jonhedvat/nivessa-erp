@@ -1,0 +1,47 @@
+# READ-ONLY: in-stock product counts at each store by category + genre (sub category), for genre signs.
+name: Diag store genres (read-only)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: diag-pico-genres
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Store genres (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            foreach (DB::table('business_locations')->whereNull('deleted_at')->get(['id','name']) as $l) {
+              if (!preg_match('/pico|hollywood/i', $l->name)) continue;
+              echo "=== {$l->name} ({$l->id})\n";
+              $rows = DB::table('variation_location_details as vld')
+                ->join('products as p', 'p.id', '=', 'vld.product_id')
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+                ->leftJoin('categories as s', 's.id', '=', 'p.sub_category_id')
+                ->where('vld.location_id', $l->id)->where('vld.qty_available', '>', 0)
+                ->where('p.is_inactive', 0)->where('p.not_for_selling', 0)
+                ->groupBy('c.name', 's.name')
+                ->selectRaw("COALESCE(c.name,'(none)') as cat, COALESCE(s.name,'(none)') as sub, SUM(vld.qty_available) as qty, COUNT(*) as n")
+                ->orderBy('cat')->orderByDesc('qty')->get();
+              foreach ($rows as $r) { if ($r->qty >= 15) echo "{$r->cat} | {$r->sub} | {$r->qty}\n"; }
+            }
+            PHP
