@@ -811,6 +811,9 @@ class PurchaseController extends Controller
      */
     public function update(Request $request, $id)
     {
+        // Timing probe (12/17): purchase saves were taking ~2-3 min.
+        $__tm = ['boot' => defined('LARAVEL_START') ? round(microtime(true) - LARAVEL_START, 2) : null]; $__t = microtime(true);
+        $__mark = function ($k) use (&$__tm, &$__t) { $__tm[$k] = round(microtime(true) - $__t, 2); $__t = microtime(true); };
         if (!auth()->user()->can('purchase.update')) {
             abort(403, 'Unauthorized action.');
         }
@@ -933,6 +936,7 @@ class PurchaseController extends Controller
             $update_data['additional_expense_value_3'] = $request->input('additional_expense_value_3') != '' ? $this->productUtil->num_uf($request->input('additional_expense_value_3'), $currency_details) * $exchange_rate : 0;
             $update_data['additional_expense_value_4'] = $request->input('additional_expense_value_4') != '' ? $this->productUtil->num_uf($request->input('additional_expense_value_4'), $currency_details) * $exchange_rate : 0;
 
+            $__mark('prep');
             DB::beginTransaction();
 
             //If the purchase location was corrected, move already-received stock
@@ -969,13 +973,17 @@ class PurchaseController extends Controller
 
             $purchases = $request->input('purchases');
 
+            $__mark('header');
             $delete_purchase_lines = $this->productUtil->createOrUpdatePurchaseLines($transaction, $purchases, $currency_details, $enable_product_editing, $before_status);
 
             //Update mapping of purchase & Sell.
+            $__mark('lines');
             $this->transactionUtil->adjustMappingPurchaseSellAfterEditingPurchase($before_status, $transaction, $delete_purchase_lines);
 
             //Adjust stock over selling if found
+            $__mark('mapping');
             $this->productUtil->adjustStockOverSelling($transaction);
+            $__mark('oversell');
 
             // Update product purchase dates if status changed to received
             if ($transaction->status == 'received' && $before_status != 'received') {
@@ -1002,7 +1010,10 @@ class PurchaseController extends Controller
 
             $this->transactionUtil->activityLog($transaction, 'edited', $transaction_before);
 
+            $__mark('hooks');
             DB::commit();
+            $__mark('commit');
+            \Log::info('purchase_update_timing', ['id' => $id, 'lines' => count((array) $request->input('purchases', []))] + $__tm);
 
             $output = ['success' => 1,
                             'msg' => __('purchase.purchase_update_success')
