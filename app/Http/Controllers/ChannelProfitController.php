@@ -64,7 +64,7 @@ class ChannelProfitController extends Controller
         $business_id = (int) $request->session()->get('user.business_id');
         $fm = preg_match('/^\d{4}-\d{2}$/', (string) $request->get('from')) ? $request->get('from') : null;
         $tm = preg_match('/^\d{4}-\d{2}$/', (string) $request->get('to')) ? $request->get('to') : null;
-        $key = 'channel_profit_v4_' . $business_id . '_' . date('Y-m-d') . '_' . $fm . '_' . $tm;
+        $key = 'channel_profit_v5_' . $business_id . '_' . date('Y-m-d') . '_' . $fm . '_' . $tm;
         if ($request->get('refresh')) {
             Cache::forget($key);
         }
@@ -207,6 +207,32 @@ class ChannelProfitController extends Controller
             $byKey[$r->b . '|' . $r->m] = $r;
             if (in_array($r->b, ['web', 'discogs', 'void_web', 'void_discogs'], true)) {
                 $erpBooked[$r->m][$r->b] = ['revenue' => (float) $r->revenue, 'orders' => (int) $r->orders, 'units' => (float) $r->units];
+            }
+        }
+        // Website + Discogs from the website's own order totals, saved once a
+        // night by channel-stats:pull (no live call on a page view): item
+        // gross minus cancelled/refunded orders. Units aren't in that file,
+        // so units stay the ERP's booked count.
+        $stats = \App\Console\Commands\PullChannelStats::load();
+        if ($stats) {
+            $orderRec = ['web' => [], 'discogs' => []];
+            foreach (['web', 'discogs'] as $ch) {
+                foreach ($stats[$ch] ?? [] as $m => $s) {
+                    $orderRec[$ch][$m] = [
+                        'revenue' => max(0, (float) ($s['gross'] ?? 0) - (float) ($s['cancelled_amt'] ?? 0)),
+                        'orders' => max(0, (int) ($s['orders'] ?? 0) - (int) ($s['cancelled_orders'] ?? 0)),
+                        'units' => (float) ($erpBooked[$m][$ch]['units'] ?? 0),
+                    ];
+                }
+            }
+            // Months older than the saved file fall back to ERP sales.
+            foreach ($months as $m) {
+                foreach (['web', 'discogs'] as $ch) {
+                    if (!isset($orderRec[$ch][$m]) && isset($byKey[$ch . '|' . $m])) {
+                        $e = $byKey[$ch . '|' . $m];
+                        $orderRec[$ch][$m] = ['revenue' => (float) $e->revenue, 'orders' => (int) $e->orders, 'units' => (float) $e->units, 'erp' => true];
+                    }
+                }
             }
         }
         if ($orderRec !== null) {
