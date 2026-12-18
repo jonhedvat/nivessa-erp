@@ -31,7 +31,7 @@ jobs:
           script: |
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $d = App\Http\Controllers\ChannelProfitController::compute(1, '2026-06', '2026-12');
+            $d = App\Http\Controllers\ChannelProfitController::compute(1, '2026-01', '2026-12');
             foreach ($d['months'] as $m) { $r = $d['rows'][$m]['whatnot'] ?? null; if ($r) echo "WN $m rev=" . round($r['revenue']) . " orders={$r['orders']} units={$r['units']} cogs=" . round($r['cogs']) . " fees=" . round($r['fees']) . " host=" . round($r['host_pay']) . " net=" . round($r['net']) . "\n"; }
             echo "WNBLOCK " . json_encode($d['whatnot']) . "\n";
             $s = App\Services\WhatnotSeller::streams(); $by = [];
