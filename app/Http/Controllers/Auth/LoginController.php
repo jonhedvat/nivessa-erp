@@ -63,7 +63,8 @@ class LoginController extends Controller
 
     public function logout()
     {
-        // Nivessa (Sarah 2026-06-25): Discogs / Warehouse staff don't close a
+        // Nivessa (Sarah 2026-06-25, managers added 2026-12-18): Discogs /
+        // Warehouse / Manager duty staff don't close a
         // register, so signing out is how they end their shift. Before we drop
         // their session, route them once through the staff End Shift page so
         // they can post their close-out comments to #shift-notes. The
@@ -71,7 +72,7 @@ class LoginController extends Controller
         // been sent there once (or posted their note), the next sign-out
         // completes normally.
         $duty = session('pos_duty');
-        if (in_array($duty, ['discogs', 'warehouse'], true) && !session('shift_note_prompted')) {
+        if (in_array($duty, ['discogs', 'warehouse', 'manager'], true) && !session('shift_note_prompted')) {
             session(['shift_note_prompted' => true]);
 
             return redirect()->action('CashRegisterController@endShiftForm')
