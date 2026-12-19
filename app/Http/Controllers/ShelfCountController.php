@@ -728,8 +728,8 @@ class ShelfCountController extends Controller
                 ->join('variation_location_details as v', function ($j) use ($loc) { $j->on('v.product_id', '=', 'p.id')->where('v.location_id', '=', $loc); })
                 ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
                 ->whereIn('p.id', $ch)
-                ->groupBy('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'c.name')
-                ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'c.name as cat', \DB::raw('SUM(v.qty_available) as qty'))->get());
+                ->groupBy('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'p.condition', 'p.sleeve_condition', 'c.name')
+                ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'p.condition', 'p.sleeve_condition', 'c.name as cat', \DB::raw('SUM(v.qty_available) as qty'))->get());
         }
         $byLast = in_array($key, self::LAST_NAME_KALLAXES, true);
         $items = $items->sortBy(function ($i) use ($byLast) {
@@ -743,7 +743,9 @@ class ShelfCountController extends Controller
             $state = ($c && $c['at'] >= $cut && ($c['bin_key'] ?? '') === $binKey) ? ((int) $c['qty'] > 0 ? 'here' : 'gone') : null;
             return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'cat' => (string) $i->cat,
                 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'erp' => (float) $i->qty,
-                'state' => $state, 'cnt' => self::prevCount($c)];
+                'state' => $state, 'cnt' => self::prevCount($c),
+                // Media + cover grade (Sarah 12/18).
+                'media' => ProductController::gradeShort($i->condition ?? null), 'cover' => ProductController::gradeShort($i->sleeve_condition ?? null)];
         })->values();
         // Discogs vs ERP for this kallax (Jon 12/14): listings Discogs had here at the last full
         // nightly pass, next to what the ERP lists, so staff can see the sync is working.

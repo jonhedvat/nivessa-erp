@@ -164,6 +164,7 @@ body.kx-cam-open #erp-bug-launcher { display: none !important; }
         if (i.nsku) bits.push('#' + esc(i.nsku));
         if (i.price != null) bits.push('<b>$' + Number(i.price).toFixed(2) + '</b>');
         if (i.cat) bits.push(esc(i.cat));
+        if (i.media || i.cover) bits.push('Media <b>' + esc(i.media || '-') + '</b> / Cover <b>' + esc(i.cover || '-') + '</b>');
         if (i.erp > 1) bits.push('ERP ' + i.erp + ' copies');
         if (i.added) bits.push('added here');
         var st = i.err ? '<div class="kx-st bad">' + esc(i.err) + '</div>'
