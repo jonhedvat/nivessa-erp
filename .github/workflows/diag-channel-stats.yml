@@ -30,6 +30,12 @@ jobs:
           script: |
             cd /www/playlist.nivessa.com/app
             php artisan tinker --no-ansi <<'PHP'
-            $d = \App\Http\Controllers\ChannelProfitController::compute(1, '2026-09', '2026-11');
-            foreach ($d['total_all'] as $ch => $t) echo "TOT $ch rev=" . round($t['revenue']) . " orders=" . $t['orders'] . " net=" . round($t['net']) . "\n";
+            echo "COLS " . implode(',', Schema::getColumnListing('discogs_erp_listings')) . "\n";
+            $dl = DB::table('business_locations')->where('name','like','%Discogs%')->value('id');
+            $rows = DB::select("SELECT l.product_id, p.name, p.sku, COUNT(*) n, MIN(l.created_at) first_at, MAX(l.created_at) last_at,
+                 (SELECT COALESCE(SUM(vld.qty_available),0) FROM variation_location_details vld WHERE vld.product_id = l.product_id AND vld.location_id = ?) dq
+               FROM discogs_erp_listings l JOIN products p ON p.id = l.product_id WHERE l.status = 'live' GROUP BY l.product_id, p.name, p.sku HAVING n >= 2 ORDER BY n DESC", [$dl]);
+            echo "MULTI " . count($rows) . "\n";
+            foreach ($rows as $r) echo "M {$r->product_id} | {$r->name} | {$r->sku} | live={$r->n} | discogs_qty={$r->dq} | {$r->first_at} -> {$r->last_at}\n";
+            echo "OVER " . count(array_filter($rows, function($r){ return $r->n > $r->dq; })) . "\n";
             PHP
