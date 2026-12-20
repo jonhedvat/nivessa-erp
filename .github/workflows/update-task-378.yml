@@ -36,18 +36,10 @@ jobs:
             php artisan tinker --no-ansi <<'PHP'
             $t = DB::table('weekly_tasks')->where('id', 378)->first();
             if (!$t || strpos($t->title, "Can't Find") === false) { echo "SKIP: task 378 not the Can't Find task\n"; return; }
-            $title = "Teach Luis how to find Can't Find web orders, then Luis trains Hudson and Nick";
-            $d = "1. Sit with Luis and work the Can't Find web orders together. Walk him through the process you use to problem solve when something is missing, step by step, so he can do it on his own.\n2. For each order: find it, or confirm it is truly gone so we can tell the customer.\n3. Once Luis has it down, Luis trains Hudson and Nick on the same process.\n\nStart with the oldest: WEB-b38bc670 (04/11), WEB-849bf357 (08/16, 6 items), WEB-bd4e65e0 (09/01, \$508, 12 items), WEB-0cbc5118 (11/07, \$424, 5 items).\nFull list: Website Orders page, filter Can't Find: https://playlist.nivessa.com/website-orders";
-            echo "updated=" . DB::table('weekly_tasks')->where('id', 378)->update(['title' => $title, 'description' => $d, 'updated_at' => now()]) . "\n";
-            foreach (['Hudson', 'Nick'] as $nm) {
-              $ids = DB::table('users')->where('status', 'active')->where('first_name', $nm)->pluck('id')->all();
-              echo "$nm -> " . implode(',', $ids) . "\n";
-              if (count($ids) !== 1) { echo "SKIP $nm (not exactly one active user)\n"; continue; }
-              $row = ['task_id' => 378, 'user_id' => $ids[0]];
-              if (Schema::hasColumn('task_collaborators', 'created_at')) { $row['created_at'] = now(); $row['updated_at'] = now(); }
-              if (!DB::table('task_collaborators')->where('task_id', 378)->where('user_id', $ids[0])->exists()) { DB::table('task_collaborators')->insert($row); echo "added $nm\n"; }
-            }
+            $add = "Hudson took 1.5 hours to pull 4 items. Please train him again to locate products more efficiently.";
+            $d = strpos($t->description, 'Hudson took 1.5 hours') === false ? rtrim($t->description) . "\n\n" . $add : $t->description;
+            echo "updated=" . DB::table('weekly_tasks')->where('id', 378)->update(['description' => $d, 'priority' => 'high', 'updated_at' => now()]) . "\n";
             $t = DB::table('weekly_tasks')->where('id', 378)->first();
-            echo "TASK {$t->id} title={$t->title} assignees=" . DB::table('task_assignees')->where('task_id', 378)->pluck('user_id')->implode(',') . " collaborators=" . DB::table('task_collaborators')->where('task_id', 378)->pluck('user_id')->implode(',') . "\n";
+            echo "TASK {$t->id} priority={$t->priority} desc_end=" . substr($t->description, -120) . "\n";
             PHP
             echo "=== done ==="
