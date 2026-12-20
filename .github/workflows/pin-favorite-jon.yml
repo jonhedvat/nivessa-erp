@@ -1,0 +1,40 @@
+# Pin Profit by Channel to Jon's (user 1) sidebar favorites. Only touches his favorites JSON.
+name: Pin Profit by Channel for Jon
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: pin-favorite-jon
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Pin favorite
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            foreach (glob(storage_path('app/sidebar-favorites/*.json')) as $f) { echo "FILE " . basename($f) . " " . substr(file_get_contents($f), 0, 300) . "\n"; }
+            $favs = App\Http\Controllers\SidebarFavoriteController::forUser(1, 1);
+            $sample = null; foreach (glob(storage_path('app/sidebar-favorites/*.json')) as $f) { foreach ((array) json_decode(file_get_contents($f), true) as $r) { if (!empty($r['url'])) { $sample = $r['url']; break 2; } } }
+            $url = ($sample && str_starts_with($sample, 'http')) ? 'https://playlist.nivessa.com/reports/channel-profit' : '/reports/channel-profit';
+            $have = false; foreach ($favs as $r) { if (str_contains($r['url'], 'channel-profit')) $have = true; }
+            if (!$have) { $favs[] = ['url' => $url, 'label' => 'Profit by Channel']; @mkdir(storage_path('app/sidebar-favorites'), 0775, true); file_put_contents(storage_path('app/sidebar-favorites/1-1.json'), json_encode(array_values($favs), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)); }
+            echo "JON " . json_encode(App\Http\Controllers\SidebarFavoriteController::forUser(1, 1)) . "\n";
+            PHP
