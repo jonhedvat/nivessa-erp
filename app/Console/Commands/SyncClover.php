@@ -326,8 +326,12 @@ class SyncClover extends Command
                   ->orWhereColumn('updated_at', '>', 'clover_synced_at');
             })
             ->whereNotNull('name')
-            ->limit(500)
-            ->get();
+            ->limit(2000)
+            ->get()
+            // Skip anyone Clover already refused until their record is edited
+            // or a week passes. ~560 were being re-sent every 15 min (12/21).
+            ->reject(function ($c) { return Cache::has($this->pushFailKey($c)); })
+            ->take(500);
 
         $pushedContacts = 0;
         foreach ($contacts as $c) {
@@ -356,6 +360,10 @@ class SyncClover extends Command
                 $c->save();
                 $pushedContacts++;
             } else {
+                // A busy/unreachable Clover is not the record's fault: retry those.
+                if (preg_match('/HTTP (400|404|422)\b/', (string) ($resp['msg'] ?? ''))) {
+                    Cache::put($this->pushFailKey($c), 1, 7 * 86400); // seconds
+                }
                 Log::warning('Clover push customer failed', [
                     'contact_id' => $c->id, 'msg' => $resp['msg'] ?? 'unknown',
                 ]);
@@ -363,6 +371,11 @@ class SyncClover extends Command
         }
 
         $this->line("  pushed {$pushedItems} items, {$pushedContacts} customers");
+    }
+
+    private function pushFailKey($contact): string
+    {
+        return 'clover.push_failed.' . $contact->id . '.' . strtotime((string) $contact->updated_at);
     }
 
     /* -------------------- watermark helpers -------------------- */

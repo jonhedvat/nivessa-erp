@@ -15672,7 +15672,7 @@ class ReportController extends Controller
             }
             return $out;
         };
-        if ($fresh) { $v = $build(); \Cache::put($key, $v, 600); return $v; }
+        if ($fresh) { $v = $build(); \Cache::put($key, $v, 1500); return $v; }
         return \Cache::remember($key, 600, $build); // seconds (Laravel 5.8)
     }
 
@@ -15747,7 +15747,7 @@ class ReportController extends Controller
     {
         $key = 'daily_earnings_all_v1_' . $business_id . '_' . \Carbon::parse($start)->toDateString() . '_' . \Carbon::parse($end)->toDateString();
         $build = function () use ($business_id, $start, $end) { return $this->buildDailyEarnings($business_id, $start, $end, null, false); };
-        if ($fresh) { $v = $build(); \Cache::put($key, $v, 600); return $v; }
+        if ($fresh) { $v = $build(); \Cache::put($key, $v, 1500); return $v; }
         return \Cache::remember($key, 600, $build); // seconds (Laravel 5.8)
     }
 

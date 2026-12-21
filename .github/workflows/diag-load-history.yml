@@ -24,3 +24,4 @@ jobs:
             grep -hE "^\[2026-12-21 13:(29|3[0-9]|4[01])" storage/logs/laravel-2026-12-21.log | grep -v "eBay marketplace" | cut -c13-330 | head -40
             echo "--- staff activity in window"
             ls storage/logs | grep -v "^laravel-20" | head -20
+            echo "--- slow pages and overloads"; tail -n 60 storage/logs/slow-$(date +%Y-%m).log 2>/dev/null | cut -c1-420

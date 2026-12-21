@@ -47,10 +47,30 @@ class Kernel extends ConsoleKernel
         }
         */
 
+        // When the server is overloaded, write down which database queries are
+        // running so the cause can be found afterwards (12/21: load hit 28 and
+        // every page hung for ~10 min). Read-only, does nothing at normal load.
+        $schedule->call(function () {
+            try {
+                $load = sys_getloadavg()[0];
+                if ($load < 8) { return; }
+                $out = '[' . date('Y-m-d H:i:s') . '] OVERLOAD load=' . round($load, 1) . "\n";
+                foreach (\DB::select("select time t, info q from information_schema.processlist where info is not null and info not like '%processlist%' order by time desc limit 30") as $r) {
+                    $q = preg_replace(["/'[^']*'/", '/\s+/'], ['?', ' '], (string) $r->q);
+                    $out .= '    ' . $r->t . 's ' . substr($q, 0, 400) . "\n";
+                }
+                @file_put_contents(storage_path('logs/slow-' . date('Y-m') . '.log'), $out, FILE_APPEND | LOCK_EX);
+            } catch (\Throwable $e) {
+                // Never let the watcher get in the way of the other jobs.
+            }
+        })->name('overload-watch')->everyMinute();
+
         // Keep the /home ("Go to the ERP") dashboard caches warm so nobody
         // waits on the ~10s rebuild (it used to 502 at ~24s uncached).
+        // Every 10 min, was 5 (12/21): ~24s of database work a run, and the
+        // caches it fills last 15+ min.
         $schedule->command('home:warm-cache')
-            ->everyFiveMinutes()
+            ->everyTenMinutes()
             ->withoutOverlapping(10)
             ->runInBackground();
 
@@ -239,14 +259,14 @@ class Kernel extends ConsoleKernel
                 $rc = app(\App\Http\Controllers\ReportController::class);
                 foreach (\DB::table('business')->pluck('id') as $bid) {
                     $to = \Carbon::now()->toDateString();
-                    \Cache::put('sales_bonus_by_user_v1_' . $bid . '_2026-06-15_' . $to, $rc->salesBonusByUserFresh($bid, '2026-06-15', $to), 600);
+                    \Cache::put('sales_bonus_by_user_v1_' . $bid . '_2026-06-15_' . $to, $rc->salesBonusByUserFresh($bid, '2026-06-15', $to), 1500);
                     $rc->userSalesBonusAll($bid, '2026-06-15 00:00:00', \Carbon::now()->toDateTimeString(), true);
                     $rc->buildDailyEarningsAllCached($bid, \App\Http\Controllers\EmployeeEarningsController::DEFAULT_FROM . ' 00:00:00', \Carbon::now()->toDateTimeString(), true);
                 }
             } catch (\Throwable $e) {
                 \Log::warning('sales bonus warm failed: ' . $e->getMessage());
             }
-        })->name('warm-sales-bonus')->everyFiveMinutes()->between('9:00', '22:00')->timezone('America/Los_Angeles')->withoutOverlapping(10); // store hours only (Sarah 12/16)
+        })->name('warm-sales-bonus')->cron('5-59/10 * * * *')->between('9:00', '22:00')->timezone('America/Los_Angeles')->withoutOverlapping(10); // store hours only (Sarah 12/16)
 
         $schedule->command('website-orders:sync-erp-status')
             ->everyTenMinutes()

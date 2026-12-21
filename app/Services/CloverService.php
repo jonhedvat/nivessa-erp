@@ -1316,8 +1316,8 @@ class CloverService
         ];
         // Clover accepts arrays of emails / phones / addresses; send a single
         // primary one if we have it and let downstream merges do the rest.
-        if (!empty($c['email'])) {
-            $payload['emailAddresses'] = [['emailAddress' => $c['email']]];
+        if (!empty($c['email']) && filter_var(trim($c['email']), FILTER_VALIDATE_EMAIL)) {
+            $payload['emailAddresses'] = [['emailAddress' => trim($c['email'])]];
         }
         if (!empty($c['mobile'])) {
             $payload['phoneNumbers'] = [['phoneNumber' => $c['mobile']]];
@@ -1330,7 +1330,8 @@ class CloverService
             'zip'      => $c['zip_code'] ?? null,
             'country'  => $c['country'] ?? null,
         ]);
-        if (!empty($addr)) {
+        // Clover rejects the whole customer when a partial address is sent.
+        if (!empty($addr['address1']) && !empty($addr['city']) && !empty($addr['state'])) {
             $payload['addresses'] = [$addr];
         }
         return $payload;
