@@ -45,7 +45,7 @@ class SearchDemandService
     public function get(int $business_id, int $days, bool $fresh = false): array
     {
         $days = $days === 60 ? 60 : 30;
-        $key = 'search_demand_v2_' . $business_id . '_' . $days;
+        $key = 'search_demand_v3_' . $business_id . '_' . $days;
         if (!$fresh && ($hit = Cache::get($key))) {
             return $hit;
         }
@@ -116,7 +116,7 @@ class SearchDemandService
             // Sealed copies in both stores already: no filter would ever show it.
             if ($stores && !array_diff($stores, array_keys($a['sealed'][$m]))) continue;
             $listings = $this->tidyListings($a['listings'][$m]);
-            $isMusic = !$a['non_music'] && !($a['other'] && !$a['ever'] && !$listings);
+            $isMusic = (!$a['non_music'] || $a['exact']) && !($a['other'] && !$a['ever'] && !$listings);
             $soldQty = 0;
             foreach ($a['ids'][$m] as $id => $_) $soldQty += $sold[$id] ?? 0;
             $rows[] = [
@@ -192,8 +192,8 @@ class SearchDemandService
         $upc = '';
         $words = [];
         $digits = preg_replace('/[\s\-]+/', '', $text);
-        if (ctype_digit($digits) && strlen($digits) >= 7) {
-            // 11-14 digits is a barcode. 7-10 is a phone number or an internal id.
+        if (ctype_digit($digits) && strlen($digits) >= 5) {
+            // 11-14 digits is a barcode. 5-10 is an item number or a phone number.
             if (strlen($digits) < 11 || strlen($digits) > 14) return;
             $upc = $this->ica->upcKey($digits);
             if ($upc === '') return;
