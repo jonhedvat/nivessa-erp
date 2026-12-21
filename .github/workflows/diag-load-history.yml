@@ -17,13 +17,10 @@ jobs:
           script: |
             set +e
             cd /www/playlist.nivessa.com/app
-            echo "=== load ==="; date; uptime
-            echo "--- sar"; (sar -q 2>/dev/null || echo none) | tail -45
-            ls /var/log/atop 2>/dev/null | tail -2
-            echo "--- fpm"; curl -sk -m 8 --resolve playlist.nivessa.com:443:127.0.0.1 'https://playlist.nivessa.com/fpm-status' | head -16
-            echo "--- logs by minute 21:20-21:50 UTC / 13:20-13:50"
-            ls -t storage/logs | head -12
-            L=storage/logs/laravel-$(date +%F).log
-            grep -hE "^\[2026-12-21 (13|21):[2-4][0-9]" $L | cut -c2-17 | sort | uniq -c | tail -40
-            echo "--- messages in window"
-            grep -hE "^\[2026-12-21 (13|21):(2[5-9]|3[0-9]|4[0-5])" $L | sed -E 's/[0-9]+/N/g' | cut -c22-190 | sort | uniq -c | sort -rn | head -25
+            echo "=== load ==="; date
+            echo "--- sar spikes (load over 7) last days"
+            for f in $(ls -t /var/log/sysstat/sa[0-9]* 2>/dev/null | head -12); do echo "$(sar -q -f $f 2>/dev/null | head -1 | awk '{print $4}')"; LC_ALL=C sar -q -f $f 2>/dev/null | awk '$4+0>7 && $1!="Average:"{print "  ",$1,"runq",$2,"load",$4}'; done
+            echo "--- log lines at the start of the spike"
+            grep -hE "^\[2026-12-21 13:(29|3[0-9]|4[01])" storage/logs/laravel-2026-12-21.log | grep -v "eBay marketplace" | cut -c13-330 | head -40
+            echo "--- staff activity in window"
+            ls storage/logs | grep -v "^laravel-20" | head -20
