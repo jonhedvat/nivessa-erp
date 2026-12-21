@@ -14,7 +14,7 @@ class StoreSubmissionsController extends DirectoryBaseController
     {
         $this->guard();
         $status = in_array($request->input('status'), ['pending', 'approved', 'rejected', 'all'], true) ? $request->input('status') : 'pending';
-        $resp = self::call('GET', '/admin/record-stores/submissions' . ($status !== 'all' ? '?status=' . $status : ''));
+        $resp = self::call('GET', '/admin/record-stores/submissions?limit=200&status=' . $status);
 
         return view('website_admin.directory.submissions', [
             'status'  => $status,
