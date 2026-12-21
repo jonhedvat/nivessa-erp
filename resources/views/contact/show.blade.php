@@ -545,6 +545,9 @@ section.content.cp-page { background: transparent !important; padding: 20px 24px
             @if(in_array($contact->type, ['customer', 'both']) && auth()->user()->can('customer.update'))
                 <a href="#" class="cp-action-btn btn-green cp-add-store-credit" data-contact-id="{{ $contact->id }}"><i class="fa fa-plus-circle"></i> Add Credit</a>
                 <a href="#" class="cp-action-btn btn-amber cp-adjust-store-credit" data-contact-id="{{ $contact->id }}" data-current-balance="{{ $contact->balance ?? 0 }}"><i class="fa fa-edit"></i> Adjust store credit</a>
+                @if(empty($contact->is_default))
+                <a href="#" class="cp-action-btn" id="cp_merge_btn"><i class="fa fa-object-group"></i> Merge duplicate</a>
+                @endif
             @else
                 <a class="cp-action-btn btn-green" style="opacity:.4; cursor:default;"><i class="fa fa-plus-circle"></i> Add Credit</a>
             @endif
@@ -750,6 +753,32 @@ section.content.cp-page { background: transparent !important; padding: 20px 24px
 </section>
 
 {{-- Modals --}}
+{{-- Merge duplicate: fold another record of this customer into one --}}
+<div class="modal fade" id="cp_merge_modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document"><div class="modal-content" style="color:#000;">
+        <div class="modal-header"><button type="button" class="close" data-dismiss="modal">&times;</button><h4 class="modal-title">Merge duplicate customer</h4></div>
+        <div class="modal-body">
+            <div id="cp_merge_step1">
+                <p style="margin:0 0 8px;">Find this customer's other account. Everything (sales, store credit, points, pickups) ends up on one account.</p>
+                <input type="text" id="cp_merge_q" class="form-control" placeholder="Name, phone, email or customer code" autocomplete="off">
+                <div id="cp_merge_hint" style="font-size:13px; color:#555; margin:8px 0 4px;"></div>
+                <div id="cp_merge_results"></div>
+            </div>
+            <div id="cp_merge_step2" style="display:none;">
+                <p style="font-weight:700; margin:0 0 6px;">Which account to keep?</p>
+                <div id="cp_merge_keep"></div>
+                <p style="font-weight:700; margin:14px 0 6px;">Name spelling</p>
+                <div id="cp_merge_names"></div>
+                <div id="cp_merge_summary" style="margin-top:14px; padding:10px 12px; background:#f3f4f6; border-radius:6px;"></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-default" id="cp_merge_back" style="display:none; float:left;">Back</button>
+            <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="cp_merge_go" style="display:none;">Merge</button>
+        </div>
+    </div></div>
+</div>
 <div class="modal fade payment_modal" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel"></div>
 <div class="modal fade edit_payment_modal" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel"></div>
 <div class="modal fade pay_contact_due_modal" tabindex="-1" role="dialog" aria-labelledby="gridSystemModalLabel"></div>
@@ -775,6 +804,61 @@ $(document).ready(function(){
         );
         if (isOpen) { get_contact_payments(); }
     });
+
+    // --- Merge duplicate ---
+    (function(){
+        var me = {id: {{ (int) $contact->id }}, name: @json($contact->name), code: @json($contact->contact_id), mobile: @json($contact->mobile), email: @json($contact->email), credit: {{ (float) ($contact->balance ?? 0) }}, points: {{ (int) ($contact->loyalty_points ?? 0) }}, sales: {{ (int) \DB::table('transactions')->where('contact_id', $contact->id)->count() }} };
+        var other = null, timer = null;
+        function esc(t){ return $('<div>').text(t == null ? '' : String(t)).html(); }
+        function money(n){ return '$' + (Number(n) || 0).toFixed(2); }
+        function line(c){ return '<strong>' + esc(c.name) + '</strong> (' + esc(c.code) + ')<br><span style="font-size:13px;color:#444;">' + esc(c.mobile || 'no phone') + ' · ' + esc(c.email || 'no email') + ' · ' + c.sales + ' sales · credit ' + money(c.credit) + ' · ' + c.points + ' pts' + (c.added ? ' · added ' + esc(c.added) : '') + '</span>'; }
+        function step(n){ $('#cp_merge_step1').toggle(n === 1); $('#cp_merge_step2, #cp_merge_back, #cp_merge_go').toggle(n === 2); }
+        function load(q){
+            $('#cp_merge_results').html('<div style="padding:8px;color:#555;">Searching…</div>');
+            $.getJSON('/contacts/' + me.id + '/merge-candidates', {q: q}).done(function(r){
+                if (!r.success) { $('#cp_merge_results').html('<div style="padding:8px;color:#b91c1c;">' + esc(r.msg) + '</div>'); return; }
+                $('#cp_merge_hint').text(r.suggested ? (r.data.length ? 'Same phone or email as this customer:' : 'No other account with the same phone or email. Search above.') : (r.data.length ? '' : 'No customers found.'));
+                $('#cp_merge_results').html(r.data.map(function(c, i){
+                    return '<div class="cp-merge-pick" data-i="' + i + '" style="padding:9px 10px; border:1px solid #e5e7eb; border-radius:6px; margin-bottom:6px; cursor:pointer;">' + line(c) + '</div>';
+                }).join('')).data('rows', r.data);
+            }).fail(function(){ $('#cp_merge_results').html('<div style="padding:8px;color:#b91c1c;">Search failed.</div>'); });
+        }
+        function summary(){
+            var keep = $('input[name=cp_merge_keep]:checked').val() === 'other' ? other : me;
+            var name = $('input[name=cp_merge_name]:checked').val() === 'custom' ? $('#cp_merge_custom').val() : $('input[name=cp_merge_name]:checked').val();
+            $('#cp_merge_summary').html('After merging: <strong>' + esc(name) + '</strong> (' + esc(keep.code) + '), ' + (me.sales + other.sales) + ' sales, store credit <strong>' + money(me.credit + other.credit) + '</strong>, <strong>' + (me.points + other.points) + '</strong> points. The other account is removed.');
+        }
+        $('#cp_merge_btn').click(function(e){ e.preventDefault(); other = null; $('#cp_merge_q').val(''); step(1); $('#cp_merge_modal').modal('show'); load(''); });
+        $('#cp_merge_modal').on('shown.bs.modal', function(){ if (!other) $('#cp_merge_q').focus(); });
+        $('#cp_merge_q').on('input', function(){ var q = $(this).val().trim(); clearTimeout(timer); timer = setTimeout(function(){ load(q); }, 300); });
+        $(document).on('click', '.cp-merge-pick', function(){
+            other = $('#cp_merge_results').data('rows')[$(this).data('i')];
+            var keepOther = other.sales > me.sales;
+            $('#cp_merge_keep').html(
+                '<label style="display:block;font-weight:400;margin-bottom:6px;"><input type="radio" name="cp_merge_keep" value="me"' + (keepOther ? '' : ' checked') + '> ' + line(me) + ' <em style="font-size:12px;">(this page)</em></label>' +
+                '<label style="display:block;font-weight:400;"><input type="radio" name="cp_merge_keep" value="other"' + (keepOther ? ' checked' : '') + '> ' + line(other) + '</label>');
+            var names = [me.name]; if (other.name !== me.name) names.push(other.name);
+            $('#cp_merge_names').html(names.map(function(n, i){
+                return '<label style="display:block;font-weight:400;"><input type="radio" name="cp_merge_name" value="' + esc(n) + '"' + (n === (keepOther ? other.name : me.name) ? ' checked' : '') + '> ' + esc(n) + '</label>';
+            }).join('') + '<label style="display:block;font-weight:400;"><input type="radio" name="cp_merge_name" value="custom"> Other: <input type="text" id="cp_merge_custom" class="form-control input-sm" style="display:inline-block;width:auto;"></label>');
+            step(2); summary();
+        });
+        $(document).on('change input', '#cp_merge_step2 input', summary);
+        $(document).on('focus', '#cp_merge_custom', function(){ $('input[name=cp_merge_name][value=custom]').prop('checked', true); summary(); });
+        $('#cp_merge_back').click(function(){ step(1); });
+        $('#cp_merge_go').click(function(){
+            var keepOther = $('input[name=cp_merge_keep]:checked').val() === 'other';
+            var name = $('input[name=cp_merge_name]:checked').val() === 'custom' ? $('#cp_merge_custom').val().trim() : $('input[name=cp_merge_name]:checked').val();
+            if (!name) { toastr.error('Type the name to keep.'); return; }
+            var $b = $(this).prop('disabled', true).text('Merging…');
+            $.ajax({method: 'POST', url: '/contacts/merge-selected', dataType: 'json', data: {
+                _token: $('meta[name="csrf-token"]').attr('content'), keep_id: keepOther ? other.id : me.id, dup_ids: [keepOther ? me.id : other.id], name: name
+            }}).done(function(r){
+                if (r.success) { toastr.success(r.msg); setTimeout(function(){ window.location = r.url; }, 900); }
+                else { toastr.error(r.msg || 'Merge failed.'); $b.prop('disabled', false).text('Merge'); }
+            }).fail(function(){ toastr.error('Merge failed.'); $b.prop('disabled', false).text('Merge'); });
+        });
+    })();
 
     // --- Contact switcher ---
     $('#contact_id').change(function(){

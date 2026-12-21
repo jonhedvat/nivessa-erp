@@ -293,6 +293,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // Customer asked us to delete their account (website + ERP) — see CustomerAccountDeleteController.
     Route::get('/contacts/{id}/delete-account-preview', 'CustomerAccountDeleteController@preview');
     Route::post('/contacts/{id}/delete-account', 'CustomerAccountDeleteController@destroy');
+    // Merge two records of the same customer (customer page + /admin/merge-customers).
+    Route::get('/contacts/{id}/merge-candidates', 'CustomerMergeController@candidates');
+    Route::post('/contacts/merge-selected', 'CustomerMergeController@mergeSelected');
     Route::resource('contacts', 'ContactController');
     
     // Gift Cards

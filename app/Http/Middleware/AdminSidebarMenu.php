@@ -372,6 +372,14 @@ class AdminSidebarMenu
                                 ['icon' => 'fa fas fa-star', 'active' => request()->input('type') == 'customer']
                             );
 
+                            if (auth()->user()->can('customer.update')) {
+                                $sub->url(
+                                    url('/admin/merge-customers'),
+                                    'Merge Customers',
+                                    ['icon' => 'fa fas fa-object-group', 'active' => request()->segment(1) == 'admin' && request()->segment(2) == 'merge-customers']
+                                );
+                            }
+
                             $sub->url(
                                 action('CustomerWantController@index'),
                                 'Customer Wants',
