@@ -232,6 +232,18 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping(20);
         // Cancelled / refunded / refund-pending on /website-orders shows on
         // the ERP sale too (Sarah, 2026-10-29).
+        // "What people asked for" on Order for this Week: rebuild before opening
+        // and mid-afternoon so nobody ordering waits on it (Sarah 2026-12-21).
+        $schedule->call(function () {
+            foreach ([30, 60] as $days) {
+                try {
+                    app(\App\Services\SearchDemandService::class)->get(1, $days, true);
+                } catch (\Throwable $e) {
+                    \Log::warning('search demand warm failed: ' . $e->getMessage());
+                }
+            }
+        })->name('warm-search-demand')->twiceDaily(7, 15)->timezone('America/Los_Angeles')->withoutOverlapping(30);
+
         // Keep the sales-bonus totals warm so My Earnings and the Commissions
         // page don't recompute every employee's bonus since June on each visit.
         $schedule->call(function () {

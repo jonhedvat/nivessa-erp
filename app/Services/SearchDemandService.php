@@ -17,11 +17,13 @@ use Illuminate\Support\Facades\Schema;
  * can see what was asked for that we can't sell and tick it.
  *
  * Read-only. Everything is computed in one pass over products and one over the
- * distributor listings, and cached for 30 minutes.
+ * distributor listings. That is slow, so the search-demand warmer in
+ * Console\Kernel rebuilds it before opening and mid-afternoon; Refresh on the
+ * page rebuilds it on demand.
  */
 class SearchDemandService
 {
-    const CACHE_MINUTES = 30;
+    const CACHE_MINUTES = 1560; // 26h, so the morning rebuild always lands first
     const MAX_WEB_QUERIES = 5000;
     const MAX_LISTINGS = 8;
 
@@ -43,7 +45,7 @@ class SearchDemandService
     public function get(int $business_id, int $days, bool $fresh = false): array
     {
         $days = $days === 60 ? 60 : 30;
-        $key = 'search_demand_v1_' . $business_id . '_' . $days;
+        $key = 'search_demand_v2_' . $business_id . '_' . $days;
         if (!$fresh && ($hit = Cache::get($key))) {
             return $hit;
         }
@@ -58,9 +60,17 @@ class SearchDemandService
         @ini_set('memory_limit', '1024M');
         @set_time_limit(120);
 
+        $ms = [];
+        $t = microtime(true);
+        $lap = function ($name) use (&$ms, &$t) {
+            $ms[$name] = (int) round((microtime(true) - $t) * 1000);
+            $t = microtime(true);
+        };
+
         $asks = [];
         $webError = $this->addWebsiteSearches($asks, $days);
         $this->addRegisterMisses($asks, $business_id, $days);
+        $lap('searches');
 
         $byWord = [];    // lookup word => [ask key, ...]
         $byPrefix = [];  // last word => [ask key, ...] (half-typed searches)
@@ -86,12 +96,16 @@ class SearchDemandService
             // Distributors first: rebuilding that index lowers the memory limit.
             $this->matchDistributors($asks, $byWord, $byUpc, $business_id);
             @ini_set('memory_limit', '1024M');
+            $lap('distributors');
             $this->matchProducts($asks, $byWord, $byPrefix, $byUpc, $business_id);
+            $lap('products');
         }
 
         $locations = $this->locations($business_id);
         $rows = [];
-        $allIds = [];
+        $sold = $asks ? $this->soldLastYear($business_id) : [];
+        $lap('sold');
+        $stores = array_keys(array_intersect($locations, ['Pico', 'Hollywood']));
         foreach ($asks as $a) {
             // The search is an artist's whole name: only that artist counts, so
             // "Drake" isn't covered by a Nick Drake record.
@@ -99,10 +113,13 @@ class SearchDemandService
             $stock = $a['stock'][$m];
             // Half-typed ("fleetw") and we do have what it was heading for.
             if (!$stock && $a['prefix'] && !$a['last_known'] && !$a['listings'][$m]) continue;
+            // Sealed copies in both stores already: no filter would ever show it.
+            if ($stores && !array_diff($stores, array_keys($a['sealed'][$m]))) continue;
             $listings = $this->tidyListings($a['listings'][$m]);
             $isMusic = !$a['non_music'] && !($a['other'] && !$a['ever'] && !$listings);
-            $ids = array_keys($a['ids'][$m]);
-            $row = [
+            $soldQty = 0;
+            foreach ($a['ids'][$m] as $id => $_) $soldQty += $sold[$id] ?? 0;
+            $rows[] = [
                 'term' => $a['upc_name'] ? $a['upc_name'] : $a['label'],
                 'upc' => $a['upc'] !== '' ? $a['label'] : null,
                 'web' => $a['web'],
@@ -113,21 +130,10 @@ class SearchDemandService
                 'sealed' => (object) $a['sealed'][$m],
                 'music' => $isMusic,
                 'carried' => $a['ever'],
-                'sold' => 0,
+                'sold' => (int) round($soldQty),
                 'listings' => $listings,
-                '_ids' => $ids,
             ];
-            foreach ($ids as $id) $allIds[$id] = true;
-            $rows[] = $row;
         }
-
-        $sold = $this->soldLastYear($business_id, array_keys($allIds));
-        foreach ($rows as &$r) {
-            foreach ($r['_ids'] as $id) $r['sold'] += $sold[$id] ?? 0;
-            $r['sold'] = (int) round($r['sold']);
-            unset($r['_ids']);
-        }
-        unset($r);
         usort($rows, function ($x, $y) {
             return [$y['web'] + $y['pos'], $y['last']] <=> [$x['web'] + $x['pos'], $x['last']];
         });
@@ -137,6 +143,7 @@ class SearchDemandService
             'web_error' => $webError,
             'locations' => $locations,
             'rows' => $rows,
+            'ms' => $ms,
             'loaded_at' => now()->setTimezone('America/Los_Angeles')->format('M j, g:i A'),
         ];
     }
@@ -257,7 +264,8 @@ class SearchDemandService
                 foreach (preg_split('/[,\s;|]+/', (string) $p->sku) as $tok) {
                     if (strlen($tok) < 11 || !ctype_digit($tok)) continue;
                     foreach ($byUpc[$this->ica->upcKey($tok)] ?? [] as $k) {
-                        $asks[$k]['upc_name'] = trim(($p->artist ? $p->artist . ' - ' : '') . $p->name);
+                        $named = $p->artist && stripos($p->name, $p->artist) !== 0;
+                        $asks[$k]['upc_name'] = ($named ? $p->artist . ' - ' : '') . $p->name;
                         $asks[$k]['exact'] = true;
                         $this->addProduct($asks[$k], [0, 1], $id, $music, $sealed, $stock);
                     }
@@ -355,14 +363,28 @@ class SearchDemandService
             }
             // Feed artists come normalized with "destiny's" split as "destiny s".
             $artist = preg_replace('/ s\b/', 's', (string) $e['artist_norm']);
-            $have = array_flip($this->words($artist . ' ' . $e['title']));
+            // An apostrophe anywhere else ("Pi'erre Bourne") arrives as "bourne pi
+            // erre", so each pair of artist words is also tried as one word.
+            $variants = [$artist];
+            $parts = explode(' ', $artist);
+            for ($i = 0; $i < count($parts) - 1 && count($parts) <= 5; $i++) {
+                $joined = $parts;
+                $joined[$i] .= $joined[$i + 1];
+                unset($joined[$i + 1]);
+                $variants[] = implode(' ', $joined);
+            }
+            $have = array_flip($this->words(implode(' ', $variants) . ' ' . $e['title']));
             $forms = null;
             foreach ($have as $w => $_) {
                 foreach ($byWord[(string) $w] ?? [] as $k) {
                     foreach ($asks[$k]['words'] as $need) {
                         if (!isset($have[$need])) continue 2;
                     }
-                    if ($forms === null) $forms = $this->artistForms($artist, (string) $e['title']);
+                    if ($forms === null) {
+                        $forms = [];
+                        foreach ($variants as $v) $forms += array_filter($this->artistForms($v, (string) $e['title']));
+                        $forms += $this->artistForms($artist, (string) $e['title']);
+                    }
                     if (isset($forms[$k])) {
                         if ($forms[$k]) $asks[$k]['exact'] = true;
                         $this->addListing($asks[$k]['listings'][0], $e, $format, $upc);
@@ -416,22 +438,20 @@ class SearchDemandService
         return $list;
     }
 
-    protected function soldLastYear(int $business_id, array $ids): array
+    /** Units sold per product in the last year, all stores. One grouped query beats thousands of ids. */
+    protected function soldLastYear(int $business_id): array
     {
         $out = [];
-        foreach (array_chunk($ids, 2000) as $chunk) {
-            $rows = DB::table('transaction_sell_lines as tsl')
-                ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
-                ->where('t.business_id', $business_id)
-                ->where('t.type', 'sell')
-                ->where('t.status', 'final')
-                ->where('t.transaction_date', '>=', now()->subYear()->toDateTimeString())
-                ->whereIn('tsl.product_id', $chunk)
-                ->groupBy('tsl.product_id')
-                ->selectRaw('tsl.product_id, SUM(tsl.quantity - tsl.quantity_returned) as sold')
-                ->get();
-            foreach ($rows as $r) $out[(int) $r->product_id] = (float) $r->sold;
-        }
+        $rows = DB::table('transactions as t')
+            ->join('transaction_sell_lines as tsl', 't.id', '=', 'tsl.transaction_id')
+            ->where('t.business_id', $business_id)
+            ->where('t.type', 'sell')
+            ->where('t.status', 'final')
+            ->where('t.transaction_date', '>=', now()->subYear()->toDateTimeString())
+            ->groupBy('tsl.product_id')
+            ->selectRaw('tsl.product_id, SUM(tsl.quantity - tsl.quantity_returned) as sold')
+            ->cursor();
+        foreach ($rows as $r) $out[(int) $r->product_id] = (float) $r->sold;
         return $out;
     }
 
