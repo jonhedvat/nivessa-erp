@@ -24,7 +24,20 @@ class SearchInsightsController extends Controller
         if (!in_array($limit, self::PAGE_SIZES, true)) {
             $limit = 500;
         }
-        $q = WebsiteBridge::admin('GET', '/search-log/top-queries?page=' . $page . '&limit=' . $limit, null, 45);
+        // Word filter + date range (Sarah 2026-12-20: find "dvd", "playboy" etc.
+        // across every way people typed it, and look at just a recent window).
+        $contains = mb_substr(trim((string) $request->input('contains', '')), 0, 100);
+        $isDay = function ($v) { return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v); };
+        $startDate = $isDay($request->input('startDate')) ? $request->input('startDate') : '';
+        $endDate = $isDay($request->input('endDate')) ? $request->input('endDate') : '';
+        $qs = http_build_query(array_filter([
+            'page' => $page,
+            'limit' => $limit,
+            'contains' => $contains,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+        ], function ($v) { return $v !== '' && $v !== null; }));
+        $q = WebsiteBridge::admin('GET', '/search-log/top-queries?' . $qs, null, 45);
         $artists = WebsiteBridge::admin('GET', '/search-log/top-artist-queries', null, 45);
         $pg = $this->pick($q, 'pagination', []) ?: [];
         $queries = $this->listFrom($q);
@@ -48,6 +61,10 @@ class SearchInsightsController extends Controller
             'limit' => (int) ($pg['limit'] ?? $limit),
             'total' => (int) ($pg['total'] ?? 0),
             'totalPages' => max(1, (int) ($pg['totalPages'] ?? 1)),
+            'totalSearches' => (int) ($pg['totalSearches'] ?? 0),
+            'contains' => $contains,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
             'pageSizes' => self::PAGE_SIZES,
             'loadedAt' => now()->setTimezone('America/Los_Angeles')->format('M j, Y g:i A'),
         ]);

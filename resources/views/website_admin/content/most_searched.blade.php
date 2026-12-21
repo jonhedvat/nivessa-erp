@@ -56,8 +56,19 @@
 
   <div class="wc-card">
     <div class="wc-card-head"><div><h2>Most frequent search terms</h2><div class="wc-muted">Loaded {{ $loadedAt }}. Store columns = units in stock whose artist/title contains every word of the search (red = 0).</div></div></div>
+    <form method="GET" class="wc-card-pad" style="display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; padding-bottom:0;">
+      <input type="hidden" name="limit" value="{{ $limit }}">
+      <label style="margin:0;"><div class="wc-muted">Searches containing</div><input type="text" name="contains" value="{{ $contains }}" class="wc-input" placeholder="e.g. dvd, playboy, poster" style="width:220px;"></label>
+      <label style="margin:0;"><div class="wc-muted">From</div><input type="date" name="startDate" value="{{ $startDate }}" class="wc-input"></label>
+      <label style="margin:0;"><div class="wc-muted">To</div><input type="date" name="endDate" value="{{ $endDate }}" class="wc-input"></label>
+      <button type="submit" class="wc-btn wc-btn-primary">Filter</button>
+      @if($contains !== '' || $startDate !== '' || $endDate !== '')<a class="wc-btn" href="{{ route('wa.content.mostSearched') }}">Clear</a>@endif
+    </form>
+    @if($contains !== '' || $startDate !== '' || $endDate !== '')
+      <div class="wc-card-pad" style="padding-bottom:0;"><strong>{{ number_format($totalSearches) }} searches</strong> in {{ number_format($total) }} different wordings{{ $contains !== '' ? ' containing "' . $contains . '"' : '' }}{{ $startDate !== '' ? ' from ' . $startDate : '' }}{{ $endDate !== '' ? ' to ' . $endDate : '' }}.</div>
+    @endif
     @if(count($queries) === 0)
-      <div class="wc-empty">No search data yet.</div>
+      <div class="wc-empty">{{ ($contains !== '' || $startDate !== '' || $endDate !== '') ? 'No searches match this filter.' : 'No search data yet.' }}</div>
     @else
       @if($page === 1)
       <div class="wc-card-pad">
@@ -88,6 +99,9 @@
       <div class="wc-pager">
         <span>Showing {{ number_format(($page - 1) * $limit + 1) }} to {{ number_format(($page - 1) * $limit + count($queries)) }} of {{ number_format($total) }}</span>
         <form method="GET" style="margin:0; display:flex; align-items:center; gap:6px;">
+          <input type="hidden" name="contains" value="{{ $contains }}">
+          <input type="hidden" name="startDate" value="{{ $startDate }}">
+          <input type="hidden" name="endDate" value="{{ $endDate }}">
           <span>Per page</span>
           <select name="limit" class="wc-input" style="width:auto;" onchange="this.form.submit()">
             @foreach($pageSizes as $s)<option value="{{ $s }}" @if($limit === $s) selected @endif>{{ number_format($s) }}</option>@endforeach
