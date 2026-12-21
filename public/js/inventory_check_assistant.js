@@ -812,6 +812,11 @@
      * whom?" Rebuilt automatically whenever totals recompute (qty / checkbox
      * changes), so it always mirrors the ticks above.
      */
+    function demandPicks() {
+        return window.ICA_DEMAND ? window.ICA_DEMAND.picks() : [];
+    }
+    document.addEventListener('ica:demand-picks', () => buildOrderPreview());
+
     function buildOrderPreview() {
         const host = document.getElementById('ica_order_preview');
         if (!host) return;
@@ -856,6 +861,18 @@
             groups[supKey].qty += qty;
             if (lineCost !== null) groups[supKey].cost += lineCost;
             groups[supKey].rows.push({ product: product, artist: artist, qty: qty, unitPrice: unitPrice });
+        });
+
+        // Titles ticked under "What people asked for".
+        demandPicks().forEach((p) => {
+            const dedupeKey = 'demand|' + p.upc + '|' + p.title;
+            if (seen[dedupeKey]) return;
+            seen[dedupeKey] = true;
+            const k = p.supplier_key;
+            if (!groups[k]) groups[k] = { label: supLabels[k] || p.supplier || k, qty: 0, cost: 0, rows: [] };
+            groups[k].qty += p.qty;
+            groups[k].cost += p.cost * p.qty;
+            groups[k].rows.push({ product: p.title, artist: p.artist, qty: p.qty, unitPrice: p.cost });
         });
 
         const keys = Object.keys(groups);
@@ -1211,7 +1228,7 @@
         return `
             <div class="ica-step-card" data-step="${card.step}">
                 <div class="ica-step-head">
-                    <span class="ica-step-badge">Step ${card.step}</span>
+                    <span class="ica-step-badge">Step ${card.step + 1}</span>
                     <h2 class="ica-step-title">${escapeHtml(card.title)}</h2>
                 </div>
                 <div class="ica-step-note">${card.note}</div>
@@ -2654,6 +2671,8 @@
             if ($location.value) params.append('location_id', $location.value);
             if ($category.value) params.append('category_id', $category.value);
             if ($preset.value) params.append('preset', $preset.value);
+            const picks = demandPicks().filter((p) => p.upc).map((p) => p.upc + '~' + p.qty);
+            if (picks.length) params.append('picks', picks.join(','));
             window.location.href = window.ICA_EXPORT_URL + '?' + params.toString();
         });
     }
@@ -2674,6 +2693,12 @@
                         .replace('{product}', (it.artist ? it.artist + ' — ' : '') + (it.product || ''));
                     lines.push(line);
                 });
+            });
+            demandPicks().forEach((p) => {
+                lines.push(fmt
+                    .replace('{qty}', p.qty)
+                    .replace('{sku}', p.upc || '(no sku)')
+                    .replace('{product}', (p.artist ? p.artist + ' — ' : '') + p.title));
             });
             const text = lines.join('\n');
             if (!text) { alert('Nothing to copy.'); return; }
@@ -2713,6 +2738,7 @@
     // non-destructive — "Show all" drops back to the classic full scroll,
     // and every bucket / handler keeps working untouched. Resets each Monday.
     const WIZARD_SLIDES = [
+        { key: 'search_demand',   label: 'What people asked for', sel: () => document.getElementById('ica_search_demand') },
         { key: 'fast_oos',        label: 'Fast movers',  sel: () => $root.querySelector('.ica-step-card[data-step="1"]') },
         { key: 'abc_a_restock',   label: 'A-class restock', sel: () => $root.querySelector('.ica-step-card[data-step="2"]') },
         { key: 'events_upcoming', label: 'Events',       sel: () => $root.querySelector('.ica-step-card[data-step="3"]') },

@@ -1399,6 +1399,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/reports/inventory-check-assistant/accessories-bucket', 'InventoryCheckController@accessoriesBucket');
     Route::get('/reports/inventory-check-assistant/frozen-inventory-bucket', 'InventoryCheckController@frozenInventoryBucket');
     Route::post('/reports/inventory-check-assistant/frozen-stock-update', 'InventoryCheckController@frozenStockUpdate');
+    Route::get('/reports/inventory-check-assistant/search-demand', 'InventoryCheckController@searchDemand');
     Route::get('/reports/inventory-check-assistant/manager-picks-bucket', 'InventoryCheckController@managerPicksBucket');
     Route::get('/reports/inventory-check-assistant/ume-spotlights-bucket', 'InventoryCheckController@umeSpotlightsBucket');
     Route::get('/reports/inventory-check-assistant/supplier-diagnostics', 'InventoryCheckController@supplierDiagnostics');

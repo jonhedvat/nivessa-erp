@@ -403,6 +403,9 @@ HTML;
         </div>
     </div>
 
+    {{-- What people asked for: website + register searches we can't fill (Sarah 2026-12-21). --}}
+    @include('report._ica_search_demand')
+
     {{-- ── Buckets render target ─────────────────────────────────── --}}
     <div class="row">
         <div class="col-md-12" id="ica_buckets_root">
@@ -1563,6 +1566,7 @@ body.ica-wizard-active { padding-bottom: 64px; }
     window.ICA_BUCKETS_URL = "{{ action('InventoryCheckController@buckets') }}";
     window.ICA_EVENTS_URL = "{{ action('InventoryCheckController@eventsBucket') }}";
     window.ICA_SECONDARY_URL = "{{ action('InventoryCheckController@secondaryBuckets') }}";
+    window.ICA_DEMAND_URL = "{{ action('InventoryCheckController@searchDemand') }}";
     window.ICA_ABC_URL = "{{ action('InventoryCheckController@abcRestockBucket') }}";
     window.ICA_SEASONAL_URL = "{{ action('InventoryCheckController@seasonalBucket') }}";
     window.ICA_ACCESSORIES_URL = "{{ action('InventoryCheckController@accessoriesBucket') }}";
@@ -1592,5 +1596,6 @@ body.ica-wizard-active { padding-bottom: 64px; }
      loaded from jsDelivr (cached, ~1MB gzipped). Only kicks in when an
      image file is selected on the StreetPulse modal. -->
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
+<script src="{{ asset('js/ica_search_demand.js?v=' . $asset_v) }}"></script>
 <script src="{{ asset('js/inventory_check_assistant.js?v=' . $asset_v) }}"></script>
 @endsection

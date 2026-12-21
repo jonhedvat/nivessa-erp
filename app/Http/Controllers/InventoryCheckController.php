@@ -428,6 +428,26 @@ class InventoryCheckController extends Controller
         }
     }
 
+    /**
+     * "What people asked for": website searches + register searches with no
+     * result, checked against stock, sales and distributor lists.
+     */
+    public function searchDemand(Request $request, \App\Services\SearchDemandService $demand)
+    {
+        $business_id = (int) $request->session()->get('user.business_id');
+        $request->session()->save(); // free the session lock for the other lists
+        try {
+            return response()->json(['success' => true]
+                + $demand->get($business_id, (int) $request->input('days', 30), (bool) $request->input('fresh')));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('ICA search demand failed', [
+                'message' => $e->getMessage(),
+                'file' => $e->getFile() . ':' . $e->getLine(),
+            ]);
+            return response()->json(['success' => false, 'message' => $e->getMessage()]);
+        }
+    }
+
     public function managerPicksBucket(Request $request)
     {
         try {
@@ -1461,6 +1481,24 @@ class InventoryCheckController extends Controller
 
         $permitted = auth()->user()->permitted_locations();
         $result = $this->inventoryCheckService->buildBuckets($business_id, $input, $permitted);
+
+        // Titles ticked under "What people asked for" (picks=UPC~qty,UPC~qty).
+        $picks = [];
+        foreach (array_slice(explode(',', (string) $request->input('picks', '')), 0, 200) as $pick) {
+            [$upc, $qty] = array_pad(explode('~', $pick, 2), 2, '1');
+            $upc = $this->inventoryCheckService->upcKey($upc);
+            if ($upc !== '' && (int) $qty > 0) $picks[$upc] = (int) $qty;
+        }
+        if ($picks) {
+            $items = [];
+            foreach ($this->inventoryCheckService->allFeedListings($business_id) as $e) {
+                $u = $this->inventoryCheckService->upcKey($e['upc'] ?? null);
+                if (!isset($picks[$u]) || isset($items[$u])) continue;
+                $items[$u] = ['sku' => $e['upc'], 'product' => $e['title'], 'artist' => ucwords((string) $e['artist_norm']),
+                    'format' => $e['format'], 'stock' => 0, 'suggested_qty' => $picks[$u], 'reason' => 'Customers searched for it'];
+            }
+            $result['buckets']['search_demand'] = ['items' => array_values($items)];
+        }
 
         $columns = config('inventory_check.ams_export_columns', []);
         $self = $this;

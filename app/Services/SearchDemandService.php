@@ -1,0 +1,459 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * "What people asked for" on Order for this Week (Sarah 2026-12-21).
+ *
+ * Joins two want-lists for the last 30 or 60 days:
+ *   - nivessa.com searches (the website's search log)
+ *   - /pos/create searches that found nothing (pos_search_misses)
+ * then checks each one against music stock (vinyl / CD / cassette) per store,
+ * last year's sales, and the distributor price lists, so whoever is ordering
+ * can see what was asked for that we can't sell and tick it.
+ *
+ * Read-only. Everything is computed in one pass over products and one over the
+ * distributor listings, and cached for 30 minutes.
+ */
+class SearchDemandService
+{
+    const CACHE_MINUTES = 30;
+    const MAX_WEB_QUERIES = 5000;
+    const MAX_LISTINGS = 8;
+
+    /** Format / filler words that say nothing about which title was wanted (as words() returns them: doubled letters once). */
+    const SKIP_WORDS = ['the', 'a', 'an', 'and', 'of', 'vinyl', 'vinyls', 'record', 'records', 'lp', 'lps', 'cd', 'cds',
+        'album', 'albums', 'casete', 'casetes', 'casette', 'casettes', 'tape', 'tapes', 'sealed', 'used', 'new', 'rsd', 'music', 'on', 'in', 'for'];
+
+    /** A search with one of these words isn't asking for vinyl, CDs or tapes. */
+    const NON_MUSIC = '/\b(dvds?|vhs|blu ?ray|posters?|t ?shirts?|shirts?|hoodies?|hats?|magazines?|books?|comics?|manga|toys?|funko|pokemon|digimon|yugioh|cards?|video ?games?|playstation|xbox|nintendo|turntables?|record players?|cd players?|speakers?|headphones|needles?|stylus|sleeves?|stickers?|pins?|keychains?|mugs?|playboy|jobs?|hours|sell|selling|appointment|shipping|refund|tickets?)\b/';
+
+    /** @var InventoryCheckService */
+    protected $ica;
+
+    public function __construct(InventoryCheckService $ica)
+    {
+        $this->ica = $ica;
+    }
+
+    public function get(int $business_id, int $days, bool $fresh = false): array
+    {
+        $days = $days === 60 ? 60 : 30;
+        $key = 'search_demand_v1_' . $business_id . '_' . $days;
+        if (!$fresh && ($hit = Cache::get($key))) {
+            return $hit;
+        }
+        $data = $this->build($business_id, $days);
+        // A failed website call shouldn't stick around for half an hour.
+        Cache::put($key, $data, now()->addMinutes($data['web_error'] ? 2 : self::CACHE_MINUTES));
+        return $data;
+    }
+
+    protected function build(int $business_id, int $days): array
+    {
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(120);
+
+        $asks = [];
+        $webError = $this->addWebsiteSearches($asks, $days);
+        $this->addRegisterMisses($asks, $business_id, $days);
+
+        $byWord = [];    // lookup word => [ask key, ...]
+        $byPrefix = [];  // last word => [ask key, ...] (half-typed searches)
+        $byUpc = [];
+        foreach ($asks as $k => &$a) {
+            $a += ['stock' => [[], []], 'sealed' => [[], []], 'ids' => [[], []], 'ever' => false, 'exact' => false,
+                'other' => false, 'last_known' => false, 'prefix' => false, 'listings' => [[], []], 'upc_name' => null];
+            if ($a['upc'] !== '') {
+                $byUpc[$a['upc']][] = $k;
+                continue;
+            }
+            $long = $a['words'][0];
+            foreach ($a['words'] as $w) {
+                if (strlen($w) > strlen($long)) $long = $w;
+            }
+            $byWord[$long][] = $k;
+            $last = end($a['words']);
+            if (strlen($last) >= 4) $byPrefix[$last][] = $k;
+        }
+        unset($a);
+
+        if ($asks) {
+            // Distributors first: rebuilding that index lowers the memory limit.
+            $this->matchDistributors($asks, $byWord, $byUpc, $business_id);
+            @ini_set('memory_limit', '1024M');
+            $this->matchProducts($asks, $byWord, $byPrefix, $byUpc, $business_id);
+        }
+
+        $locations = $this->locations($business_id);
+        $rows = [];
+        $allIds = [];
+        foreach ($asks as $a) {
+            // The search is an artist's whole name: only that artist counts, so
+            // "Drake" isn't covered by a Nick Drake record.
+            $m = $a['exact'] ? 0 : 1;
+            $stock = $a['stock'][$m];
+            // Half-typed ("fleetw") and we do have what it was heading for.
+            if (!$stock && $a['prefix'] && !$a['last_known'] && !$a['listings'][$m]) continue;
+            $listings = $this->tidyListings($a['listings'][$m]);
+            $isMusic = !$a['non_music'] && !($a['other'] && !$a['ever'] && !$listings);
+            $ids = array_keys($a['ids'][$m]);
+            $row = [
+                'term' => $a['upc_name'] ? $a['upc_name'] : $a['label'],
+                'upc' => $a['upc'] !== '' ? $a['label'] : null,
+                'web' => $a['web'],
+                'pos' => $a['pos'],
+                'pos_by' => $a['pos_by'],
+                'last' => $a['last'] ? date('Y-m-d', $a['last']) : null,
+                'stock' => (object) $stock,
+                'sealed' => (object) $a['sealed'][$m],
+                'music' => $isMusic,
+                'carried' => $a['ever'],
+                'sold' => 0,
+                'listings' => $listings,
+                '_ids' => $ids,
+            ];
+            foreach ($ids as $id) $allIds[$id] = true;
+            $rows[] = $row;
+        }
+
+        $sold = $this->soldLastYear($business_id, array_keys($allIds));
+        foreach ($rows as &$r) {
+            foreach ($r['_ids'] as $id) $r['sold'] += $sold[$id] ?? 0;
+            $r['sold'] = (int) round($r['sold']);
+            unset($r['_ids']);
+        }
+        unset($r);
+        usort($rows, function ($x, $y) {
+            return [$y['web'] + $y['pos'], $y['last']] <=> [$x['web'] + $x['pos'], $x['last']];
+        });
+
+        return [
+            'days' => $days,
+            'web_error' => $webError,
+            'locations' => $locations,
+            'rows' => $rows,
+            'loaded_at' => now()->setTimezone('America/Los_Angeles')->format('M j, g:i A'),
+        ];
+    }
+
+    // ── The two want-lists ────────────────────────────────────────────
+
+    /** @return string|null why the website list is missing, or null when it loaded */
+    protected function addWebsiteSearches(array &$asks, int $days): ?string
+    {
+        $resp = WebsiteBridge::admin('GET', '/search-log/top-queries?' . http_build_query([
+            'page' => 1,
+            'limit' => self::MAX_WEB_QUERIES,
+            'startDate' => now()->subDays($days)->format('Y-m-d'),
+        ]), null, 45);
+        if (empty($resp['success']) || !isset($resp['data']) || !is_array($resp['data'])) {
+            return (string) ($resp['message'] ?? 'Could not load website searches.');
+        }
+        foreach ($resp['data'] as $q) {
+            $this->addAsk($asks, (string) ($q['_id'] ?? ''), 'web', (int) ($q['count'] ?? 0),
+                strtotime((string) ($q['latestSearch'] ?? '')) ?: 0);
+        }
+        return null;
+    }
+
+    protected function addRegisterMisses(array &$asks, int $business_id, int $days): void
+    {
+        if (!Schema::hasTable('pos_search_misses')) return;
+        $rows = DB::table('pos_search_misses')
+            ->where('business_id', $business_id)
+            ->where('created_at', '>=', now()->subDays($days)->startOfDay())
+            ->groupBy('term', 'location_id')
+            ->selectRaw('term, location_id, COUNT(*) as hits, MAX(created_at) as last_at')
+            ->get();
+        foreach ($rows as $r) {
+            $this->addAsk($asks, (string) $r->term, 'pos', (int) $r->hits, strtotime((string) $r->last_at) ?: 0, (int) $r->location_id);
+        }
+    }
+
+    protected function addAsk(array &$asks, string $text, string $source, int $count, int $last, int $locationId = 0): void
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text));
+        if ($text === '' || $count < 1) return;
+        // Emails, links and questions typed to the chatbot aren't titles.
+        if (preg_match('/@|https?:|www\.|\?/i', $text)) return;
+
+        $upc = '';
+        $words = [];
+        $digits = preg_replace('/[\s\-]+/', '', $text);
+        if (ctype_digit($digits) && strlen($digits) >= 7) {
+            // 11-14 digits is a barcode. 7-10 is a phone number or an internal id.
+            if (strlen($digits) < 11 || strlen($digits) > 14) return;
+            $upc = $this->ica->upcKey($digits);
+            if ($upc === '') return;
+            $key = '#' . $upc;
+            $text = $digits;
+        } else {
+            $words = array_values(array_diff(array_unique($this->words($text)), self::SKIP_WORDS));
+            // Nothing left ("vinyl"), one stray letter, or a whole sentence.
+            if (!$words || strlen(implode('', $words)) < 3 || count($words) > 8) return;
+            $sorted = $words;
+            sort($sorted, SORT_STRING);
+            $key = implode(' ', $sorted);
+        }
+
+        if (!isset($asks[$key])) {
+            $asks[$key] = ['label' => mb_substr($text, 0, 80), 'words' => $words, 'upc' => $upc, 'web' => 0, 'pos' => 0,
+                'pos_by' => [], 'last' => 0, 'top' => 0,
+                'non_music' => (bool) preg_match(self::NON_MUSIC, strtolower(preg_replace('/[^a-zA-Z0-9]+/', ' ', $text)))];
+        }
+        // Show the spelling most people used.
+        if ($count > $asks[$key]['top']) {
+            $asks[$key]['top'] = $count;
+            $asks[$key]['label'] = mb_substr($text, 0, 80);
+        }
+        $asks[$key][$source] += $count;
+        $asks[$key]['last'] = max($asks[$key]['last'], $last);
+        if ($source === 'pos' && $locationId) {
+            $asks[$key]['pos_by'][$locationId] = ($asks[$key]['pos_by'][$locationId] ?? 0) + $count;
+        }
+    }
+
+    // ── Matching ──────────────────────────────────────────────────────
+
+    protected function matchProducts(array &$asks, array $byWord, array $byPrefix, array $byUpc, int $business_id): void
+    {
+        $qty = [];
+        $stockRows = DB::table('variation_location_details as vld')
+            ->join('products as p', 'p.id', '=', 'vld.product_id')
+            ->where('p.business_id', $business_id)
+            ->where('p.is_inactive', 0)
+            ->where('vld.qty_available', '>', 0)
+            ->groupBy('vld.product_id', 'vld.location_id')
+            ->selectRaw('vld.product_id, vld.location_id, SUM(vld.qty_available) as qty')
+            ->cursor();
+        foreach ($stockRows as $s) {
+            $qty[(int) $s->product_id][(int) $s->location_id] = (float) $s->qty;
+        }
+
+        $catKind = []; // category id => [is music, is sealed]
+        $catName = [];
+        foreach (DB::table('categories')->where('business_id', $business_id)->select('id', 'name')->get() as $c) {
+            $music = $this->ica->formatFamily($c->name) !== null
+                && !preg_match('/clean|player|storage|sleeve|accessor|equipment|turntable|frame|video|vhs|book/i', $c->name);
+            $catKind[(int) $c->id] = [$music, stripos($c->name, 'sealed') !== false];
+            $catName[(int) $c->id] = (string) $c->name;
+        }
+
+        $products = DB::table('products')
+            ->where('business_id', $business_id)
+            ->select('id', 'artist', 'name', 'sku', 'category_id', 'sub_category_id')
+            ->cursor();
+        foreach ($products as $p) {
+            $id = (int) $p->id;
+            [$music, $sealed] = $catKind[(int) $p->category_id] ?? [false, false];
+            $stock = $qty[$id] ?? [];
+
+            if ($byUpc) {
+                foreach (preg_split('/[,\s;|]+/', (string) $p->sku) as $tok) {
+                    if (strlen($tok) < 11 || !ctype_digit($tok)) continue;
+                    foreach ($byUpc[$this->ica->upcKey($tok)] ?? [] as $k) {
+                        $asks[$k]['upc_name'] = trim(($p->artist ? $p->artist . ' - ' : '') . $p->name);
+                        $asks[$k]['exact'] = true;
+                        $this->addProduct($asks[$k], [0, 1], $id, $music, $sealed, $stock);
+                    }
+                }
+            }
+
+            // The genre counts too, so a search for "jazz" is covered by the jazz bin.
+            $have = array_flip($this->words($p->artist . ' ' . $p->name . ' ' . ($catName[(int) $p->sub_category_id] ?? '')));
+            $artistForms = null;
+            foreach ($have as $w => $_) {
+                $w = (string) $w;
+                foreach ($byWord[$w] ?? [] as $k) {
+                    foreach ($asks[$k]['words'] as $need) {
+                        if (!isset($have[$need])) continue 2;
+                    }
+                    if ($artistForms === null) $artistForms = $this->artistForms((string) $p->artist, (string) $p->name);
+                    $isArtist = isset($artistForms[$k]);
+                    if ($isArtist && $artistForms[$k] && $music) $asks[$k]['exact'] = true;
+                    $this->addProduct($asks[$k], $isArtist ? [0, 1] : [1], $id, $music, $sealed, $stock);
+                }
+                if (isset($byPrefix[$w])) {
+                    foreach ($byPrefix[$w] as $k) $asks[$k]['last_known'] = true;
+                }
+                if ($music && $stock) {
+                    for ($n = strlen($w) - 1; $n >= 4; $n--) {
+                        foreach ($byPrefix[substr($w, 0, $n)] ?? [] as $k) {
+                            if ($asks[$k]['prefix']) continue;
+                            $words = $asks[$k]['words'];
+                            array_pop($words);
+                            foreach ($words as $need) {
+                                if (!isset($have[$need])) continue 2;
+                            }
+                            $asks[$k]['prefix'] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    protected function addProduct(array &$ask, array $modes, int $id, bool $music, bool $sealed, array $stock): void
+    {
+        if (!$music) {
+            $ask['other'] = true;
+            return;
+        }
+        $ask['ever'] = true;
+        foreach ($modes as $m) {
+            if (count($ask['ids'][$m]) < 400) $ask['ids'][$m][$id] = true;
+            foreach ($stock as $loc => $n) {
+                $ask['stock'][$m][$loc] = ($ask['stock'][$m][$loc] ?? 0) + $n;
+                if ($sealed) $ask['sealed'][$m][$loc] = ($ask['sealed'][$m][$loc] ?? 0) + $n;
+            }
+        }
+    }
+
+    /**
+     * Names this title answers to, as ask keys => is it the artist (true) or
+     * just the album title (false): the artist column, each artist in an
+     * "A & B feat. C" credit, the title, and either half of a name typed as
+     * "ARTIST - TITLE".
+     */
+    protected function artistForms(string $artist, string $name): array
+    {
+        $artists = [$artist];
+        foreach (preg_split('/\s*(?:,|&|\/|\+|\bfeat\b\.?|\bfeaturing\b|\bft\b\.?|\bwith\b|\band\b)\s*/i', $artist) as $x) $artists[] = $x;
+        $titles = [$name, preg_replace('/[(\[].*$/', '', $name)];
+        $halves = preg_match('/\s[\-\/–—]\s/u', $name) ? preg_split('/\s[\-\/–—]\s/u', $name) : [];
+        if (trim($artist) === '') $artists = array_merge($artists, $halves);
+        else $titles = array_merge($titles, $halves);
+
+        $out = [];
+        foreach ([[$titles, false], [$artists, true]] as [$list, $isArtist]) {
+            foreach ($list as $x) {
+                $w = array_values(array_diff(array_unique($this->words($x)), self::SKIP_WORDS));
+                if (!$w) continue;
+                sort($w, SORT_STRING);
+                $out[implode(' ', $w)] = $isArtist;
+            }
+        }
+        return $out;
+    }
+
+    protected function matchDistributors(array &$asks, array $byWord, array $byUpc, int $business_id): void
+    {
+        foreach ($this->ica->allFeedListings($business_id) as $e) {
+            if ($e['in_stock'] === false) continue;
+            $format = $this->ica->formatFamily($e['format'] ?? null) ?: $this->ica->formatFamily($e['title'] ?? null);
+            if ($format === null) continue;
+            $upc = $this->ica->upcKey($e['upc'] ?? null);
+            foreach ($upc !== '' ? ($byUpc[$upc] ?? []) : [] as $k) {
+                $asks[$k]['exact'] = true;
+                if (!$asks[$k]['upc_name']) $asks[$k]['upc_name'] = trim(ucwords($e['artist_norm']) . ' - ' . $e['title'], ' -');
+                $this->addListing($asks[$k]['listings'][0], $e, $format, $upc);
+            }
+            // Feed artists come normalized with "destiny's" split as "destiny s".
+            $artist = preg_replace('/ s\b/', 's', (string) $e['artist_norm']);
+            $have = array_flip($this->words($artist . ' ' . $e['title']));
+            $forms = null;
+            foreach ($have as $w => $_) {
+                foreach ($byWord[(string) $w] ?? [] as $k) {
+                    foreach ($asks[$k]['words'] as $need) {
+                        if (!isset($have[$need])) continue 2;
+                    }
+                    if ($forms === null) $forms = $this->artistForms($artist, (string) $e['title']);
+                    if (isset($forms[$k])) {
+                        if ($forms[$k]) $asks[$k]['exact'] = true;
+                        $this->addListing($asks[$k]['listings'][0], $e, $format, $upc);
+                    }
+                    $this->addListing($asks[$k]['listings'][1], $e, $format, $upc);
+                }
+            }
+        }
+    }
+
+    /** Keep the cheapest distributor per barcode (or per title + format). */
+    protected function addListing(array &$list, array $e, string $format, string $upc): void
+    {
+        $key = $upc !== '' ? $upc : $format . '|' . strtolower((string) $e['title']);
+        if (isset($list[$key])) {
+            $list[$key]['n']++;
+            if ($list[$key]['cost'] <= $e['cost']) return;
+        } elseif (count($list) >= 300) {
+            return;
+        }
+        $list[$key] = [
+            'n' => $list[$key]['n'] ?? 1,
+            'upc' => preg_replace('/\D+/', '', (string) ($e['upc'] ?? '')),
+            'artist' => ucwords((string) $e['artist_norm']),
+            'title' => (string) $e['title'],
+            'format' => $format,
+            'supplier_key' => $e['supplier_key'],
+            'supplier' => $e['supplier_label'],
+            'cost' => round((float) $e['cost'], 2),
+            'url' => $e['url'] ?? null,
+        ];
+    }
+
+    /**
+     * The titles worth showing: the ones most distributors list (a fair stand-in
+     * for "the main album"), vinyl first when tied.
+     */
+    protected function tidyListings(array $list): array
+    {
+        $rank = ['lp' => 0, 'cd' => 1, 'cassette' => 2];
+        $list = array_values($list);
+        usort($list, function ($a, $b) use ($rank) {
+            return [$b['n'], $rank[$a['format']], $a['cost']] <=> [$a['n'], $rank[$b['format']], $b['cost']];
+        });
+        $total = count($list);
+        $list = array_slice($list, 0, self::MAX_LISTINGS);
+        foreach ($list as &$l) {
+            unset($l['n']);
+            $l['total'] = $total;
+        }
+        return $list;
+    }
+
+    protected function soldLastYear(int $business_id, array $ids): array
+    {
+        $out = [];
+        foreach (array_chunk($ids, 2000) as $chunk) {
+            $rows = DB::table('transaction_sell_lines as tsl')
+                ->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
+                ->where('t.business_id', $business_id)
+                ->where('t.type', 'sell')
+                ->where('t.status', 'final')
+                ->where('t.transaction_date', '>=', now()->subYear()->toDateTimeString())
+                ->whereIn('tsl.product_id', $chunk)
+                ->groupBy('tsl.product_id')
+                ->selectRaw('tsl.product_id, SUM(tsl.quantity - tsl.quantity_returned) as sold')
+                ->get();
+            foreach ($rows as $r) $out[(int) $r->product_id] = (float) $r->sold;
+        }
+        return $out;
+    }
+
+    /** Every location by id; short names for the two stores. */
+    protected function locations(int $business_id): array
+    {
+        $out = [];
+        foreach (DB::table('business_locations')->where('business_id', $business_id)->orderBy('id')->pluck('name', 'id') as $id => $name) {
+            $out[(int) $id] = stripos($name, 'pico') !== false ? 'Pico' : (stripos($name, 'hollywood') !== false ? 'Hollywood' : (string) $name);
+        }
+        return $out;
+    }
+
+    /** Lowercase ASCII words; doubled letters count once so "chilli" finds "chili". */
+    protected function words($s): array
+    {
+        $s = (string) $s;
+        if (preg_match('/[^\x00-\x7F]/', $s)) {
+            $s = \Illuminate\Support\Str::ascii(str_replace(['’', '‘', '`'], "'", $s));
+        }
+        $s = str_replace("'", '', strtolower($s));
+        $s = preg_replace('/([a-z])\1+/', '$1', $s);
+        return preg_split('/[^a-z0-9]+/', $s, -1, PREG_SPLIT_NO_EMPTY);
+    }
+}
