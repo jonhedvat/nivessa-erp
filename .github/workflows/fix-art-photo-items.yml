@@ -35,8 +35,8 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           echo "$DEPLOY_SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
           P=${DEPLOY_PORT:-22}
-          for i in 1 2 3 4 5; do ssh-keyscan -T 15 -p $P -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null && grep -q . ~/.ssh/known_hosts && break; sleep 5; done
+          for i in 1 2; do ssh-keyscan -T 6 -p $P -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null && grep -q . ~/.ssh/known_hosts && break; sleep 1; done; grep -q . ~/.ssh/known_hosts || { echo "CANNOT REACH SERVER, rerun"; exit 1; }
           APP=/www/playlist.nivessa.com/app
           F=storage/art_photo_cleanup.php
-          scp -o ConnectTimeout=30 -i ~/.ssh/id -P $P .github/workflows/lib/art_photo_cleanup.php "$DEPLOY_USER@$DEPLOY_HOST:$APP/$F"
-          ssh -o ConnectTimeout=30 -i ~/.ssh/id -p $P "$DEPLOY_USER@$DEPLOY_HOST" "cd $APP && sed -i \"s#__DIR__ . '/../../#'\$(pwd)/#g\" $F && COMMIT=$COMMIT UNDO=$UNDO php $F; rc=\$?; rm -f $F; exit \$rc"
+          scp -o ConnectTimeout=10 -i ~/.ssh/id -P $P .github/workflows/lib/art_photo_cleanup.php "$DEPLOY_USER@$DEPLOY_HOST:$APP/$F"
+          ssh -o ConnectTimeout=10 -i ~/.ssh/id -p $P "$DEPLOY_USER@$DEPLOY_HOST" "cd $APP && sed -i \"s#__DIR__ . '/../../#'\$(pwd)/#g\" $F && COMMIT=$COMMIT UNDO=$UNDO php $F; rc=\$?; rm -f $F; exit \$rc"
