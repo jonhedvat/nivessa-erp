@@ -1,0 +1,29 @@
+# READ-ONLY: server load history and what logged errors around a slowdown.
+name: Diag load history (read-only)
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          command_timeout: 1m
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            echo "=== load ==="; date; uptime
+            echo "--- sar"; (sar -q 2>/dev/null || echo none) | tail -45
+            ls /var/log/atop 2>/dev/null | tail -2
+            echo "--- fpm"; curl -sk -m 8 --resolve playlist.nivessa.com:443:127.0.0.1 'https://playlist.nivessa.com/fpm-status' | head -16
+            echo "--- logs by minute 21:20-21:50 UTC / 13:20-13:50"
+            ls -t storage/logs | head -12
+            L=storage/logs/laravel-$(date +%F).log
+            grep -hE "^\[2026-12-21 (13|21):[2-4][0-9]" $L | cut -c2-17 | sort | uniq -c | tail -40
+            echo "--- messages in window"
+            grep -hE "^\[2026-12-21 (13|21):(2[5-9]|3[0-9]|4[0-5])" $L | sed -E 's/[0-9]+/N/g' | cut -c22-190 | sort | uniq -c | sort -rn | head -25
