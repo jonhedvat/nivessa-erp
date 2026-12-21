@@ -1,0 +1,21 @@
+# READ-ONLY: how long the cache warm-up jobs take.
+name: Diag warm-up job timing (read-only)
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          command_timeout: 2m
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            echo "=== load ==="
+            T=$(mktemp /tmp/warm.XXXX.php); git fetch -q origin main && git show origin/main:scripts/diag_warm_timing.php > $T && timeout 100 php $T 2>&1 | head -40; rm -f $T
