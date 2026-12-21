@@ -1,7 +1,7 @@
 <?php
 // READ-ONLY: which database queries are using the server.
-require __DIR__.'/../vendor/autoload.php';
-$app = require __DIR__.'/../bootstrap/app.php';
+require getcwd().'/vendor/autoload.php';
+$app = require getcwd().'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 $clean = function ($q) { return substr(preg_replace('/\s+/', ' ', (string) $q), 0, 420); };

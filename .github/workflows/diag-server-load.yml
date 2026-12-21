@@ -24,6 +24,6 @@ jobs:
             echo "=== fpm ==="
             curl -s -m 8 -H 'Host: playlist.nivessa.com' 'http://127.0.0.1/fpm-status?full' | grep -E "^(active processes|idle processes|listen queue|max children|request URI|request duration|state)" | sed 's/?.*//' | head -90
             echo "=== db queries over 1s ==="
-            timeout 40 php scripts/diag_db_load.php 2>&1 | head -80
+            T=$(mktemp /tmp/dbload.XXXX.php); git fetch -q origin main && git show origin/main:scripts/diag_db_load.php > $T && timeout 40 php $T 2>&1 | head -80; rm -f $T
             echo "=== recent access, slowest paths unavailable; laravel errors last hour ==="
             tail -c 400000 storage/logs/laravel-$(date +%F).log 2>/dev/null | grep -E "production\.(ERROR|CRITICAL)" | tail -8 | cut -c1-260
