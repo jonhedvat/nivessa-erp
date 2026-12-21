@@ -613,7 +613,10 @@
       // Initial deposit number: from the prefilled/hidden location (single
       // store, or a remembered duty location). Falls back to "—" until the
       // cashier picks a store.
-      updateDepositSeq(locInput ? locInput.value : null);
+      // Single-store cashiers (e.g. Pico) get a Form::hidden with no id, so
+      // read it by name — getElementById missed it and left "—" (12/21).
+      var initLoc = locInput || document.querySelector('[name="location_id"]');
+      updateDepositSeq(initLoc ? initLoc.value : null);
     }
 
     if (document.readyState === 'loading') {
