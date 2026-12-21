@@ -1,0 +1,27 @@
+# READ-ONLY: what is using the ERP server right now (processes, PHP workers, DB queries).
+name: Diag server load (read-only)
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          command_timeout: 1m
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            echo "=== load ==="; uptime
+            echo "=== top cpu (live) ==="; top -b -n 2 -d 3 -w 160 | awk '/^top -/{n++} n==2' | head -25
+            echo "=== artisan / scripts running ==="
+            ps -eo pid,etimes,pcpu,args --sort=-pcpu | grep -E "artisan|scripts/|node" | grep -v grep | head -20 | cut -c1-170
+            echo "=== fpm ==="
+            curl -s -m 8 -H 'Host: playlist.nivessa.com' 'http://127.0.0.1/fpm-status?full' | grep -E "^(active processes|idle processes|listen queue|max children|request URI|request duration|state)" | sed 's/?.*//' | head -90
+            echo "=== db queries over 1s ==="
+            timeout 25 php artisan tinker --execute='foreach (DB::select("select id,time,state,left(info,260) q from information_schema.processlist where info is not null and time>=1 order by time desc limit 12") as $r) echo $r->time."s | ".$r->state." | ".preg_replace("/\s+/"," ",$r->q)."\n";' 2>&1 | head -20
