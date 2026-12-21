@@ -1,0 +1,42 @@
+# Art & Photography cleanup (Sarah, 2026-12-21): books to Books, clearer print
+# names. DRY RUN unless commit is ticked. Writes an undo log on the server.
+name: Fix Art & Photography items
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Actually write? (unchecked = dry run)'
+        type: boolean
+        default: false
+      undo:
+        description: 'Undo log filename in storage/app to restore'
+        default: ""
+
+concurrency:
+  group: fix-art-photo-items
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run on prod
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          COMMIT: ${{ github.event.inputs.commit == 'true' && '1' || '0' }}
+          UNDO: ${{ github.event.inputs.undo }}
+        run: |
+          case "$UNDO" in *[!A-Za-z0-9._-]*) echo "bad undo name"; exit 1;; esac
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          echo "$DEPLOY_SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          P=${DEPLOY_PORT:-22}
+          for i in 1 2 3 4 5; do ssh-keyscan -T 15 -p $P -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null && grep -q . ~/.ssh/known_hosts && break; sleep 5; done
+          APP=/www/playlist.nivessa.com/app
+          F=storage/art_photo_cleanup.php
+          scp -o ConnectTimeout=30 -i ~/.ssh/id -P $P .github/workflows/lib/art_photo_cleanup.php "$DEPLOY_USER@$DEPLOY_HOST:$APP/$F"
+          ssh -o ConnectTimeout=30 -i ~/.ssh/id -p $P "$DEPLOY_USER@$DEPLOY_HOST" "cd $APP && sed -i \"s#__DIR__ . '/../../#'\$(pwd)/#g\" $F && COMMIT=$COMMIT UNDO=$UNDO php $F; rc=\$?; rm -f $F; exit \$rc"
