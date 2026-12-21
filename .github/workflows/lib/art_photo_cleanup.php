@@ -1,25 +1,79 @@
 <?php
-// Art & Photography cleanup (Sarah, 2026-12-21): list what is in the category.
+// Art & Photography cleanup (Sarah, 2026-12-21): books filed there go to Books,
+// and prints/posters named only after an artist or film say what they are.
+// Dry run unless COMMIT=1. Writes an undo log; UNDO=<file> restores it.
 require __DIR__ . '/../../vendor/autoload.php';
 $app = require __DIR__ . '/../../bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 
-$subs = DB::table('categories')->whereNull('deleted_at')->pluck('name', 'id');
-$books = DB::table('categories')->where('parent_id', 0)->where('business_id', 1)->whereNull('deleted_at')->where('name', 'like', '%book%')->get(['id', 'name']);
-foreach ($books as $b) {
-    echo "BOOKCAT #{$b->id} {$b->name}: " . DB::table('categories')->where('parent_id', $b->id)->whereNull('deleted_at')->get(['id', 'name'])->map(fn($c) => "{$c->id}={$c->name}")->implode('; ') . "\n";
+const ART = 281;
+const BOOKS = 120;
+$commit = getenv('COMMIT') === '1';
+$undoName = basename((string) getenv('UNDO'));
+
+function pushSite(array $ids)
+{
+    foreach (array_chunk($ids, 20) as $chunk) {
+        (new \App\Services\NivessaStockNotifier())->pushProductChanged($chunk);
+        usleep(500000);
+    }
 }
-$users = DB::table('users')->pluck('first_name', 'id');
-$rows = DB::table('products')->where('business_id', 1)->where('category_id', 281)->orderBy('id')->get();
-$stock = DB::table('variation_location_details as v')->join('business_locations as l', 'l.id', '=', 'v.location_id')
-    ->whereIn('v.product_id', $rows->pluck('id'))->get(['v.product_id', 'l.name', 'v.qty_available'])->groupBy('product_id');
+
+if ($undoName !== '') {
+    $rows = json_decode((string) @file_get_contents(storage_path('app/' . $undoName)), true);
+    if (!$rows) { echo "UNDO file missing or empty\n"; exit(1); }
+    echo 'UNDO ' . count($rows) . " products\n";
+    if (!$commit) { echo "DRY RUN: nothing written\n"; exit; }
+    foreach ($rows as $r) {
+        DB::table('products')->where('id', $r['id'])->update(['name' => $r['name'], 'category_id' => $r['category_id'], 'sub_category_id' => $r['sub_category_id'], 'updated_at' => now()]);
+    }
+    pushSite(array_column($rows, 'id'));
+    echo "RESTORED\n";
+    exit;
+}
+
+$books = [
+    270 => [153602, 153604, 153607, 153608, 158416, 159338, 159879, 162732, 162735], // Photo Books
+    268 => [147571, 147576, 156145, 158414],                                         // Artist & Band Books
+    490 => [146420, 146421, 146422, 146423, 146424],                                 // Guide
+];
+$subNames = DB::table('categories')->where('parent_id', BOOKS)->whereNull('deleted_at')->pluck('name', 'id');
+$bookSub = [];
+foreach ($books as $sub => $ids) {
+    if (!isset($subNames[$sub])) { echo "Missing book subcategory $sub\n"; exit(1); }
+    foreach ($ids as $id) $bookSub[$id] = $sub;
+}
+$suffix = array_fill_keys(range(128493, 128530), ' (Poster)');
+$suffix += array_fill_keys(array_merge(range(118847, 118853), range(137557, 137593), range(138170, 138200)), ' (Print)');
+
+$rows = DB::table('products')->where('business_id', 1)->where('category_id', ART)
+    ->whereIn('id', array_merge(array_keys($bookSub), array_keys($suffix)))->orderBy('id')
+    ->get(['id', 'artist', 'name', 'category_id', 'sub_category_id']);
+$undo = []; $todo = []; $n = ['book' => 0, 'poster' => 0, 'print' => 0];
 foreach ($rows as $r) {
-    $st = ($stock[$r->id] ?? collect())->map(fn($s) => $s->name . '=' . (float) $s->qty_available)->implode(',');
-    echo implode(' | ', ["ITEM {$r->id}", $r->artist ?: '-', $r->name, $subs[$r->sub_category_id] ?? '-', 'sku ' . $r->sku, substr($r->created_at, 0, 16), $users[$r->created_by] ?? '?',
-        'inact' . $r->is_inactive, $st, 'img ' . ($r->image ?: '-'), 'cf ' . mb_substr(implode('~', array_filter([$r->product_custom_field1 ?? '', $r->product_custom_field4 ?? ''])), 0, 90),
-        'desc ' . mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string) $r->product_description))), 0, 120)]) . "\n";
+    if (isset($bookSub[$r->id])) {
+        $set = ['category_id' => BOOKS, 'sub_category_id' => $bookSub[$r->id]];
+        $n['book']++;
+        echo "BOOK {$r->id} | {$r->artist} - {$r->name} -> Books / {$subNames[$bookSub[$r->id]]}\n";
+    } else {
+        if (preg_match('/\b(poster|print)\b/i', $r->name)) continue;
+        $set = ['name' => trim(preg_replace('/\s+/u', ' ', $r->name)) . $suffix[$r->id]];
+        $n[$suffix[$r->id] === ' (Poster)' ? 'poster' : 'print']++;
+        echo "NAME {$r->id} | " . ($r->artist ?: '-') . " | {$r->name} -> {$set['name']}\n";
+    }
+    $todo[$r->id] = $set;
+    $undo[] = (array) $r;
 }
-echo "NAMING samples in Posters:\n";
-$pc = DB::table('categories')->where('parent_id', 0)->where('business_id', 1)->where('name', 'like', '%poster%')->pluck('id');
-foreach (DB::table('products')->whereIn('category_id', $pc)->orderByDesc('id')->limit(25)->get(['id', 'artist', 'name']) as $r) echo "POSTER {$r->id} | {$r->artist} | {$r->name}\n";
+echo 'TOTAL ' . count($todo) . ' ' . json_encode($n) . "\n";
+if (!$commit) { echo "DRY RUN: nothing written\n"; exit; }
+if (!$todo) { echo "Nothing to do\n"; exit; }
+
+$file = 'art-photo-undo-' . date('Ymd-His') . '.json';
+if (!file_put_contents(storage_path('app/' . $file), json_encode($undo, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE))) { echo "Could not write undo log\n"; exit(1); }
+DB::transaction(function () use ($todo) {
+    foreach ($todo as $id => $set) DB::table('products')->where('id', $id)->update($set + ['updated_at' => now()]);
+});
+echo "WROTE " . count($todo) . " | undo log: $file\n";
+pushSite(array_keys($todo));
+echo "PUSHED to website\n";
