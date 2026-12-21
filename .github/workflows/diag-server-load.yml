@@ -24,4 +24,6 @@ jobs:
             echo "=== fpm ==="
             curl -s -m 8 -H 'Host: playlist.nivessa.com' 'http://127.0.0.1/fpm-status?full' | grep -E "^(active processes|idle processes|listen queue|max children|request URI|request duration|state)" | sed 's/?.*//' | head -90
             echo "=== db queries over 1s ==="
-            timeout 25 php artisan tinker --execute='foreach (DB::select("select id,time,state,left(info,260) q from information_schema.processlist where info is not null and time>=1 order by time desc limit 12") as $r) echo $r->time."s | ".$r->state." | ".preg_replace("/\s+/"," ",$r->q)."\n";' 2>&1 | head -20
+            timeout 40 php scripts/diag_db_load.php 2>&1 | head -80
+            echo "=== recent access, slowest paths unavailable; laravel errors last hour ==="
+            tail -c 400000 storage/logs/laravel-$(date +%F).log 2>/dev/null | grep -E "production\.(ERROR|CRITICAL)" | tail -8 | cut -c1-260
