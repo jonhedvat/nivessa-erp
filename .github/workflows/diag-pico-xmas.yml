@@ -1,0 +1,31 @@
+# One-off, read-only: Pico sales on 12/24-12/26 for 2022-2025, item lines for 12/25. SELECTs only.
+name: Diag Pico Christmas Day sales (read-only)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Run diag
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: true
+          command_timeout: 30m
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7CiRhcHAgPSByZXF1aXJlICdib290c3RyYXAvYXBwLnBocCc7CiRhcHAtPm1ha2UoSWxsdW1pbmF0ZVxDb250cmFjdHNcQ29uc29sZVxLZXJuZWw6OmNsYXNzKS0+Ym9vdHN0cmFwKCk7CnVzZSBJbGx1bWluYXRlXFN1cHBvcnRcRmFjYWRlc1xEQjsKJGxvY3MgPSBEQjo6dGFibGUoJ2J1c2luZXNzX2xvY2F0aW9ucycpLT5wbHVjaygnaWQnLCduYW1lJyk7CmVjaG8gIkxPQ0FUSU9OUyAiLmpzb25fZW5jb2RlKCRsb2NzKS4iXG4iOwokbGlkID0gREI6OnRhYmxlKCdidXNpbmVzc19sb2NhdGlvbnMnKS0+d2hlcmUoJ25hbWUnLCdwaWNvJyktPnZhbHVlKCdpZCcpOwplY2hvICJQSUNPIGlkPSRsaWQgZmlyc3Rfc2FsZT0iLkRCOjp0YWJsZSgndHJhbnNhY3Rpb25zJyktPndoZXJlKCdsb2NhdGlvbl9pZCcsJGxpZCktPndoZXJlKCd0eXBlJywnc2VsbCcpLT5taW4oJ3RyYW5zYWN0aW9uX2RhdGUnKS4iXG4iOwpmb3JlYWNoIChbJzIwMjInLCcyMDIzJywnMjAyNCcsJzIwMjUnXSBhcyAkeSkgewogIGZvcmVhY2ggKFsiJHktMTItMjQiLCIkeS0xMi0yNSIsIiR5LTEyLTI2Il0gYXMgJGQpIHsKICAgICR0ID0gREI6OnNlbGVjdE9uZSgiU0VMRUNUIENPVU5UKCopIG4sIFNVTShmaW5hbF90b3RhbCkgdG90IEZST00gdHJhbnNhY3Rpb25zIFdIRVJFIHR5cGU9J3NlbGwnIEFORCBzdGF0dXM9J2ZpbmFsJyBBTkQgbG9jYXRpb25faWQ9PyBBTkQgREFURSh0cmFuc2FjdGlvbl9kYXRlKT0/IiwgWyRsaWQsJGRdKTsKICAgICRhbGwgPSBEQjo6c2VsZWN0T25lKCJTRUxFQ1QgQ09VTlQoKikgbiBGUk9NIHRyYW5zYWN0aW9ucyBXSEVSRSB0eXBlPSdzZWxsJyBBTkQgc3RhdHVzPSdmaW5hbCcgQU5EIERBVEUodHJhbnNhY3Rpb25fZGF0ZSk9PyIsIFskZF0pOwogICAgZWNobyAiREFZICRkIHBpY29fc2FsZXM9eyR0LT5ufSBwaWNvX3RvdGFsPSIucm91bmQoJHQtPnRvdCwyKS4iIGFsbF9sb2NhdGlvbnNfc2FsZXM9eyRhbGwtPm59XG4iOwogIH0KICAkZCA9ICIkeS0xMi0yNSI7CiAgJHJvd3MgPSBEQjo6c2VsZWN0KCJTRUxFQ1QgdC5pZCwgdC5pbnZvaWNlX25vLCBUSU1FKHQudHJhbnNhY3Rpb25fZGF0ZSkgdG0sIHQuZmluYWxfdG90YWwsCiAgICAgIENPQUxFU0NFKGwubGVnYWN5X2FydGlzdCwgcC5hcnRpc3QsICcnKSBhcnQsIENPQUxFU0NFKGwubGVnYWN5X3RpdGxlLCBwLm5hbWUpIHR0bCwKICAgICAgQ09BTEVTQ0UobC5sZWdhY3lfZm9ybWF0LCBjLm5hbWUsICcnKSBjYXQsIENPQUxFU0NFKGwubGVnYWN5X2dlbnJlLCBzYy5uYW1lLCAnJykgc3ViLAogICAgICAobC5xdWFudGl0eSAtIENPQUxFU0NFKGwucXVhbnRpdHlfcmV0dXJuZWQsMCkpIHEsIGwudW5pdF9wcmljZV9pbmNfdGF4IHVwCiAgICBGUk9NIHRyYW5zYWN0aW9ucyB0IEpPSU4gdHJhbnNhY3Rpb25fc2VsbF9saW5lcyBsIE9OIGwudHJhbnNhY3Rpb25faWQ9dC5pZAogICAgTEVGVCBKT0lOIHByb2R1Y3RzIHAgT04gcC5pZD1sLnByb2R1Y3RfaWQKICAgIExFRlQgSk9JTiBjYXRlZ29yaWVzIGMgT04gYy5pZD1wLmNhdGVnb3J5X2lkIExFRlQgSk9JTiBjYXRlZ29yaWVzIHNjIE9OIHNjLmlkPXAuc3ViX2NhdGVnb3J5X2lkCiAgICBXSEVSRSB0LnR5cGU9J3NlbGwnIEFORCB0LnN0YXR1cz0nZmluYWwnIEFORCB0LmxvY2F0aW9uX2lkPT8gQU5EIERBVEUodC50cmFuc2FjdGlvbl9kYXRlKT0/IEFORCBsLnBhcmVudF9zZWxsX2xpbmVfaWQgSVMgTlVMTAogICAgT1JERVIgQlkgdC50cmFuc2FjdGlvbl9kYXRlLCBsLmlkIiwgWyRsaWQsJGRdKTsKICBlY2hvICI9PSBJVEVNUyAkZCAoIi5jb3VudCgkcm93cykuIiBsaW5lcylcbiI7CiAgZm9yZWFjaCAoJHJvd3MgYXMgJHIpIGVjaG8gaW1wbG9kZSgiXHQiLCBbJHItPmludm9pY2Vfbm8sJHItPnRtLCRyLT5hcnQsJHItPnR0bCwkci0+Y2F0LCRyLT5zdWIsKGZsb2F0KSRyLT5xLHJvdW5kKCRyLT51cCwyKV0pLiJcbiI7Cn0K' | base64 -d > /tmp/diag_pico_xmas.php
+            php /tmp/diag_pico_xmas.php
+            rm -f /tmp/diag_pico_xmas.php
