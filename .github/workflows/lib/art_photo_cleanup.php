@@ -26,7 +26,7 @@ if ($undoName !== '') {
     echo 'UNDO ' . count($rows) . " products\n";
     if (!$commit) { echo "DRY RUN: nothing written\n"; exit; }
     foreach ($rows as $r) {
-        DB::table('products')->where('id', $r['id'])->update(['name' => $r['name'], 'category_id' => $r['category_id'], 'sub_category_id' => $r['sub_category_id'], 'updated_at' => now()]);
+        DB::table('products')->where('id', $r['id'])->update(['name' => $r['name'], 'artist' => $r['artist'], 'category_id' => $r['category_id'], 'sub_category_id' => $r['sub_category_id'], 'updated_at' => now()]);
     }
     pushSite(array_column($rows, 'id'));
     echo "RESTORED\n";
@@ -64,6 +64,16 @@ foreach ($rows as $r) {
     }
     $todo[$r->id] = $set;
     $undo[] = (array) $r;
+}
+// Same print batch, but keyed in as a Michael Jackson record.
+$h = DB::table('products')->where('business_id', 1)->where('id', 138192)->where('category_id', '!=', ART)->where('name', 'HOTEL ANCHOVY')
+    ->first(['id', 'artist', 'name', 'category_id', 'sub_category_id']);
+$framed = DB::table('categories')->where('parent_id', ART)->where('name', 'Framed Art')->whereNull('deleted_at')->value('id');
+if ($h && $framed) {
+    $was = DB::table('categories')->where('id', $h->category_id)->value('name');
+    echo "MISFILED {$h->id} | " . ($h->artist ?: '-') . " | {$h->name} | {$was} -> Art & Photography / Framed Art, {$h->name} (Print), no artist\n";
+    $todo[$h->id] = ['name' => $h->name . ' (Print)', 'artist' => null, 'category_id' => ART, 'sub_category_id' => $framed];
+    $undo[] = (array) $h;
 }
 echo 'TOTAL ' . count($todo) . ' ' . json_encode($n) . "\n";
 if (!$commit) { echo "DRY RUN: nothing written\n"; exit; }
