@@ -32,7 +32,7 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
           envs: BUY,FROM_U,TO_U,APPLY
-          script_stop: true
+          script_stop: false
           command_timeout: 60s
           script: |
             cd /www/playlist.nivessa.com/app
