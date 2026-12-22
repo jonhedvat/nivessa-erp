@@ -72,6 +72,26 @@
         });
     }
 
+    // Which format they typed. Most searches are just an artist or album.
+    function askedCell(r) {
+        if (r.upc) return r.upc_format ? FORMATS[r.upc_format] + '<div class="icd-sub">from the barcode</div>' : '<span class="icd-sub">Not specified</span>';
+        var named = 0;
+        var parts = Object.keys(FORMATS).map(function (f) {
+            var n = (state.source !== 'pos' && r.asked.web[f] || 0) + (state.source !== 'web' && r.asked.pos[f] || 0);
+            named += n;
+            return n ? FORMATS[f] + ' ' + n : '';
+        }).filter(Boolean);
+        if (!named) return '<span class="icd-sub">Not specified</span>';
+        var rest = hits(r) - named;
+        return parts.join('<br>') + (rest > 0 ? '<div class="icd-sub">' + rest + ' didn\'t say</div>' : '');
+    }
+
+    function soldCell(r) {
+        if (!r.sold) return '–';
+        return r.sold + '<div class="icd-sub" style="white-space:nowrap;">' + Object.keys(FORMATS).filter(function (f) { return r.sold_by[f] > 0; })
+            .map(function (f) { return FORMATS[f] + ' ' + r.sold_by[f]; }).join('<br>') + '</div>';
+    }
+
     function stockCell(d, r) {
         var parts = Object.keys(d.locations).filter(function (id) { return r.stock[id] > 0; }).map(function (id) {
             var sealed = r.sealed[id] || 0;
@@ -109,15 +129,16 @@
             html += '<div class="icd-msg">Nothing here with these filters.</div>';
         } else {
             html += '<div class="icd-scroll"><table class="icd-tbl"><thead><tr><th>Asked for</th><th class="num">Website</th><th class="num">Register</th>'
-                + '<th>In stock</th><th class="num">Sold in a year</th><th>What to order</th></tr></thead><tbody>';
+                + '<th>Format asked for</th><th>In stock</th><th class="num">Sold in a year</th><th>What to order</th></tr></thead><tbody>';
             rows.slice(0, shown).forEach(function (r) {
                 var where = Object.keys(r.pos_by).map(function (id) { return esc(d.locations[id] || '') + ' ' + r.pos_by[id]; }).join('<br>');
                 html += '<tr><td><span class="icd-term">' + esc(r.term) + '</span><div class="icd-sub">' + (r.upc ? 'Barcode ' + esc(r.upc) + ' · ' : '')
                     + 'last ' + day(r.last) + (r.carried ? '' : ' · never carried') + '</div></td>'
                     + '<td class="num">' + (r.web || '–') + '</td>'
                     + '<td class="num">' + (r.pos || '–') + (where ? '<div class="icd-sub">' + where + '</div>' : '') + '</td>'
+                    + '<td>' + askedCell(r) + '</td>'
                     + '<td>' + stockCell(d, r) + '</td>'
-                    + '<td class="num">' + (r.sold || '–') + '</td>'
+                    + '<td class="num">' + soldCell(r) + '</td>'
                     + '<td>' + titlesCell(r) + '</td></tr>';
             });
             html += '</tbody></table></div>';

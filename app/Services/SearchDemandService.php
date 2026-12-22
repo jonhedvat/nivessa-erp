@@ -34,6 +34,13 @@ class SearchDemandService
     /** A search with one of these words isn't asking for vinyl, CDs or tapes. */
     const NON_MUSIC = '/\b(dvds?|vhs|blu ?ray|posters?|t ?shirts?|shirts?|hoodies?|hats?|magazines?|books?|comics?|manga|toys?|funko|pokemon|digimon|yugioh|cards?|video ?games?|playstation|xbox|nintendo|turntables?|record players?|cd players?|speakers?|headphones|needles?|stylus|sleeves?|stickers?|pins?|keychains?|mugs?|playboy|jobs?|hours|sell|selling|appointment|shipping|refund|tickets?)\b/';
 
+    /** Words that say which format they wanted. "record" and "tape" are left out: too many titles use them. */
+    const FORMAT_WORDS = [
+        'lp' => '/\b(vinyls?|\d?lps?)\b/i',
+        'cd' => '/\b(cds?|compact discs?)\b/i',
+        'cassette' => '/\b(cass?ett?es?|(?<!the )tapes?$)\b/i',
+    ];
+
     /** @var InventoryCheckService */
     protected $ica;
 
@@ -45,7 +52,7 @@ class SearchDemandService
     public function get(int $business_id, int $days, bool $fresh = false): array
     {
         $days = $days === 60 ? 60 : 30;
-        $key = 'search_demand_v3_' . $business_id . '_' . $days;
+        $key = 'search_demand_v4_' . $business_id . '_' . $days;
         if (!$fresh && ($hit = Cache::get($key))) {
             return $hit;
         }
@@ -77,7 +84,7 @@ class SearchDemandService
         $byUpc = [];
         foreach ($asks as $k => &$a) {
             $a += ['stock' => [[], []], 'sealed' => [[], []], 'ids' => [[], []], 'ever' => false, 'exact' => false,
-                'other' => false, 'last_known' => false, 'prefix' => false, 'listings' => [[], []], 'upc_name' => null];
+                'other' => false, 'last_known' => false, 'prefix' => false, 'listings' => [[], []], 'upc_name' => null, 'upc_format' => null];
             if ($a['upc'] !== '') {
                 $byUpc[$a['upc']][] = $k;
                 continue;
@@ -118,7 +125,12 @@ class SearchDemandService
             $listings = $this->tidyListings($a['listings'][$m]);
             $isMusic = (!$a['non_music'] || $a['exact']) && !($a['other'] && !$a['ever'] && !$listings);
             $soldQty = 0;
-            foreach ($a['ids'][$m] as $id => $_) $soldQty += $sold[$id] ?? 0;
+            $soldBy = [];
+            foreach ($a['ids'][$m] as $id => $family) {
+                $n = $sold[$id] ?? 0;
+                $soldQty += $n;
+                if ($n > 0) $soldBy[$family] = ($soldBy[$family] ?? 0) + $n;
+            }
             $rows[] = [
                 'term' => $a['upc_name'] ? $a['upc_name'] : $a['label'],
                 'upc' => $a['upc'] !== '' ? $a['label'] : null,
@@ -131,6 +143,10 @@ class SearchDemandService
                 'music' => $isMusic,
                 'carried' => $a['ever'],
                 'sold' => (int) round($soldQty),
+                'sold_by' => (object) array_map(function ($n) { return (int) round($n); }, $soldBy),
+                // Format each search named, per list; a barcode is one exact format.
+                'asked' => ['web' => (object) $a['asked']['web'], 'pos' => (object) $a['asked']['pos']],
+                'upc_format' => $a['upc_format'],
                 'listings' => $listings,
             ];
         }
@@ -211,6 +227,7 @@ class SearchDemandService
         if (!isset($asks[$key])) {
             $asks[$key] = ['label' => mb_substr($text, 0, 80), 'words' => $words, 'upc' => $upc, 'web' => 0, 'pos' => 0,
                 'pos_by' => [], 'last' => 0, 'top' => 0,
+                'asked' => ['web' => [], 'pos' => []],
                 'non_music' => (bool) preg_match(self::NON_MUSIC, strtolower(preg_replace('/[^a-zA-Z0-9]+/', ' ', $text)))];
         }
         // Show the spelling most people used.
@@ -219,6 +236,13 @@ class SearchDemandService
             $asks[$key]['label'] = mb_substr($text, 0, 80);
         }
         $asks[$key][$source] += $count;
+        if ($upc === '') {
+            $named = array_keys(array_filter(self::FORMAT_WORDS, function ($re) use ($text) { return preg_match($re, $text); }));
+            // "vinyl or cd" doesn't settle it.
+            if (count($named) === 1) {
+                $asks[$key]['asked'][$source][$named[0]] = ($asks[$key]['asked'][$source][$named[0]] ?? 0) + $count;
+            }
+        }
         $asks[$key]['last'] = max($asks[$key]['last'], $last);
         if ($source === 'pos' && $locationId) {
             $asks[$key]['pos_by'][$locationId] = ($asks[$key]['pos_by'][$locationId] ?? 0) + $count;
@@ -242,12 +266,13 @@ class SearchDemandService
             $qty[(int) $s->product_id][(int) $s->location_id] = (float) $s->qty;
         }
 
-        $catKind = []; // category id => [is music, is sealed]
+        $catKind = []; // category id => [music format or null, is sealed]
         $catName = [];
         foreach (DB::table('categories')->where('business_id', $business_id)->select('id', 'name')->get() as $c) {
-            $music = $this->ica->formatFamily($c->name) !== null
+            $family = $this->ica->formatFamily($c->name);
+            $music = $family !== null
                 && !preg_match('/clean|player|storage|sleeve|accessor|equipment|turntable|frame|video|vhs|book/i', $c->name);
-            $catKind[(int) $c->id] = [$music, stripos($c->name, 'sealed') !== false];
+            $catKind[(int) $c->id] = [$music ? $family : null, stripos($c->name, 'sealed') !== false];
             $catName[(int) $c->id] = (string) $c->name;
         }
 
@@ -257,7 +282,7 @@ class SearchDemandService
             ->cursor();
         foreach ($products as $p) {
             $id = (int) $p->id;
-            [$music, $sealed] = $catKind[(int) $p->category_id] ?? [false, false];
+            [$music, $sealed] = $catKind[(int) $p->category_id] ?? [null, false];
             $stock = $qty[$id] ?? [];
 
             if ($byUpc) {
@@ -267,6 +292,7 @@ class SearchDemandService
                         $named = $p->artist && stripos($p->name, $p->artist) !== 0;
                         $asks[$k]['upc_name'] = ($named ? $p->artist . ' - ' : '') . $p->name;
                         $asks[$k]['exact'] = true;
+                        if ($music) $asks[$k]['upc_format'] = $music;
                         $this->addProduct($asks[$k], [0, 1], $id, $music, $sealed, $stock);
                     }
                 }
@@ -306,7 +332,7 @@ class SearchDemandService
         }
     }
 
-    protected function addProduct(array &$ask, array $modes, int $id, bool $music, bool $sealed, array $stock): void
+    protected function addProduct(array &$ask, array $modes, int $id, ?string $music, bool $sealed, array $stock): void
     {
         if (!$music) {
             $ask['other'] = true;
@@ -314,7 +340,7 @@ class SearchDemandService
         }
         $ask['ever'] = true;
         foreach ($modes as $m) {
-            if (count($ask['ids'][$m]) < 400) $ask['ids'][$m][$id] = true;
+            if (count($ask['ids'][$m]) < 400) $ask['ids'][$m][$id] = $music;
             foreach ($stock as $loc => $n) {
                 $ask['stock'][$m][$loc] = ($ask['stock'][$m][$loc] ?? 0) + $n;
                 if ($sealed) $ask['sealed'][$m][$loc] = ($ask['sealed'][$m][$loc] ?? 0) + $n;
@@ -358,6 +384,7 @@ class SearchDemandService
             $upc = $this->ica->upcKey($e['upc'] ?? null);
             foreach ($upc !== '' ? ($byUpc[$upc] ?? []) : [] as $k) {
                 $asks[$k]['exact'] = true;
+                if (!$asks[$k]['upc_format']) $asks[$k]['upc_format'] = $format;
                 if (!$asks[$k]['upc_name']) $asks[$k]['upc_name'] = trim(ucwords($e['artist_norm']) . ' - ' . $e['title'], ' -');
                 $this->addListing($asks[$k]['listings'][0], $e, $format, $upc);
             }
