@@ -1495,6 +1495,29 @@ class WebsiteOrdersController extends Controller
         return [preg_replace('/^Due (\S+).*$/', '$1', $d[0]), $d[1] === 'over'];
     }
 
+    /** Media + sleeve grade of an ERP product. Discogs imports only have them in the description ("Media: ...", "Sleeve: ..."). */
+    public static function erpGrades($r): array
+    {
+        $out = ['media' => trim((string) ($r->condition ?? '')), 'sleeve' => trim((string) ($r->sleeve_condition ?? ''))];
+        $desc = (string) ($r->product_description ?? '');
+        foreach (['media' => 'Media', 'sleeve' => 'Sleeve'] as $k => $word) {
+            if ($out[$k] === '' && preg_match('/(?:^|>)\s*' . $word . ':[ \t]*(\S[^\r\n<]*)/m', $desc, $m)) $out[$k] = trim($m[1]);
+        }
+        return $out;
+    }
+
+    /**
+     * "Media VG+ · Sleeve VG" for an order line, so the packer can check the
+     * copy against what the buyer saw (2026-12-22). The listing's own grades
+     * come first, then the ERP product's. '' when neither has one.
+     */
+    public static function gradeLine($media, $sleeve, ?array $erp): string
+    {
+        $m = ProductController::gradeShort($media) ?: ProductController::gradeShort($erp['media'] ?? null);
+        $s = ProductController::gradeShort($sleeve) ?: ProductController::gradeShort($erp['sleeve'] ?? null);
+        return implode(' · ', array_filter([$m !== '' ? 'Media ' . $m : '', $s !== '' ? 'Sleeve ' . $s : '']));
+    }
+
     /** 'sealed' / 'used' from the ERP category ("Vinyl - Sealed", "CD - Used"), else the website sub-category; null when unknown. */
     public static function conditionOf(?string $erpGenre, ?string $subCategory): ?string
     {
@@ -1798,7 +1821,7 @@ class WebsiteOrdersController extends Controller
                 ->leftJoin('categories as gc', 'gc.id', '=', 'p.category_id')
                 ->leftJoin('categories as gs', 'gs.id', '=', 'p.sub_category_id')
                 ->whereIn('p.id', array_keys($ids))
-                ->select('p.id', 'p.created_at', 'p.bin_position', 'p.listing_location', 'gc.name as genre', 'gs.name as sub_genre', 'bl.name as loc_name', 'vld.qty_available')
+                ->select('p.id', 'p.created_at', 'p.bin_position', 'p.listing_location', 'p.condition', 'p.sleeve_condition', 'p.product_description', 'gc.name as genre', 'gs.name as sub_genre', 'bl.name as loc_name', 'vld.qty_available')
                 ->get();
         } catch (\Throwable $e) {
             \Log::warning('website-orders erpLocations failed: ' . $e->getMessage());
@@ -1814,7 +1837,7 @@ class WebsiteOrdersController extends Controller
                 // Store bins are laid out by genre (the ERP category), so this is
                 // what the picker walks to (Sarah, 2026-10-15).
                 $genre = implode(' / ', array_filter([trim((string) ($r->genre ?? '')), trim((string) ($r->sub_genre ?? ''))]));
-                $map[$pid] = ['stores' => [], 'stocked' => [], 'bin' => $bin, 'genre' => $genre, 'cat' => (string) ($r->genre ?? ''), 'subcat' => (string) ($r->sub_genre ?? ''), 'added' => $r->created_at];
+                $map[$pid] = ['stores' => [], 'stocked' => [], 'bin' => $bin, 'genre' => $genre, 'cat' => (string) ($r->genre ?? ''), 'subcat' => (string) ($r->sub_genre ?? ''), 'added' => $r->created_at] + self::erpGrades($r);
             }
             if (empty($r->loc_name)) continue;
             $qty = (float) ($r->qty_available ?? 0);

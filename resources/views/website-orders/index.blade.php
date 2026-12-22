@@ -317,6 +317,8 @@
   .wo-tbl a.wo-prod-name:hover { text-decoration:underline; }
   .wo-tbl .wo-tag { background:none !important; border:none !important; color:#000 !important; padding:0 !important; margin-left:6px; font-size:11px; font-weight:600; }
   .wo-tbl .wo-tag.fmt { display:none; }
+  .wo-grade { font-size:13px; font-weight:700; color:#000; margin:2px 0; }
+  .wo-grade.none { font-weight:500; color:#6b7280; }
   .wo-tbl .wo-noerp { background:none !important; color:#000 !important; font-weight:400; font-size:11px; }
   .wo-cond { font-size:10.5px !important; padding:1px 6px !important; border-radius:4px !important; letter-spacing:.03em !important; border-width:1.5px !important; }
   .wo-cond.plain { background:#fff; color:#000; border:1.5px solid #9ca3af; }
@@ -868,10 +870,11 @@
                       $lineErp = $line['gift'] ? null : ($lineItem['product_id']['posProductId'] ?? null);
                     @endphp
                     @php
+                      $lineGrade = $line['gift'] ? '' : \App\Http\Controllers\WebsiteOrdersController::gradeLine($lineItem['product_id']['condition'] ?? null, $lineItem['product_id']['coverCondition'] ?? null, $erpLocations[(int) ($lineErp ?? 0)] ?? null);
                       // Big view on click: photo + details (Sarah, 2026-10-21)
                       [$bvTag] = $line['gift'] ? [''] : \App\Http\Controllers\WebsiteOrdersController::itemTag($erpLocations[(int) ($lineErp ?? 0)]['genre'] ?? null, $lineItem['product_id']['subCategory'] ?? null, $lineItem['product_id']['productType'] ?? null);
                       $bv = $line['gift'] ? null : [
-                        'img' => $lineImg, 'name' => $line['name'], 'artist' => $lineArtist, 'tag' => $bvTag,
+                        'img' => $lineImg, 'name' => $line['name'], 'artist' => $lineArtist, 'tag' => $bvTag, 'grade' => $lineGrade,
                         'price' => '$' . number_format((float) ($lineItem['price'] ?? 0), 2), 'qty' => (int) ($lineItem['quantity'] ?? $line['qty']),
                         'format' => $lineItem['product_id']['format'] ?? null, 'genre' => $erpLocations[(int) ($lineErp ?? 0)]['genre'] ?? ($lineItem['product_id']['genre'] ?? null),
                         'where' => $line['spot'] ?? '', 'sku' => $lineItem['product_id']['sku'] ?? null,
@@ -890,7 +893,7 @@
                         @if($lineTag !== '' && !$woDone)<span class="wo-cond {{ $lineTagCls }}">{{ $lineTag }}</span>@endif
                         @if($lineFmt && !$woDone)<span class="wo-tag fmt">{{ $lineFmt }}</span>@endif
                         {{-- Condition the customer saw on the listing, so the packer checks it (Nick, 2026-10-26) --}}
-                        @if(!$line['gift'] && !$woDone && !empty($lineItem['product_id']['condition']))<span class="wo-tag fmt">Listed as: {{ $lineItem['product_id']['condition'] }}</span>@endif
+                        @if($lineGrade !== '')<div class="wo-grade">{{ $lineGrade }}</div>@elseif(strpos($lineTag, 'USED') !== false)<div class="wo-grade none">No condition saved</div>@endif
                         @php $rowAnyPl = $line['gift'] ? null : ($rowPickLines[strtolower(trim((string) $line['name']))] ?? null); @endphp
                         @if(!empty($lineItem['substituted_from']['name']))<span class="wo-big-tag sub">SUBSTITUTE</span>@elseif($rowAnyPl && ($rowAnyPl['status'] ?? '') === "Can't Find" && in_array($status, ['shipped', 'delivered', 'email_sent'], true))<span class="wo-big-tag cf">NOT SENT</span>@endif
                         <div class="wo-prod-price">{{ $lineItem['quantity'] ?? $line['qty'] }} &times; ${{ number_format((float) ($lineItem['price'] ?? 0), 2) }}</div>
@@ -1469,7 +1472,9 @@
                       @php
                         $dbPid = (int) ($it['erp_product_id'] ?? 0);
                         [$dbTag] = \App\Http\Controllers\WebsiteOrdersController::itemTag($erpLocations[$dbPid]['genre'] ?? null, null, $it['product_type'] ?? null);
+                        $dGrade = \App\Http\Controllers\WebsiteOrdersController::gradeLine($it['media_condition'] ?? null, $it['sleeve_condition'] ?? null, $erpLocations[$dbPid] ?? null);
                         $dbv = [
+                          'grade' => $dGrade,
                           'img' => $it['image'] ?? null, 'name' => $it['name'] ?? 'Item', 'artist' => $it['artist'] ?? null, 'tag' => $dbTag,
                           'price' => !empty($it['price']) ? '$' . number_format((float) $it['price'], 2) : null, 'qty' => (int) ($it['quantity'] ?? 1),
                           'format' => $it['format'] ?? null, 'genre' => $erpLocations[$dbPid]['genre'] ?? null,
@@ -1486,6 +1491,7 @@
                           @php [$dTag, $dTagCls] = \App\Http\Controllers\WebsiteOrdersController::itemTag($erpLocations[(int) ($it['erp_product_id'] ?? 0)]['genre'] ?? null, null, $it['product_type'] ?? null); @endphp
                           @if($dTag !== '')<span class="wo-cond {{ $dTagCls }}">{{ $dTag }}</span>@endif
                           @if(!empty($it['format']))<span class="wo-tag fmt">{{ $it['format'] }}</span>@endif
+                          @if($dGrade !== '')<div class="wo-grade">{{ $dGrade }}</div>@elseif(strpos($dTag, 'USED') !== false)<div class="wo-grade none">No condition saved</div>@endif
                           <div class="wo-prod-price">{{ $it['quantity'] ?? 1 }}@if(!empty($it['price'])) &times; ${{ number_format((float) $it['price'], 2) }}@endif</div>
                           @if(!empty($it['artist']))<div class="wo-prod-artist">{{ $it['artist'] }}</div>@endif
                         </div>
@@ -2313,7 +2319,7 @@
     tag.className = 'wo-cond ' + (/USED/.test(d.tag || '') ? 'used' : (/SEALED/.test(d.tag || '') ? 'sealed' : 'plain'));
     document.getElementById('wo-bv-name').textContent = d.name || '';
     document.getElementById('wo-bv-artist').textContent = d.artist || '';
-    var rows = [['Price', d.price], ['Qty', d.qty], ['Where', d.where], ['Format', d.format], ['Genre', d.genre], ['SKU', d.sku], ['Listed', d.listed]];
+    var rows = [['Price', d.price], ['Qty', d.qty], ['Condition', d.grade], ['Where', d.where], ['Format', d.format], ['Genre', d.genre], ['SKU', d.sku], ['Listed', d.listed]];
     var t = document.getElementById('wo-bv-rows'); t.innerHTML = '';
     rows.forEach(function (r) {
       if (r[1] === null || r[1] === undefined || r[1] === '') return;
