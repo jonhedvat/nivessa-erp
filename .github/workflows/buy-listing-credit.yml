@@ -1,0 +1,67 @@
+# Move listing credit (products.created_by + buy line added_by) for one buy from
+# one employee to another. Default is a read-only check. Apply only runs when
+# every product's opening stock was entered by the employee getting the credit.
+name: Buy listing credit
+
+on:
+  workflow_dispatch:
+    inputs:
+      buy: { description: 'buy id', required: true }
+      from: { description: 'user id credited now', required: true }
+      to: { description: 'user id who really listed them', required: true }
+      apply: { description: 'type yes to write', required: false, default: 'no' }
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check or apply
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          BUY: ${{ inputs.buy }}
+          FROM_U: ${{ inputs.from }}
+          TO_U: ${{ inputs.to }}
+          APPLY: ${{ inputs.apply }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: BUY,FROM_U,TO_U,APPLY
+          script_stop: true
+          command_timeout: 60s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/buy-listing-credit.php <<'PHP'
+            <?php
+            require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $buy = (int) getenv('BUY'); $from = (int) getenv('FROM_U'); $to = (int) getenv('TO_U');
+            $offer = DB::table('buy_customer_offers')->where('business_id', 1)->find($buy);
+            if (!$offer || !$from || !DB::table('users')->where('id', $to)->exists()) { echo "OUT bad input\n"; exit(1); }
+            $ids = DB::table('products')->where('business_id', 1)->where('buy_offer_id', $buy)->where('created_by', $from)->orderBy('id')->pluck('id')->all();
+            $lines = DB::table('buy_customer_offer_lines')->where('offer_id', $buy)->where('added_by', $from)->pluck('id')->all();
+            echo "OUT buy $buy: " . count($ids) . " products, " . count($lines) . " lines credited to $from\n";
+            $stock = DB::table('transactions')->where('type', 'opening_stock')->whereIn('opening_stock_product_id', $ids)->selectRaw('created_by, COUNT(DISTINCT opening_stock_product_id) n')->groupBy('created_by')->pluck('n', 'created_by')->all();
+            echo "OUT opening stock entered by (user => products): " . json_encode($stock) . "\n";
+            $acc = DB::table('products')->where('business_id', 1)->where('added_via', 'buy_from_customer')->whereBetween('created_at', [\Carbon\Carbon::parse($offer->updated_at)->subMinutes(2), \Carbon\Carbon::parse($offer->updated_at)->addMinutes(2)])->get(['id', 'name', 'created_by', 'is_inactive', 'deleted_at']);
+            $qty = fn($x) => (float) DB::table('variation_location_details')->whereIn('product_id', $x)->sum('qty_available');
+            $a = $acc->pluck('id')->all();
+            echo "OUT stock on mass-added items: " . $qty($ids) . "\n";
+            echo "OUT made at accept: " . count($a) . " products, by " . json_encode($acc->countBy('created_by')) . ", inactive " . $acc->where('is_inactive', 1)->count() . ", deleted " . $acc->whereNotNull('deleted_at')->count() . ", stock " . $qty($a) . ", sold lines " . DB::table('transaction_sell_lines')->whereIn('product_id', $a)->count() . "\n";
+            foreach (array_slice($acc->all(), 0, 4) as $p) echo "OUT   accept #$p->id $p->name\n";
+            foreach (DB::table('products')->whereIn('id', array_slice($ids, 0, 4))->get(['id', 'artist', 'name']) as $p) echo "OUT   massadd #$p->id $p->artist - $p->name\n";
+            if (getenv('APPLY') !== 'yes') { echo "OUT check only, nothing written\n"; exit(0); }
+            if (!$ids || count($stock) !== 1 || (int) ($stock[$to] ?? 0) !== count($ids)) { echo "OUT REFUSED: stock was not all entered by user $to\n"; exit(1); }
+            $undo = storage_path("logs/buy-listing-credit-$buy-" . date('YmdHis') . '.json');
+            if (!file_put_contents($undo, json_encode(['from' => $from, 'to' => $to, 'products' => $ids, 'lines' => $lines]))) { echo "OUT no undo log, stopped\n"; exit(1); }
+            DB::transaction(function () use ($ids, $lines, $from, $to) {
+              DB::table('products')->whereIn('id', $ids)->where('created_by', $from)->update(['created_by' => $to]);
+              DB::table('buy_customer_offer_lines')->whereIn('id', $lines)->where('added_by', $from)->update(['added_by' => $to]);
+            });
+            echo "OUT DONE products now " . json_encode(DB::table('products')->where('buy_offer_id', $buy)->selectRaw('created_by, COUNT(*) n')->groupBy('created_by')->pluck('n', 'created_by')) . " lines now " . json_encode(DB::table('buy_customer_offer_lines')->where('offer_id', $buy)->selectRaw('added_by, COUNT(*) n')->groupBy('added_by')->pluck('n', 'added_by')) . " undo $undo\n";
+            PHP
+            php /tmp/buy-listing-credit.php; rc=$?; rm -f /tmp/buy-listing-credit.php; exit $rc
