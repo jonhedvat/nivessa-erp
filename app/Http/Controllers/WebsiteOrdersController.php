@@ -1513,6 +1513,8 @@ class WebsiteOrdersController extends Controller
      */
     public static function gradeLine($media, $sleeve, ?array $erp): string
     {
+        // The website stores plain "Used" on ungraded POS items; that's not a grade
+        if (strcasecmp(trim((string) $media), 'Used') === 0) $media = null;
         $m = ProductController::gradeShort($media) ?: ProductController::gradeShort($erp['media'] ?? null);
         $s = ProductController::gradeShort($sleeve) ?: ProductController::gradeShort($erp['sleeve'] ?? null);
         return implode(' · ', array_filter([$m !== '' ? 'Media ' . $m : '', $s !== '' ? 'Sleeve ' . $s : '']));
