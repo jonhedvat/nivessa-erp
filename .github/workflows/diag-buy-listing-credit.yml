@@ -1,0 +1,56 @@
+# READ-ONLY: recent Pico buys and who the products listed from them are credited
+# to. Phone numbers are never printed, only whether they match the area code.
+name: Diag buy listing credit
+
+on:
+  workflow_dispatch:
+    inputs:
+      area: { description: 'seller area code to flag', required: true, default: '562' }
+      days: { description: 'days back', required: true, default: '14' }
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          AREA: ${{ inputs.area }}
+          DAYS: ${{ inputs.days }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: AREA,DAYS
+          script_stop: false
+          command_timeout: 60s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/diag-buy-listing-credit.php <<'PHP'
+            <?php
+            require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $area = preg_replace('/\D/', '', getenv('AREA')); $since = now()->subDays(max(1, (int) getenv('DAYS')));
+            $who = function ($id) { static $c = []; return $c[$id] ?? ($c[$id] = (string) DB::table('users')->where('id', $id)->value('first_name') . "#$id"); };
+            $offers = DB::table('buy_customer_offers as o')->leftJoin('contacts as c', 'c.id', '=', 'o.contact_id')->leftJoin('business_locations as b', 'b.id', '=', 'o.location_id')
+              ->where('o.business_id', 1)->where('b.name', 'like', '%pico%')->where('o.updated_at', '>=', $since)->orderBy('o.id')
+              ->get(['o.id', 'o.status', 'o.created_by', 'o.created_at', 'o.updated_at', 'o.seller_phone', 'c.mobile']);
+            echo "== pico buys\n";
+            foreach ($offers as $o) {
+              $m = false; foreach ([$o->seller_phone, $o->mobile] as $p) { $d = preg_replace('/\D/', '', (string) $p); if (strlen($d) >= 10 && substr($d, -10, 3) === $area) $m = true; }
+              $lines = DB::table('buy_customer_offer_lines')->where('offer_id', $o->id)->selectRaw('added_by, COUNT(*) n')->groupBy('added_by')->get();
+              $prods = DB::table('products')->where('buy_offer_id', $o->id)->selectRaw('created_by, COUNT(*) n, MIN(id) a, MAX(id) z, MIN(created_at) t1, MAX(created_at) t2')->groupBy('created_by')->get();
+              echo "buy {$o->id} {$o->status} area{$area}=" . ($m ? 'YES' : 'no') . " finished_by=" . $who($o->created_by) . " {$o->created_at} -> {$o->updated_at} | lines " . $lines->map(fn($l) => $who($l->added_by) . "=$l->n")->implode(', ') . " | products " . ($prods->map(fn($p) => $who($p->created_by) . "=$p->n (ids $p->a-$p->z, $p->t1 to $p->t2)")->implode(', ') ?: 'none') . "\n";
+            }
+            echo "== mass-added products by person/day/buy (Jonathan + Alec)\n";
+            $ids = DB::table('users')->where('business_id', 1)->where(fn($q) => $q->where('first_name', 'like', 'alec%')->orWhere('first_name', 'like', 'jon%'))->pluck('id');
+            echo "users: " . $ids->map($who)->implode(', ') . "\n";
+            foreach (DB::table('products')->whereIn('created_by', $ids)->where('created_at', '>=', $since)->selectRaw('created_by, DATE(created_at) d, added_via, buy_offer_id, COUNT(*) n, MIN(id) a, MAX(id) z, MIN(created_at) t1, MAX(created_at) t2')->groupBy('created_by', 'd', 'added_via', 'buy_offer_id')->orderBy('a')->get() as $r)
+              echo $who($r->created_by) . " $r->d via=$r->added_via buy=" . ($r->buy_offer_id ?: '-') . " n=$r->n ids $r->a-$r->z $r->t1 to $r->t2\n";
+            echo "== done, now " . now() . "\n";
+            PHP
+            php /tmp/diag-buy-listing-credit.php; rm -f /tmp/diag-buy-listing-credit.php
