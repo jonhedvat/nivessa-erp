@@ -1,0 +1,94 @@
+# READ-ONLY: what is filed in given warehouse kallaxes, by format, plus where cassettes are filed overall.
+name: Diag kallax formats
+
+on:
+  workflow_dispatch:
+    inputs:
+      codes:
+        description: comma-separated kallax codes
+        default: GL135,GL141
+      word:
+        description: format to list (regex on format/name/category)
+        default: cass|k7
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Formats per kallax (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          KX_CODES: ${{ github.event.inputs.codes }}
+          KX_WORD: ${{ github.event.inputs.word }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 3m
+          envs: KX_CODES,KX_WORD
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export KX_CODES KX_WORD
+            F=$(mktemp /tmp/kxf.XXXXXX.php)
+            cat > "$F" <<'PHP'
+            <?php
+            require getcwd() . '/vendor/autoload.php';
+            $app = require getcwd() . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            try {
+              $c = App\Http\Controllers\ShelfCountController::class;
+              $kk = new ReflectionMethod($c, 'kallaxKey'); $kk->setAccessible(true);
+              $lk = new ReflectionMethod($c, 'legacyKallax'); $lk->setAccessible(true);
+              $key = function ($s) use ($kk, $lk) { return $lk->invoke(null, $kk->invoke(null, trim((string) $s))); };
+              $codes = array_map($key, array_filter(array_map('trim', explode(',', (string) getenv('KX_CODES')))));
+              $re = '~' . str_replace('~', '', (string) getenv('KX_WORD')) . '~i';
+              $rows = DB::table('products as p')->join('variation_location_details as v', 'v.product_id', '=', 'p.id')
+                ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')->leftJoin('categories as s', 's.id', '=', 'p.sub_category_id')
+                ->where('p.business_id', 1)->where('v.location_id', 15)->where('v.qty_available', '>', 0)
+                ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.listing_location', 'p.bin_position', 'p.product_description', 'p.discogs_listing_id', 'p.created_at', 'c.name as cat', 's.name as sub', 'v.qty_available as q')->get();
+              $by = []; $tape = [];
+              foreach ($rows as $r) {
+                $raw = trim((string) ($r->listing_location ?: $r->bin_position)); $k = $raw === '' ? 'NONE' : $key($raw);
+                $fmt = preg_match('/Format:\s*([^\r\n<]+)/i', (string) $r->product_description, $m) ? trim($m[1]) : '';
+                if ($fmt === '' && preg_match('/\(([^()]*(?:LP|CD|Cass|7"|12"|Vinyl|DVD|VHS)[^()]*)\)\s*$/i', (string) $r->name, $m)) $fmt = $m[1];
+                $hit = (bool) preg_match($re, $fmt . ' ' . $r->cat);
+                if ($hit) $tape[$k] = ($tape[$k] ?? 0) + 1;
+                if (!in_array($k, $codes, true)) continue;
+                $g = $hit ? 'MATCH' : ($fmt !== '' ? strtok($fmt, ',') : ('? ' . $r->cat));
+                $by[$k][$g] = ($by[$k][$g] ?? 0) + 1;
+                if ($hit) echo implode("\t", ['ITEM', $k, 'was "' . $raw . '"', $r->id, $r->sku, $r->discogs_listing_id, 'q' . (float) $r->q, substr((string) $r->created_at, 0, 10), $r->cat . '/' . $r->sub, $fmt, mb_substr($r->artist . ' - ' . $r->name, 0, 90)]) . "\n";
+              }
+              foreach ($codes as $k) echo "BIN $k " . json_encode($by[$k] ?? []) . "\n";
+              arsort($tape); echo 'ALL MATCHES ' . array_sum($tape) . ' in ' . count($tape) . ' kallaxes: ' . json_encode(array_slice($tape, 0, 30, true)) . "\n";
+            } catch (Throwable $e) { echo "ERR " . $e->getMessage() . ' @ ' . $e->getLine() . "\n"; }
+            PHP
+            php "$F"
+            rm -f "$F"
+            echo "=== done ==="
