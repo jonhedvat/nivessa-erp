@@ -1,0 +1,47 @@
+# Rename specific products by id. Only changes products.name, and only when every
+# id currently has old_name. Dry run unless apply=true. Undo: swap old/new names.
+name: Rename products
+
+on:
+  workflow_dispatch:
+    inputs:
+      ids: { description: 'Product ids, comma separated', required: true }
+      old_name: { description: 'Current name (all ids must match)', required: true }
+      new_name: { description: 'New name', required: true }
+      apply: { description: 'true = write, false = dry run', required: true, default: 'false' }
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Rename
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          R_IDS: ${{ github.event.inputs.ids }}
+          R_OLD: ${{ github.event.inputs.old_name }}
+          R_NEW: ${{ github.event.inputs.new_name }}
+          R_APPLY: ${{ github.event.inputs.apply }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: R_IDS,R_OLD,R_NEW,R_APPLY
+          script_stop: true
+          command_timeout: 5m
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            echo 'PD9waHAKcmVxdWlyZSAndmVuZG9yL2F1dG9sb2FkLnBocCc7CiRhcHAgPSByZXF1aXJlICdib290c3RyYXAvYXBwLnBocCc7CiRhcHAtPm1ha2UoSWxsdW1pbmF0ZVxDb250cmFjdHNcQ29uc29sZVxLZXJuZWw6OmNsYXNzKS0+Ym9vdHN0cmFwKCk7CiRpZHMgPSBhcnJheV92YWx1ZXMoYXJyYXlfZmlsdGVyKGFycmF5X21hcCgnaW50dmFsJywgZXhwbG9kZSgnLCcsIGdldGVudignUl9JRFMnKSkpKSk7CiRvbGQgPSB0cmltKGdldGVudignUl9PTEQnKSk7ICRuZXcgPSB0cmltKGdldGVudignUl9ORVcnKSk7ICRhcHBseSA9IGdldGVudignUl9BUFBMWScpID09PSAndHJ1ZSc7CmlmICghJGlkcyB8fCAkb2xkID09PSAnJyB8fCAkbmV3ID09PSAnJykgeyBlY2hvICJNaXNzaW5nIGlucHV0XG4iOyBleGl0KDEpOyB9CiRwcyA9IEFwcFxQcm9kdWN0Ojp3aGVyZUluKCdpZCcsICRpZHMpLT53aGVyZSgnbmFtZScsICRvbGQpLT5nZXQoKTsKZWNobyAoJGFwcGx5ID8gJ0FQUExZJyA6ICdEUlkgUlVOJykgLiAnOiBtYXRjaGVkICcgLiAkcHMtPmNvdW50KCkgLiAnIG9mICcgLiBjb3VudCgkaWRzKSAuICIgaWRzXG4iOwppZiAoJHBzLT5jb3VudCgpICE9PSBjb3VudCgkaWRzKSkgeyBlY2hvICJOb3QgYWxsIGlkcyBtYXRjaCB0aGUgb2xkIG5hbWU7IG5vdGhpbmcgY2hhbmdlZC5cbiI7IGV4aXQoMSk7IH0KSWxsdW1pbmF0ZVxTdXBwb3J0XEZhY2FkZXNcREI6OnRyYW5zYWN0aW9uKGZ1bmN0aW9uICgpIHVzZSAoJHBzLCAkbmV3LCAkYXBwbHkpIHsKICAgIGZvcmVhY2ggKCRwcyBhcyAkcCkgewogICAgICAgIGVjaG8gInskcC0+aWR9IHwgeyRwLT5za3V9IHwgeyRwLT5uYW1lfSAtPiB7JG5ld31cbiI7CiAgICAgICAgaWYgKCRhcHBseSkgeyAkcC0+bmFtZSA9ICRuZXc7ICRwLT5zYXZlKCk7IH0KICAgIH0KfSk7CmlmICgkYXBwbHkpIHsgZWNobyAnTm93IG5hbWVkICInIC4gJG5ldyAuICciOiAnIC4gQXBwXFByb2R1Y3Q6OndoZXJlSW4oJ2lkJywgJGlkcyktPndoZXJlKCduYW1lJywgJG5ldyktPmNvdW50KCkgLiAiXG4iOyB9Cg==' | base64 -d > /tmp/rename_products.php
+            php /tmp/rename_products.php
+            rm -f /tmp/rename_products.php
