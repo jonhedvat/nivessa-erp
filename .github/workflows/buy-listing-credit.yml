@@ -1,6 +1,6 @@
 # Move listing credit (products.created_by + buy line added_by) for one buy from
 # one employee to another. Default is a read-only check. Apply only runs when
-# every product's opening stock was entered by the employee getting the credit.
+# every product's stock was received by the employee getting the credit.
 name: Buy listing credit
 
 on:
@@ -45,13 +45,13 @@ jobs:
             $ids = DB::table('products')->where('business_id', 1)->where('buy_offer_id', $buy)->where('created_by', $from)->orderBy('id')->pluck('id')->all();
             $lines = DB::table('buy_customer_offer_lines')->where('offer_id', $buy)->where('added_by', $from)->pluck('id')->all();
             echo "OUT buy $buy: " . count($ids) . " products, " . count($lines) . " lines credited to $from\n";
-            $stock = DB::table('transactions')->where('type', 'opening_stock')->whereIn('opening_stock_product_id', $ids)->selectRaw('created_by, COUNT(DISTINCT opening_stock_product_id) n')->groupBy('created_by')->pluck('n', 'created_by')->all();
-            echo "OUT opening stock entered by (user => products): " . json_encode($stock) . "\n";
-            $acc = DB::table('products')->where('business_id', 1)->where('added_via', 'buy_from_customer')->whereBetween('created_at', [\Carbon\Carbon::parse($offer->updated_at)->subMinutes(2), \Carbon\Carbon::parse($offer->updated_at)->addMinutes(2)])->get(['id', 'name', 'created_by', 'is_inactive', 'deleted_at']);
+            $stock = DB::table('purchase_lines as pl')->join('transactions as t', 't.id', '=', 'pl.transaction_id')->where('t.type', 'purchase')->where('t.status', 'received')->whereIn('pl.product_id', $ids)->selectRaw('t.created_by, COUNT(DISTINCT pl.product_id) n')->groupBy('t.created_by')->pluck('n', 'created_by')->all();
+            echo "OUT stock received by (user => products): " . json_encode($stock) . "\n";
+            $acc = DB::table('products')->where('business_id', 1)->where('added_via', 'buy_from_customer')->whereBetween('created_at', [\Carbon\Carbon::parse($offer->updated_at)->subMinutes(2), \Carbon\Carbon::parse($offer->updated_at)->addMinutes(2)])->get(['id', 'name', 'created_by', 'is_inactive']);
             $qty = fn($x) => (float) DB::table('variation_location_details')->whereIn('product_id', $x)->sum('qty_available');
             $a = $acc->pluck('id')->all();
             echo "OUT stock on mass-added items: " . $qty($ids) . "\n";
-            echo "OUT made at accept: " . count($a) . " products, by " . json_encode($acc->countBy('created_by')) . ", inactive " . $acc->where('is_inactive', 1)->count() . ", deleted " . $acc->whereNotNull('deleted_at')->count() . ", stock " . $qty($a) . ", sold lines " . DB::table('transaction_sell_lines')->whereIn('product_id', $a)->count() . "\n";
+            echo "OUT made at accept: " . count($a) . " products, by " . json_encode($acc->countBy('created_by')) . ", inactive " . $acc->where('is_inactive', 1)->count() . ", stock " . $qty($a) . ", sold lines " . DB::table('transaction_sell_lines')->whereIn('product_id', $a)->count() . "\n";
             foreach (array_slice($acc->all(), 0, 4) as $p) echo "OUT   accept #$p->id $p->name\n";
             foreach (DB::table('products')->whereIn('id', array_slice($ids, 0, 4))->get(['id', 'artist', 'name']) as $p) echo "OUT   massadd #$p->id $p->artist - $p->name\n";
             if (getenv('APPLY') !== 'yes') { echo "OUT check only, nothing written\n"; exit(0); }
