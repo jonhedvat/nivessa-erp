@@ -77,7 +77,13 @@ if ($h && $framed) {
 }
 echo 'TOTAL ' . count($todo) . ' ' . json_encode($n) . "\n";
 if (!$commit) { echo "DRY RUN: nothing written\n"; exit; }
-if (!$todo) { echo "Nothing to do\n"; exit; }
+if (!$todo) {
+    // Already done in the ERP: just send them to the website again.
+    $ids = array_merge(array_keys($bookSub), array_keys($suffix), [138192]);
+    pushSite($ids);
+    echo 'RE-PUSHED ' . count($ids) . " to website, ERP unchanged\n";
+    exit;
+}
 
 $file = 'art-photo-undo-' . date('Ymd-His') . '.json';
 if (!file_put_contents(storage_path('app/' . $file), json_encode($undo, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE))) { echo "Could not write undo log\n"; exit(1); }
