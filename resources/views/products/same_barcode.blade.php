@@ -102,7 +102,7 @@ tr.sb-group.done td { opacity: .4; }
     }); });
     fetch('/products/same-barcode?json=1', { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
         all = j.groups || []; pick();
-        document.getElementById('sbSub').textContent = all.length + ' sealed records were entered more than once with the same barcode. Start with Easy: only one listing (or none) has stock, so merging can not lose any stock. "After merge" is what the record will show: the price of the newest listing, and for stock Clarissa's count if she counted it, otherwise the number that was updated most recently. Check that column, then Merge. You can undo any merge.';
+        document.getElementById('sbSub').textContent = all.length + ' sealed records were entered more than once with the same barcode. Start with Easy: only one listing (or none) has stock, so merging can not lose any stock. "After merge" is what the record will show: the price of the newest listing, and for stock Clarissa\'s count if she counted it, otherwise the number that was updated most recently. Check that column, then Merge. You can undo any merge.';
         render();
     });
 })();
