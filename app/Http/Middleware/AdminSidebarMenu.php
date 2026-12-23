@@ -596,6 +596,11 @@ class AdminSidebarMenu
                                 ['icon' => 'fa fas fa-file-pdf-o', 'active' => request()->segment(2) == 'matador-invoice-import']
                             );
                             $sub->url(
+                                action('AmsInvoiceImportController@posterswholesaleIndex'),
+                                'Import PostersWholesale Invoice',
+                                ['icon' => 'fa fas fa-clipboard', 'active' => request()->segment(2) == 'posterswholesale-invoice-import']
+                            );
+                            $sub->url(
                                 action('DistributorInvoiceAuditController@index'),
                                 'Distributor Invoice Audit',
                                 ['icon' => 'fa fas fa-check-square-o', 'active' => request()->segment(2) == 'distributor-invoice-audit']

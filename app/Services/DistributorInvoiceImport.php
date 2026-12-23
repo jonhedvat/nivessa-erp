@@ -92,10 +92,23 @@ class DistributorInvoiceImport
             // New titles: no suggested sell price, the buyer types it in.
             'suggest_price' => false,
         ],
+        // PostersWholesale: no invoice file, the order page is copied and pasted.
+        // Lines are only names; PostersWholesaleOrder works out the products.
+        'posterswholesale' => [
+            'label' => 'PostersWholesale',
+            'long' => 'PostersWholesale',
+            'ref' => 'PW-',
+            'dir' => 'posterswholesale-imports',
+            'action' => 'posterswholesale-invoice-import',
+            'supplier_like' => ['POSTERS WHOLESALE', 'Posters Wholesale', 'PostersWholesale'],
+            'accounts' => [],
+            'catalog' => true,
+            'category' => 'Posters',
+        ],
     ];
 
     // Category names new products can land in (top-level, product type).
-    const CATEGORY_NAMES = ['CD - Sealed', 'Vinyl - Sealed', 'Cassettes - Sealed', 'Toys'];
+    const CATEGORY_NAMES = ['CD - Sealed', 'Vinyl - Sealed', 'Cassettes - Sealed', 'Toys', 'Posters'];
 
     public static function config($distributor)
     {
@@ -111,6 +124,10 @@ class DistributorInvoiceImport
         }
         if ($distributor === 'vinylfuture') {
             return preg_replace('/[^0-9-]/', '', $invoice); // "0022-333274"
+        }
+        if ($distributor === 'posterswholesale') {
+            // "163480", or the order page's link (".../OrderView.aspx?orderID=163480").
+            return preg_match_all('/\d{4,}/', $invoice, $m) ? end($m[0]) : '';
         }
         return preg_replace('/[^A-Z0-9]/', '', $invoice);
     }
@@ -275,7 +292,7 @@ class DistributorInvoiceImport
             $upc = preg_replace('/\D/', '', (string) ($l['upc'] ?? ''));
             $desc = trim((string) ($l['description'] ?? ''));
             $format = trim((string) ($l['format'] ?? ''));
-            $catName = self::guessCategory($format, $desc);
+            $catName = (self::config($distributor) ?: [])['category'] ?? self::guessCategory($format, $desc);
             $catId = $catName && isset($catIds[$catName]) ? (int) $catIds[$catName] : null;
 
             // Best product for this UPC: active over inactive, then the one in
@@ -290,7 +307,11 @@ class DistributorInvoiceImport
             }
 
             $catno = trim((string) ($l['catno'] ?? ''));
-            if (!$best && $catno !== '') {
+            if ($distributor === 'posterswholesale') {
+                // Already matched by PostersWholesaleOrder.
+                $best = $l['match'] ?? null;
+                if ($best) $allVids[] = (int) $best->variation_id;
+            } elseif (!$best && $catno !== '') {
                 $catName = $catName ?: 'Vinyl - Sealed';
                 $catId = isset($catIds[$catName]) ? (int) $catIds[$catName] : null;
                 $best = self::matchCatalog($business_id, $catno, $l['artist'] ?? '', $l['title'] ?? '', $catId, $catalogPool);
@@ -418,7 +439,8 @@ class DistributorInvoiceImport
         $clean = [];
         // Catalog-number invoices: products already made for these catalog
         // numbers (one query), plus the ones this run creates.
-        $catPool = !empty($cfg['catalog']) ? self::catalogPool($business_id, $lines) : null;
+        // (Posters: "New poster" picked on the review always means a new one.)
+        $catPool = !empty($cfg['catalog']) && $distributor !== 'posterswholesale' ? self::catalogPool($business_id, $lines) : null;
         $madeForCat = [];
         DB::beginTransaction();
         try {
@@ -526,7 +548,7 @@ class DistributorInvoiceImport
                 $product->product_locations()->sync([$location_id]);
                 $variation = DB::table('variations')->where('product_id', $product->id)->first(['id']);
 
-                $created[] = ['product_id' => $product->id, 'variation_id' => (int) $variation->id, 'sku' => $sku, 'name' => $name];
+                $created[] = ['product_id' => $product->id, 'variation_id' => (int) $variation->id, 'sku' => $sku, 'name' => $name, 'catno' => $catno];
                 if ($catno !== '') $madeForCat[strtoupper($catno)] = (object) ['id' => (int) $variation->id, 'product_id' => $product->id];
                 $clean[] = ['variation_id' => (int) $variation->id, 'product_id' => $product->id, 'qty' => $qty, 'unit_price' => $unit];
             }
@@ -547,6 +569,7 @@ class DistributorInvoiceImport
             $total = 0.0;
             foreach ($clean as $l) { $total += $l['qty'] * $l['unit_price']; }
             $total = round($total, 2);
+            $shipping = round(max(0, (float) ($opts['shipping'] ?? 0)), 2);
 
             $newPurchase = count($clean) > 0;
             if (!$newPurchase) {
@@ -566,7 +589,8 @@ class DistributorInvoiceImport
                 'tax_amount' => 0,
                 'discount_amount' => 0,
                 'discount_type' => 'fixed',
-                'final_total' => $total,
+                'shipping_charges' => $shipping,
+                'final_total' => round($total + $shipping, 2),
                 'additional_notes' => $notes,
                 'created_by' => $user_id,
             ]);
@@ -623,7 +647,7 @@ class DistributorInvoiceImport
         ], JSON_PRETTY_PRINT));
 
         // New titles get the distributor's cover right away (Sarah 11/30/26).
-        if ($created) \App\Services\DistributorCovers::forNewProducts($created);
+        if ($created && $distributor !== 'posterswholesale') \App\Services\DistributorCovers::forNewProducts($created);
 
         return ['transaction' => $transaction, 'created_products' => $created, 'lines' => count($clean), 'total' => $total, 'attached' => $attached, 'new_purchase' => $newPurchase];
     }
@@ -903,7 +927,7 @@ class DistributorInvoiceImport
             return DB::table('variations as v')->join('products as p', 'v.product_id', '=', 'p.id')
                 ->where('p.business_id', $business_id)->whereNull('v.deleted_at');
         };
-        $byCat = $base()->whereIn('p.added_via', ['vinylfuture_invoice', 'matador_invoice'])->where(function ($q) use ($catnos) {
+        $byCat = $base()->whereIn('p.added_via', ['vinylfuture_invoice', 'matador_invoice', 'posterswholesale_invoice'])->where(function ($q) use ($catnos) {
             foreach (array_keys($catnos) as $c) $q->orWhere('p.product_description', 'like', '%: ' . self::likeEscape($c) . ' - %');
         })->limit(2000)->get(self::CATALOG_COLS);
         $byArtist = $artists ? $base()->where(function ($q) use ($artists) {

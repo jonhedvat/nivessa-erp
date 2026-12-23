@@ -3,7 +3,7 @@
 
 @section('content')
 <section class="content-header">
-    <h1>Import {{ $cfg['label'] }} Invoice (PDF)</h1>
+    <h1>Import {{ $cfg['label'] }} Invoice {{ $distributor === 'posterswholesale' ? '(paste)' : '(PDF)' }}</h1>
     <p style="max-width:900px;">
         @if ($distributor === 'vinylfuture')
         Drop a {{ $cfg['long'] }} invoice PDF below. It's read in your browser. Each line is matched to a product by
@@ -14,6 +14,9 @@
         Drop a {{ $cfg['long'] }} sales order or invoice PDF below. It's read in your browser. Matador prints catalog
         numbers (XL-529-1), not barcodes, so each one is looked up in Matador's price sheet to get the UPC, then matched
         to a product. Titles we don't carry yet get a new product (name, barcode, category, cost and price filled in for you to check).
+        @elseif ($distributor === 'posterswholesale')
+        Open the order on posterswholesale.com, select the whole page (Cmd+A), copy it (Cmd+C) and paste it below. Each poster
+        is matched to one we already carry; the rest are set up as new posters for you to check. 0X lines are skipped.
         @else
         Drop an {{ $cfg['long'] }} invoice PDF below. It's read in your browser, each UPC is matched to a product,
         and titles we don't carry yet get a new product (name, barcode, category, cost and price filled in for you to check).
@@ -23,7 +26,7 @@
         Every import is undoable at <a href="/admin/admin-action-history">admin-action-history</a>.
         @if ($distributor === 'ams')
             Alliance invoices go in at <a href="/admin/alliance-invoice-import">Import Alliance Invoice</a>.
-        @elseif ($distributor === 'vinylfuture' || $distributor === 'matador')
+        @elseif ($distributor === 'vinylfuture' || $distributor === 'matador' || $distributor === 'posterswholesale')
             AMS and Alliance invoices go in at <a href="/admin/ams-invoice-import">Import AMS Invoice</a> and <a href="/admin/alliance-invoice-import">Import Alliance Invoice</a>.
         @else
             AMS invoices go in at <a href="/admin/ams-invoice-import">Import AMS Invoice</a>.
@@ -77,11 +80,30 @@
         <div id="inv_fx_info" style="clear:both;margin:-6px 0 12px;color:#555;"></div>
         @endif
 
+        @if ($distributor === 'posterswholesale')
+        <div class="row">
+            <div class="col-sm-5 form-group">
+                <label>Order # (or the order page's link)</label>
+                <input type="text" id="inv_order" class="form-control" placeholder="e.g. 163480" autocomplete="off">
+            </div>
+            <div class="col-sm-5 form-group">
+                <label>Order date</label>
+                <input type="date" id="inv_date" class="form-control" value="{{ date('Y-m-d') }}">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>Paste the order here</label>
+            <textarea id="inv_paste" class="form-control" rows="9" placeholder="5X Deftones - Around The Fur&#10;Poster Format: Individually Rolled &amp; Labeled&#10;$3.50"></textarea>
+        </div>
+        <button type="button" class="btn btn-primary" id="inv_read">Read order</button>
+        <span style="margin-left:10px;">Nothing is saved until you confirm.</span>
+        @else
         <div id="inv_drop" style="border:2px dashed #c7c7c7;border-radius:8px;padding:32px;text-align:center;cursor:pointer;background:#fbfbf7;">
             <p style="margin:0;font-size:15px;"><strong>Drop the {{ $cfg['label'] }} invoice PDF here</strong> or click to choose a file</p>
             <p style="margin:6px 0 0;">Parsed in your browser. Nothing is saved until you confirm.</p>
             <input type="file" id="inv_file" accept="application/pdf" style="display:none;">
         </div>
+        @endif
         <div id="inv_status" style="margin-top:12px;"></div>
     </div>
 </div>
@@ -97,7 +119,7 @@
             <table class="table table-condensed table-bordered" style="font-size:12px;">
                 <thead>
                     <tr>
-                        <th></th><th>{{ $distributor === 'vinylfuture' ? 'Cat #' : ($distributor === 'matador' ? 'UPC / Cat #' : 'UPC') }}</th><th>Invoice line</th><th>Product</th><th>Category</th>
+                        <th></th><th>{{ $distributor === 'vinylfuture' ? 'Cat #' : ($distributor === 'matador' ? 'UPC / Cat #' : ($distributor === 'posterswholesale' ? 'Item #' : 'UPC')) }}</th><th>Invoice line</th><th>Product</th><th>Category</th>
                         <th style="text-align:right;">Qty</th><th style="text-align:right;">Unit cost</th>
                         <th style="text-align:right;">Sell price</th><th style="text-align:right;">Line total</th><th>Note</th>
                     </tr>
@@ -124,6 +146,7 @@ const BASE = {!! json_encode($base) !!};
 const CATEGORIES = {!! json_encode((object) $categories) !!}; // name => id
 const ACCOUNT_LOCATIONS = {!! json_encode((object) $account_locations) !!};
 const STORE_LOCATIONS = {!! json_encode((object) ($store_locations ?? [])) !!}; // store name => id
+const GENRES = {!! json_encode((object) ($genres ?? [])) !!}; // poster genres, id => name
 const LABEL = {!! json_encode($cfg['label']) !!};
 
 const num = s => parseFloat(String(s).replace(/,/g, ''));
@@ -356,6 +379,92 @@ function parseMatador(rows) {
     return {header, items, totals};
 }
 
+// ---- PostersWholesale pasted order ----
+// Three lines per poster: "5X Deftones - Around The Fur", "Poster Format: ...",
+// "$3.50" (price EACH), then Subtotal / Shipping / Tax / Total. 0X = not sent.
+function parsePosters(text) {
+    const header = {}, items = [], totals = {}, skipped = [];
+    const lines = String(text).replace(/\u00a0/g, ' ').replace(/\t/g, '\n')
+        .replace(/[ ]+(Poster Format:)/g, '\n$1').replace(/[ ]+(\$[\d,]+\.\d{2})/g, '\n$1')
+        .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const LABELS = {subtotal: 'goods', shipping: 'shipping', tax: 'tax', total: 'amount'};
+    let cur = null, label = null, m;
+    for (const line of lines) {
+        if ((m = line.match(/^(\d{1,4})\s*X\s+(.+)$/))) { cur = {qty: +m[1], catno: m[2].replace(/\s+/g, ' ').trim(), format: ''}; label = null; continue; }
+        if (cur && (m = line.match(/^Poster Format:\s*(.*)$/i))) { cur.format = m[1]; continue; }
+        if ((m = line.match(/^\$([\d,]+\.\d{2})$/))) {
+            const v = num(m[1]);
+            if (cur) {
+                if (cur.qty > 0) items.push({upc: '', catno: cur.catno, description: cur.catno, format: cur.format, qty: cur.qty,
+                    unitPrice: v, lineTotal: Math.round(cur.qty * v * 100) / 100});
+                else skipped.push(cur.catno);
+                cur = null;
+            } else if (label) { totals[label] = v; label = null; }
+            continue;
+        }
+        const k = line.toLowerCase().replace(/:$/, '');
+        if (LABELS[k]) { label = LABELS[k]; cur = null; continue; }
+        if ((m = line.match(/Order\s*#\s*:?\s*(\d{4,})/i)) || (m = line.match(/orderID=(\d+)/i))) header.invoice = m[1];
+    }
+    return {header, items, totals, skipped};
+}
+
+async function readPaste() {
+    parsed = parsePosters($('inv_paste').value);
+    if (!parsed.items.length) { $('inv_review_box').style.display = 'none'; status('No posters found. Copy the page that lists them ("5X Deftones", "$3.50") and paste it again.', 'danger'); return; }
+    if (parsed.header.invoice && !$('inv_order').value.trim()) $('inv_order').value = parsed.header.invoice;
+    syncOrder();
+    if (!/\d{4,}/.test(parsed.header.invoice)) { parsed = null; status('Type the order number first, then press Read order.', 'warning'); $('inv_order').focus(); return; }
+    parsed.sum = Math.round(parsed.items.reduce((a, b) => a + b.lineTotal, 0) * 100) / 100;
+    status('Looking up ' + parsed.items.length + ' posters. This can take 20 seconds the first time…');
+    $('inv_read').disabled = true;
+    try { await runPreview(); } catch (e) { status('Could not look up the posters: ' + esc(e.message), 'danger'); }
+    $('inv_read').disabled = false;
+}
+function syncOrder() {
+    parsed.header.invoice = $('inv_order').value.trim();
+    parsed.header.date = $('inv_date').value;
+}
+function posterStatus() {
+    const copies = parsed.items.reduce((a, b) => a + b.qty, 0), goods = parsed.totals.goods, ship = parsed.totals.shipping || 0;
+    let msg = `Read ${parsed.items.length} posters, ${copies} copies, ${money(parsed.sum)}.`, bad = false;
+    if (goods == null) { bad = true; msg += ' <strong>No subtotal in the pasted text, so check that the whole order was copied.</strong>'; }
+    else if (Math.abs(goods - parsed.sum) >= 0.01) { bad = true; msg += ` <strong>That does NOT match the order's subtotal of ${money(goods)}. Some lines may be missing.</strong>`; }
+    else msg += ' That matches the order.';
+    if (ship) msg += ` Shipping of ${money(ship)} is added to the purchase.`;
+    if (parsed.totals.tax) { bad = true; msg += ` <strong>Tax of ${money(parsed.totals.tax)} is not added.</strong>`; }
+    if (parsed.skipped.length) msg += ` Skipped (0X): ${parsed.skipped.map(esc).join(', ')}.`;
+    status(msg, bad ? 'warning' : 'success');
+}
+function posterRow(l, i) {
+    const onOther = l.existing && l.existing.length, np = l.new_product;
+    const opts = `<option value="">New poster</option>` + l.candidates.map(c =>
+        `<option value="${c.variation_id}" ${c.variation_id === l.variation_id ? 'selected' : ''}>${esc(c.name)} (${Number(c.stock)} in stock, ${money(c.sell)})</option>`).join('');
+    const genres = Object.entries(GENRES).sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) =>
+        `<option value="${id}" ${String(id) === String(np.sub_category_id) ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    const note = onOther ? 'This order is already on ' + l.existing.map(e => `<a href="/purchases/${e.transaction_id}" target="_blank">purchase #${e.transaction_id}</a>`).join(', ')
+        : (!l.matched && l.candidates.length ? 'We have similar posters: check the list' : (l.item_no ? '' : 'No sure photo'));
+    return `<tr class="inv-prow" data-i="${i}"><td><input type="checkbox" class="inv-pick" data-i="${i}" ${onOther ? '' : 'checked'}></td>
+        <td>${l.photo ? `<a href="${esc(l.photo)}" target="_blank"><img src="${esc(l.photo)}" loading="lazy" alt="" style="height:54px;display:block;"></a>` : ''}${esc(l.item_no)}</td>
+        <td>${esc(l.catno)}</td>
+        <td><select class="form-control input-sm inv-use" data-i="${i}" style="min-width:240px;">${opts}</select>
+            <input type="text" class="form-control input-sm inv-name" data-i="${i}" value="${esc(np.name)}" style="margin-top:4px;"></td>
+        <td><select class="form-control input-sm inv-genre" data-i="${i}" style="min-width:120px;"><option value="">Genre?</option>${genres}</select></td>
+        <td style="text-align:right;">${l.qty}</td><td style="text-align:right;">${money(l.unit_price)}</td>
+        <td style="text-align:right;"><input type="number" step="0.01" min="0" class="form-control input-sm inv-sell" data-i="${i}" value="${np.sell_price.toFixed(2)}" style="width:90px;display:inline-block;"><span class="inv-cursell"></span></td>
+        <td style="text-align:right;">${money(l.line_total)}</td><td>${note}</td></tr>`;
+}
+// Name, genre and price boxes only show for a new poster.
+function posterToggle(tr) {
+    const l = previewLines[+tr.dataset.i], vid = tr.querySelector('.inv-use').value;
+    ['.inv-name', '.inv-genre', '.inv-sell'].forEach(s => { tr.querySelector(s).style.display = vid ? 'none' : ''; });
+    const c = l.candidates.find(x => String(x.variation_id) === vid);
+    tr.querySelector('.inv-cursell').textContent = c ? money(c.sell) : '';
+    tr.style.background = vid ? '' : '#eef6ff';
+    const rows = [...document.querySelectorAll('.inv-use')], fresh = rows.filter(s => !s.value).length;
+    $('inv_summary').innerHTML = `<span class="label label-success">${rows.length - fresh} matched</span> <span class="label label-primary">${fresh} new poster${fresh === 1 ? '' : 's'}</span>`;
+}
+
 // ---- UI wiring ----
 const $ = id => document.getElementById(id);
 const csrf = $('inv_csrf').value;
@@ -445,6 +554,7 @@ function renderReview(data) {
         ? `<div class="alert alert-warning">Invoice <strong>${esc(parsed.header.invoice)}</strong> was already imported as purchase #${esc(data.already_imported.transaction_id)} on ${esc(data.already_imported.applied_at)}. Tick "import anyway" below to create it again.</div>`
         : '';
     $('inv_rows').innerHTML = data.lines.map((l, i) => {
+        if (DISTRIBUTOR === 'posterswholesale') return posterRow(l, i);
         const onOther = l.existing && l.existing.length;
         const note = onOther
             ? 'This invoice is already on ' + l.existing.map(e => `<a href="/purchases/${e.transaction_id}" target="_blank">purchase #${e.transaction_id}</a> (${esc(e.status)}, qty ${Number(e.qty)})`).join(', ')
@@ -470,19 +580,34 @@ function renderReview(data) {
             <td style="text-align:right;"><input type="number" step="0.01" min="0" class="form-control input-sm inv-sell" data-i="${i}" value="${np.sell_price != null ? np.sell_price.toFixed(2) : ''}" placeholder="enter price" style="width:90px;display:inline-block;"></td>
             <td style="text-align:right;">${money(l.line_total)}</td><td>${np.category_id ? '' : 'Pick a category'}</td></tr>`;
     }).join('');
-    status('', 'info');
+    if (DISTRIBUTOR === 'posterswholesale') {
+        document.querySelectorAll('.inv-prow').forEach(tr => {
+            tr.querySelector('.inv-use').addEventListener('change', () => posterToggle(tr));
+            posterToggle(tr);
+        });
+        posterStatus();
+    } else status('', 'info');
     $('inv_review_box').scrollIntoView({behavior: 'smooth'});
 }
 
 $('inv_apply').addEventListener('click', async () => {
     const supplier = $('inv_supplier').value, location = $('inv_location').value;
     if (!supplier) { status('Pick a supplier first.', 'warning'); return; }
+    if (DISTRIBUTOR === 'posterswholesale') {
+        syncOrder();
+        if (!/\d{4,}/.test(parsed.header.invoice)) { status('Type the order number first.', 'warning'); $('inv_order').focus(); return; }
+    }
     const picks = [...document.querySelectorAll('.inv-pick:checked')].map(c => {
         const i = +c.dataset.i, l = previewLines[i];
         const line = {variation_id: l.variation_id, qty: l.qty, unit_price: l.unit_price, upc: l.upc, description: l.description, catno: l.catno || ''};
         const setSell = document.querySelector(`.inv-setsell[data-i="${i}"]`);
         if (setSell && setSell.value) line.set_sell_price = setSell.value;
-        if (!l.matched) {
+        if (DISTRIBUTOR === 'posterswholesale') {
+            const q = sel => document.querySelector(`${sel}[data-i="${i}"]`);
+            line.variation_id = q('.inv-use').value || null;
+            if (!line.variation_id) line.new_product = {name: q('.inv-name').value.trim(), artist: l.new_product.artist, sku: '',
+                category_id: l.new_product.category_id, sell_price: q('.inv-sell').value, sub_category_id: q('.inv-genre').value};
+        } else if (!l.matched) {
             const q = sel => document.querySelector(`${sel}[data-i="${i}"]`);
             line.new_product = {name: q('.inv-name').value.trim(), artist: l.new_product.artist, sku: l.new_product.sku,
                 category_id: q('.inv-cat').value, sell_price: q('.inv-sell').value, sub_category_id: l.new_product.sub_category_id};
@@ -499,7 +624,7 @@ $('inv_apply').addEventListener('click', async () => {
         body: JSON.stringify({
             location_id: location, supplier_id: supplier,
             invoice: parsed.header.invoice, ams_ref: parsed.header.amsRef, invoice_date: parsed.header.date,
-            force: $('inv_force').checked, lines: picks,
+            force: $('inv_force').checked, lines: picks, shipping: DISTRIBUTOR === 'posterswholesale' ? (parsed.totals.shipping || 0) : 0,
             fx_note: fxInfo ? `EUR invoice total ${(parsed.totals.amount || 0).toFixed(2)} at ${fxInfo.rate} USD/EUR${fxInfo.landed ? ', postage+fees' : ''}${fxInfo.tariff_pct ? ', ' + fxInfo.tariff_pct + '% tariff' : ''}${fxInfo.other_usd ? ', other costs ' + fxInfo.other_usd.toFixed(2) + ' USD' : ''} in unit costs, landed ${fxInfo.landed_usd.toFixed(2)} USD` : '',
         }),
     });
@@ -514,10 +639,17 @@ $('inv_apply').addEventListener('click', async () => {
 // "already on a purchase" check uses the right store/supplier.
 ['inv_location', 'inv_supplier', 'inv_fx', 'inv_landed', 'inv_tariff', 'inv_other'].forEach(id => $(id) && $(id).addEventListener('change', () => { if (parsed) runPreview(); }));
 
+if (DISTRIBUTOR === 'posterswholesale') {
+    if (STORE_LOCATIONS.hollywood) $('inv_location').value = String(STORE_LOCATIONS.hollywood); // where posters sell
+    $('inv_read').addEventListener('click', readPaste);
+    // Order # / date typed after reading: look again for this order on a purchase.
+    ['inv_order', 'inv_date'].forEach(id => $(id).addEventListener('change', () => { if (parsed && parsed.items.length) { syncOrder(); runPreview(); } }));
+} else {
 $('inv_drop').addEventListener('click', () => $('inv_file').click());
 $('inv_file').addEventListener('change', e => handleFile(e.target.files[0]));
 ['dragover', 'dragenter'].forEach(ev => $('inv_drop').addEventListener(ev, e => { e.preventDefault(); $('inv_drop').style.background = '#f1f1e4'; }));
 ['dragleave', 'drop'].forEach(ev => $('inv_drop').addEventListener(ev, e => { e.preventDefault(); $('inv_drop').style.background = '#fbfbf7'; }));
 $('inv_drop').addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+}
 </script>
 @endsection

@@ -93,6 +93,22 @@ class AmsInvoiceImportController extends Controller
         return $this->runApply($request, 'matador');
     }
 
+    // PostersWholesale: the order page is pasted, not dropped in as a PDF.
+    public function posterswholesaleIndex()
+    {
+        return $this->showPage('posterswholesale');
+    }
+
+    public function posterswholesalePreview(Request $request)
+    {
+        return $this->runPreview($request, 'posterswholesale');
+    }
+
+    public function posterswholesaleApply(Request $request)
+    {
+        return $this->runApply($request, 'posterswholesale');
+    }
+
     // Matador catalog # => feed row (upc, artist, title, cost), from the
     // Matador price feed the nightly supplier fetch saves. Feeds saved before
     // the catalog # was recorded have no 'cat': then the price sheet is read
@@ -229,8 +245,10 @@ class AmsInvoiceImportController extends Controller
         $store_locations = \DB::table('business_locations')->where('business_id', $business_id)
             ->whereIn('name', ['pico', 'hollywood'])->pluck('id', 'name')->all();
 
+        $genres = $distributor === 'posterswholesale' ? \App\Services\PostersWholesaleOrder::genres($business_id) : [];
+
         return view('admin.distributor_invoice_import')
-            ->with(compact('locations', 'suppliers', 'default_supplier_id', 'categories', 'distributor', 'cfg', 'base', 'account_locations', 'store_locations'));
+            ->with(compact('locations', 'suppliers', 'default_supplier_id', 'categories', 'distributor', 'cfg', 'base', 'account_locations', 'store_locations', 'genres'));
     }
 
     private function runPreview(Request $request, $distributor)
@@ -246,7 +264,8 @@ class AmsInvoiceImportController extends Controller
         if (!is_array($items) || count($items) === 0) {
             return response()->json([
                 'success' => false,
-                'msg' => 'No line items were parsed from the PDF. Is this an ' . $cfg['label'] . ' invoice?',
+                'msg' => $distributor === 'posterswholesale' ? 'No posters were found in the pasted text.'
+                    : 'No line items were parsed from the PDF. Is this an ' . $cfg['label'] . ' invoice?',
             ], 422);
         }
 
@@ -306,6 +325,10 @@ class AmsInvoiceImportController extends Controller
             ];
         }, $items);
 
+        if ($distributor === 'posterswholesale') {
+            $lines = \App\Services\PostersWholesaleOrder::resolve($business_id, $lines);
+        }
+
         $out = DistributorInvoiceImport::preview(
             $business_id, $lines,
             (int) $request->input('supplier_id'), (int) $request->input('location_id'),
@@ -315,6 +338,12 @@ class AmsInvoiceImportController extends Controller
 
         foreach ($out as $i => &$o) {
             if (isset($lines[$i]['unit_price_eur'])) $o['unit_price_eur'] = round((float) $lines[$i]['unit_price_eur'], 2);
+            if ($distributor === 'posterswholesale') {
+                $o['item_no'] = $lines[$i]['item_no'];
+                $o['photo'] = $lines[$i]['photo'];
+                $o['candidates'] = $lines[$i]['candidates'];
+                $o['new_product'] = $lines[$i]['new'];
+            }
         }
         unset($o);
         $matched = count(array_filter($out, function ($l) { return $l['matched']; }));
@@ -364,7 +393,8 @@ class AmsInvoiceImportController extends Controller
             return response()->json(['success' => false, 'msg' => 'Unknown store or supplier.'], 422);
         }
         if ($invoice === '') {
-            return response()->json(['success' => false, 'msg' => 'The invoice number was not read from the PDF.'], 422);
+            return response()->json(['success' => false, 'msg' => $distributor === 'posterswholesale'
+                ? 'Type the order number first.' : 'The invoice number was not read from the PDF.'], 422);
         }
 
         if (!$force && Storage::disk('local')->exists(DistributorInvoiceImport::sidecarPath($distributor, $invoice))) {
@@ -376,12 +406,13 @@ class AmsInvoiceImportController extends Controller
             ], 409);
         }
 
-        $notes = $cfg['label'] . ' invoice ' . $invoice . ($vendor_ref ? (($distributor === 'ams' ? ' / AMS REF ' : ' / PO ') . $vendor_ref) : '') . ', imported from PDF';
+        $notes = $cfg['label'] . ' invoice ' . $invoice . ($vendor_ref ? (($distributor === 'ams' ? ' / AMS REF ' : ' / PO ') . $vendor_ref) : '') . ($distributor === 'posterswholesale' ? ', imported from the pasted order' : ', imported from PDF');
         $fxNote = trim(preg_replace('/[^0-9A-Za-z.,:@%+()\/\- ]/', '', (string) $request->input('fx_note', '')));
         if ($fxNote !== '') $notes .= '. ' . mb_substr($fxNote, 0, 200);
 
         try {
-            $res = DistributorInvoiceImport::apply($distributor, $business_id, $user_id, $location_id, $contact_id, $invoice, $invoice_date, $notes, $lines);
+            $res = DistributorInvoiceImport::apply($distributor, $business_id, $user_id, $location_id, $contact_id, $invoice, $invoice_date, $notes, $lines,
+                $distributor === 'posterswholesale' ? ['shipping' => $request->input('shipping', 0)] : []);
         } catch (\RuntimeException $e) {
             return response()->json(['success' => false, 'msg' => $e->getMessage() . ' Nothing was saved.'], 422);
         } catch (\Throwable $e) {
@@ -391,6 +422,10 @@ class AmsInvoiceImportController extends Controller
 
         $tx = $res['transaction'];
         $newCount = count($res['created_products']);
+        if ($distributor === 'posterswholesale' && $newCount) {
+            $made = $res['created_products'];
+            app()->terminating(function () use ($made) { \App\Services\PostersWholesaleOrder::addPhotos($made); });
+        }
         $onOrders = !empty($res['attached']) ? ' Lines already on an order were put on that order: ' . implode(', ', array_map(function ($a) { return '#' . $a['transaction_id']; }, $res['attached'])) . '.' : '';
         return response()->json([
             'success' => true,

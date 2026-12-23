@@ -2422,6 +2422,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/admin/matador-invoice-import', 'AmsInvoiceImportController@matadorIndex');
     Route::post('/admin/matador-invoice-import/preview', 'AmsInvoiceImportController@matadorPreview');
     Route::post('/admin/matador-invoice-import/apply', 'AmsInvoiceImportController@matadorApply');
+    Route::get('/admin/posterswholesale-invoice-import', 'AmsInvoiceImportController@posterswholesaleIndex');
+    Route::post('/admin/posterswholesale-invoice-import/preview', 'AmsInvoiceImportController@posterswholesalePreview');
+    Route::post('/admin/posterswholesale-invoice-import/apply', 'AmsInvoiceImportController@posterswholesaleApply');
     Route::post('/admin/redeye-invoice-import/preview', 'AmsInvoiceImportController@redeyePreview');
     Route::post('/admin/redeye-invoice-import/apply', 'AmsInvoiceImportController@redeyeApply');
     Route::post('/admin/redeye-invoice-import/auto', 'AmsInvoiceImportController@redeyeAuto');
