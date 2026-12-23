@@ -1,0 +1,47 @@
+# READ-ONLY: Manolo + Nick saved goals and register sessions since 11/26/26.
+name: Diag Manolo Nick goals
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: Goals and sessions (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $j = json_decode(file_get_contents(storage_path('app/daily-target-snapshots-1.json')), true);
+            foreach ($j as $k => $v) { if (preg_match('/^\d+_(22|56)_2026-(11-2[4-9]|11-30|12-)/', $k)) { echo 'GOAL ' . $k . ' ' . $v . "\n"; } }
+            foreach (\DB::table('cash_registers as c')->leftJoin('users as u', 'u.id', '=', 'c.user_id')->where('c.location_id', 2)->where(function ($q) { $q->whereBetween('c.created_at', ['2026-11-26 00:00:00', '2026-11-26 23:59:59'])->orWhereBetween('c.created_at', ['2026-11-28 00:00:00', '2026-11-28 23:59:59']); })->orderBy('c.created_at')->get(['u.first_name', 'c.created_at', 'c.closed_at']) as $r) { echo 'REG ' . json_encode($r) . "\n"; }
+            PHP
+            echo "=== done ==="
