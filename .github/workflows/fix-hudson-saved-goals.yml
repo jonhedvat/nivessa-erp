@@ -1,0 +1,54 @@
+# ONE-OFF: correct Hudson's saved goals for 12/12 and 12/19/26 (Sarah approved 12/23/26). Backs up the file first.
+name: Fix Hudson saved goals
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: Correct two saved goals
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $b = (int) \DB::table('business_locations')->where('is_active', 1)->orderBy('id')->value('business_id');
+            $f = storage_path('app/daily-target-snapshots-' . $b . '.json');
+            $raw = file_get_contents($f); $j = json_decode($raw, true);
+            $want = ['2_89_2026-12-12' => [203.77, 1038.48], '2_89_2026-12-19' => [250.26, 1181.94]];
+            $ok = is_array($j) && count($j) > 1000; foreach ($want as $k => $v) { if (!isset($j[$k]) || abs($j[$k] - $v[0]) > 0.02) { $ok = false; } echo 'BEFORE ' . $k . ' ' . json_encode($j[$k] ?? null) . "\n"; }
+            if ($ok) { @mkdir(storage_path('admin-snapshots'), 0775, true); $bak = storage_path('admin-snapshots/daily-target-snapshots-' . $b . '-' . date('Ymd-His') . '.json'); $n = file_put_contents($bak, $raw); if ($n === strlen($raw)) { foreach ($want as $k => $v) { $j[$k] = $v[1]; } $w = file_put_contents($f, json_encode($j), LOCK_EX); echo 'WROTE ' . json_encode($w) . ' BACKUP ' . basename($bak) . "\n"; } else { echo "BACKUPFAILED\n"; } } else { echo "SKIPPED unexpected values\n"; }
+            $a = json_decode(file_get_contents($f), true); echo 'AFTER count ' . count($a) . ' was ' . count(json_decode($raw, true)) . ' ' . json_encode(array_intersect_key($a, $want)) . "\n";
+            \Cache::forget('sales_bonus_by_user_v1_' . $b . '_2026-11-26_' . date('Y-m-d'));
+            $p = app(\App\Http\Controllers\ListingCommissionController::class)->periodSalesOwedByUser($b); echo 'OWED ' . json_encode($p['owed']) . "\n";
+            PHP
+            ls -l storage/app/daily-target-snapshots-*.json
+            echo "=== done ==="
