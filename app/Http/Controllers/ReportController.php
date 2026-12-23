@@ -15379,6 +15379,7 @@ class ReportController extends Controller
         // division). 6h cap mirrors the Hours figure on the board.
         $userCov = [];      // user_id => [ ['key'=>'dow-hr','frac'=>f,'inst'=>'Y-m-d H','peak'=>bool], ... ]
         $slotStaff = [];    // 'Y-m-d H' => [user_id => true]
+        $openShiftDays = []; // user_id => [Y-m-d => true] while that shift's register is open
         $now = \Carbon::now();
         foreach ($sessions as $s) {
             // Skip STILL-OPEN registers. Their goal was measured against the live
@@ -15388,7 +15389,16 @@ class ReportController extends Controller
             // 2026-08-09). A day's bonus now locks in only once the register is
             // closed, so the number holds steady during the shift instead of
             // drifting down. (Pre-close the day simply isn't counted yet.)
-            if (empty($s->closed_at)) { continue; }
+            if (empty($s->closed_at)) {
+                // A register opened in the last 24h is a shift still in progress.
+                // Remember its start day: that day's goal is incomplete until the
+                // register closes, even once the clock passes midnight.
+                $openedAt = \Carbon::parse($s->created_at);
+                if ($openedAt->gte($now->copy()->subDay())) {
+                    $openShiftDays[$s->user_id][$openedAt->toDateString()] = true;
+                }
+                continue;
+            }
             $ss = \Carbon::parse($s->created_at);
             if ($ss->lt($startC)) { $ss = $startC->copy(); }
             $se = \Carbon::parse($s->closed_at);
@@ -15518,7 +15528,7 @@ class ReportController extends Controller
 
         $daySnapshots = $this->loadDailyTargetSnapshots($business_id);
         $daySnapshotsDirty = false;
-        $mapped = $rows->map(function ($r) use ($userCov, $slotStaff, $rate, $stretch, $sales_bonus_live, $daySales, $bonus_start_date, $cut, $usePooled, $pooledShare, $location_id, &$daySnapshots, &$daySnapshotsDirty) {
+        $mapped = $rows->map(function ($r) use ($userCov, $slotStaff, $openShiftDays, $rate, $stretch, $sales_bonus_live, $daySales, $bonus_start_date, $cut, $usePooled, $pooledShare, $location_id, &$daySnapshots, &$daySnapshotsDirty) {
             $cov = $userCov[$r->user_id] ?? [];
             $peakH = 0.0; $offH = 0.0;
             $dayExpected = [];     // Y-m-d => expected store-rate $ for hours worked that day
@@ -15559,6 +15569,11 @@ class ReportController extends Controller
                 $exp = $dayExpected[$date] ?? 0.0;
                 if ($exp > 0) { $anyTarget = true; }
                 $dayTarget = $exp > 0 ? $exp * (1 + $stretch) : 0.0;
+                // Shift still running: skip the day for now. Locking here saved a goal
+                // built from only part of the day, e.g. a Saturday close still open
+                // after midnight kept just Friday's 12am-1am hours, so the bonus came
+                // out far too high (Hudson 12/12 + 12/19, Sarah 2026-12-23).
+                if (isset($openShiftDays[$r->user_id][$date])) { continue; }
                 $dayTarget = $this->lockedDayTarget($daySnapshots, $daySnapshotsDirty, $location_id, $r->user_id, $date, $dayTarget);
                 $sold = (float) ($daySales[$r->user_id][$date] ?? 0);
 
