@@ -1,0 +1,51 @@
+# READ-ONLY: unpaid listening parties since 11/1/26 and why each pays what it pays.
+name: Diag unpaid parties
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: Unpaid parties (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $b = (int) \DB::table('business_locations')->where('is_active', 1)->orderBy('id')->value('business_id');
+            $c = app(\App\Http\Controllers\ListingCommissionController::class);
+            $locs = \DB::table('business_locations')->where('business_id', $b)->where('is_active', 1)->pluck('name', 'id');
+            $m = new \ReflectionMethod($c, 'unpaidListeningParties'); $m->setAccessible(true);
+            $w = new \ReflectionMethod($c, 'windowSales'); $w->setAccessible(true);
+            $ps = $m->invoke($c, $b, $locs, '2026-11-01', '2026-12-22');
+            foreach ($ps as $p) { $e = $p['estimate']; $s = \Carbon::parse($p['date'] . ' ' . substr($e['window'], 0, strpos($e['window'], ' - '))); $raw = $w->invoke($c, $b, $p['location_id'], $s->copy(), $s->copy()->addMinutes(90)); $staff = []; foreach ($e['staff'] as $x) { $staff[] = $x['name'] . ' ' . $x['minutes'] . 'min ' . $x['amount']; } echo 'PARTY ' . json_encode([$p['date'], $p['name'], $p['location_name'], $e['window'], 'checkins' => $e['checked_in'], 'ready' => $e['guest_ready'], 'rang' => $raw, 'solo' => $e['solo'], 'pool' => $e['pool'], 'staff' => $staff]) . "\n"; }
+            PHP
+            echo "=== done ==="
