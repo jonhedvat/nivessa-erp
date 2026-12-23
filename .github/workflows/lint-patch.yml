@@ -1,0 +1,34 @@
+# Syntax-check a PHP change before it is pushed to main. Nothing is deployed:
+# applies the patch on a throwaway runner and runs php -l on the files.
+# Input: base64 of a gzipped `git diff`.
+name: Lint PHP patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        description: "gzip+base64 git diff"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          coverage: none
+      - name: Apply and lint
+        env:
+          PATCH: ${{ github.event.inputs.patch }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PATCH" | base64 -d | gunzip > /tmp/p.diff
+          git apply --index /tmp/p.diff
+          php -v | head -1
+          git diff --cached --name-only --diff-filter=AM | grep '\.php$' | while read -r f; do php -l "$f"; done
