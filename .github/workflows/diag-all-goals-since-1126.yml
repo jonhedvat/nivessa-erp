@@ -1,0 +1,50 @@
+# READ-ONLY: every saved daily goal since 11/26/26 vs a recalculated one.
+name: Diag all goals since 1126
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: All goals (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $b = (int) \DB::table('business_locations')->where('is_active', 1)->orderBy('id')->value('business_id');
+            $rc = app(\App\Http\Controllers\ReportController::class);
+            $snap = json_decode(file_get_contents(storage_path('app/daily-target-snapshots-' . $b . '.json')), true);
+            echo "SNAPS " . count($snap) . "\n";
+            $names = \DB::table('users')->pluck('first_name', 'id');
+            foreach (\DB::table('business_locations')->where('business_id', $b)->where('is_active', 1)->pluck('id') as $lid) { $p = $rc->storeHourlyProfile($b, $lid, 12); $cov = []; $staff = []; $cross = []; $ses = \DB::table('cash_registers')->where('business_id', $b)->where('location_id', $lid)->whereNotNull('user_id')->whereNotNull('closed_at')->where('closed_at', '>=', '2026-11-26 00:00:00')->get(['user_id', 'created_at', 'closed_at']); foreach ($ses as $s) { $c = \Carbon::parse($s->created_at); $e = \Carbon::parse($s->closed_at); $cap = $c->copy()->addSeconds(21600); if ($e->gt($cap)) { $e = $cap; } if ($e->lte($c)) { continue; } if ($c->toDateString() >= '2026-11-26') { $cross[$s->user_id . '_' . $c->toDateString()] = $s->created_at . ' to ' . $s->closed_at; } while ($c->lt($e)) { $n = $c->copy()->startOfHour()->addHour(); $x = $n->lt($e) ? $n : $e; $k = ($c->dayOfWeek + 1) . '-' . $c->hour; $i = $c->format('Y-m-d H'); $cov[$s->user_id . '_' . $c->toDateString()][] = [$k, $c->diffInSeconds($x) / 3600, $i]; $staff[$i][$s->user_id] = 1; $c = $x; } } foreach ($cross as $key => $when) { $sk = $lid . '_' . $key; if (!isset($snap[$sk]) || empty($cov[$key])) { continue; } $ex = 0; $pk = 0; foreach ($cov[$key] as $v) { $a = ($p['rate'][$v[0]] ?? 0) * $v[1] / max(1, count($staff[$v[2]])); $ex += $a; if (isset($p['peak'][$v[0]])) { $pk += $a; } } if ($ex <= 0) { continue; } $t = $ex * 1.1; list($u, $d) = explode('_', $key); $sold = (float) \DB::selectOne("select coalesce(sum((l.quantity-coalesce(l.quantity_returned,0))*(l.unit_price_inc_tax-coalesce(l.item_tax,0))),0) s from transactions t join transaction_sell_lines l on l.transaction_id=t.id where t.business_id=? and t.location_id=? and t.created_by=? and t.type='sell' and t.status='final' and t.import_source is null and (t.is_whatnot=0 or t.is_whatnot is null) and date(t.transaction_date)=?", [$b, $lid, $u, $d])->s; $r = 0.02 + 0.02 * $pk / $ex; $got = max(0, $sold - $snap[$sk]) * $r; $should = max(0, $sold - $t) * $r; echo 'ROW ' . json_encode([$lid, $names[$u] ?? $u, $d, $when, 'saved' => $snap[$sk], 'full' => round($t, 2), 'sold' => round($sold, 2), 'bonus' => round($got, 2), 'should' => round($should, 2), 'bad' => $snap[$sk] < 0.75 * $t ? 'BAD' : '']) . "\n"; } }
+            PHP
+            echo "=== done ==="
