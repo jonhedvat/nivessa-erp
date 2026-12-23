@@ -1,0 +1,90 @@
+# Checks nivessa.com gift cards at the register (OnlineGiftCards).
+# 1) Read-only: where a given code stands in the ERP and on the website.
+# 2) Test: makes a $5 website card, runs a register sale for $2 through
+#    settleSale twice (the sale rows are rolled back), then deletes the card.
+name: Diag online gift card at register
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: "Gift card code to look up"
+        required: true
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Check
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GC_CODE: ${{ github.event.inputs.code }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: GC_CODE
+          command_timeout: 60s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            export GC_CODE
+            cat > /tmp/gc_check.php <<'PHP'
+            <?php
+            require '/www/playlist.nivessa.com/app/vendor/autoload.php';
+            $app = require '/www/playlist.nivessa.com/app/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            use App\Services\OnlineGiftCards as O; use App\Services\WebsiteBridge as W; use Illuminate\Support\Facades\DB;
+            $code = strtoupper(trim(getenv('GC_CODE')));
+            foreach (DB::table('gift_cards')->where('card_number', $code)->get() as $c) { echo "ERP card: start {$c->initial_value} balance {$c->balance} status {$c->status} created {$c->created_at} deleted ".($c->deleted_at ?: 'no')." notes: ".str_replace("\n", ' / ', (string) $c->notes)."\n"; }
+            foreach (DB::table('transaction_payments as p')->join('transactions as t','t.id','=','p.transaction_id')->where('p.transaction_no', $code)->get(['t.invoice_no','t.status','p.amount','p.created_at']) as $p) { echo "ERP payment: invoice {$p->invoice_no} {$p->status} {$p->amount} at {$p->created_at}\n"; }
+            $w = W::admin('GET', '/gift-card/'.rawurlencode($code)); $d = $w['data'] ?? [];
+            echo "Website card: ".json_encode(array_intersect_key(is_array($d) ? $d : [], array_flip(['amount','balance','status','used','used_at','description','account_credit','redemptions'])))." ".($w['message'] ?? '')."\n";
+            echo "Register lookup unknown code: ".json_encode(O::lookup('zzqq0000'))."\n";
+
+            $t = 'TEST'.strtoupper(bin2hex(random_bytes(4)));
+            $mk = W::admin('POST', '/gift-card/create', ['code'=>$t,'amount'=>5,'description'=>'Gift Card - register test','expiryDate'=>now()->addDay()->toDateString()]);
+            $id = $mk['data']['_id'] ?? null; echo "made test card: ".($id ? 'yes' : json_encode($mk))."\n";
+            if ($id) {
+              try {
+                echo "Register lookup, lowercase: ".json_encode(O::lookup(strtolower($t)))."\n";
+                DB::beginTransaction();
+                $src = (array) DB::table('transactions')->where('type','sell')->where('status','final')->orderByDesc('id')->first(); unset($src['id']); $src['invoice_no'] = 'GCTEST';
+                $sid = DB::table('transactions')->insertGetId($src);
+                DB::table('transaction_payments')->insert(['transaction_id'=>$sid,'business_id'=>$src['business_id'],'amount'=>2,'method'=>'custom_pay_2','transaction_no'=>$t,'is_return'=>0,'created_by'=>$src['created_by'],'created_at'=>now(),'updated_at'=>now()]);
+                echo "settle 1: '".O::settleSale($sid)."'\n";
+                Illuminate\Support\Facades\Cache::forget("online_gc_settled:{$sid}:{$t}");
+                echo "settle 2 (retry): '".O::settleSale($sid)."'\n";
+              } catch (\Throwable $e) { echo "ERROR ".$e->getMessage()."\n"; } finally { if (DB::transactionLevel()) DB::rollBack(); }
+              echo "balance after \$2 charged, retried: ".json_encode(O::lookup($t)['data']['balance'] ?? null)." (want 3)\n";
+              echo "test card deleted: ".json_encode(W::admin('DELETE', '/gift-card/delete/'.$id)['success'] ?? false)."\n";
+            }
+            echo "sales the retry would check: ".json_encode(O::recentSaleIds())."\n";
+            PHP
+            php /tmp/gc_check.php; rm -f /tmp/gc_check.php
+            php artisan list 2>/dev/null | grep settle-online
