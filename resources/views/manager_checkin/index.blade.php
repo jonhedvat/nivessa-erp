@@ -144,6 +144,7 @@
 .open-shell .ci-bar { display: inline-block; height: 8px; background: var(--d-ink-3); border-radius: 4px; vertical-align: middle; margin-left: 6px; opacity: .5; }
 .open-shell .ci-stats ul { margin: 0; padding-left: 18px; }
 .open-shell .ci-cmp { max-height: none; }
+.open-shell .ci-cmp th:not(:first-child), .open-shell .ci-shifts th.n { text-align: right; }
 .open-shell .ci-stats .up { color: #2E7D32; font-weight: 700; }
 .open-shell .ci-stats .down { color: #B3261E; font-weight: 700; }
 .open-shell .ci-stats .st, .open-shell .ci-stats .none { font-size: 12px; color: var(--d-ink-3); font-weight: 600; }
@@ -645,12 +646,12 @@
             + '</tbody></table></div>'
             + '<div class="note">This week = since ' + esc(c.from) + '. Last week = the 7 days before, from ' + esc(c.prev_from) + '. Sales include tax, not Whatnot.</div>';
         h += '<h4>Items priced by section</h4>';
-        h += c.sections.length ? '<div class="ci-shifts"><table><thead><tr><th>Section</th><th>This week</th><th>Last week</th><th>Value this week</th></tr></thead><tbody>'
+        h += c.sections.length ? '<div class="ci-shifts"><table><thead><tr><th>Section</th><th class="n">This week</th><th class="n">Last week</th><th class="n">Value this week</th></tr></thead><tbody>'
             + c.sections.map(function (s) {
                 return '<tr><td>' + esc(s.name) + '</td><td class="n"><b>' + num(s.now) + '</b></td><td class="n">' + num(s.prev) + '</td><td class="n">' + money(s.value) + '</td></tr>';
             }).join('') + '</tbody></table></div>' : '<div class="none">Nothing priced in the last 2 weeks</div>';
         h += '<h4>Each shift</h4>';
-        h += c.shifts.length ? '<div class="ci-shifts"><table><thead><tr><th>Shift</th><th>Store</th><th>Hrs</th><th>Rang up</th><th>Store sold</th><th>Priced</th><th>Value</th></tr></thead><tbody>'
+        h += c.shifts.length ? '<div class="ci-shifts"><table><thead><tr><th>Shift</th><th>Store</th><th class="n">Hrs</th><th class="n">Rang up</th><th class="n">Store sold</th><th class="n">Priced</th><th class="n">Value</th></tr></thead><tbody>'
             + c.shifts.map(function (s, i) {
                 var head = i === 0 || c.shifts[i - 1].week !== s.week ? '<tr><td colspan="7"><b>' + (s.week === 'now' ? 'This week' : 'Last week') + '</b></td></tr>' : '';
                 return head + '<tr><td>' + esc(s.date) + (s.source === 'scheduled' ? ' <span class="st">Sling</span>' : '') + (s.open ? ' <span class="st">on now</span>' : '') + '</td><td>' + esc(s.where || '') + '</td><td class="n">' + s.hours + '</td><td class="n">' + money(s.sales) + '</td><td class="n">'

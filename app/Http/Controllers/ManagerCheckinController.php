@@ -680,11 +680,12 @@ class ManagerCheckinController extends Controller
 
         $rows = [];
         foreach ($shifts as $s) {
-            if ($s['start'] < $d14) {
+            $hours = max(0, (strtotime($s['end']) - strtotime($s['start'])) / 3600);
+            // Under 6 minutes with nothing priced = a clock-in by mistake.
+            if ($s['start'] < $d14 || ($hours < 0.1 && empty($s['open']) && !$s['items'])) {
                 continue;
             }
             $k = $wk($s['start']);
-            $hours = max(0, (strtotime($s['end']) - strtotime($s['start'])) / 3600);
             $rang = 0.0;
             foreach ($mine as $t) {
                 if ($t->transaction_date >= $s['start'] && $t->transaction_date <= $s['end']) {
