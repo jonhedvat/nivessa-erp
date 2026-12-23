@@ -151,10 +151,18 @@ class PostersWholesaleOrder
         return count($hits) === 1 ? array_values($hits)[0] : null;
     }
 
+    // Posters category, plus the batch filed under Art & Photography as
+    // "Blond (Poster)" with the artist in its own column.
     private static function posters($business_id, $cat)
     {
+        $art = DB::table('categories')->where('business_id', $business_id)->whereNull('deleted_at')
+            ->where('parent_id', 0)->where('name', 'Art & Photography')->pluck('id')->all();
         return DB::table('variations as v')->join('products as p', 'v.product_id', '=', 'p.id')
-            ->where('p.business_id', $business_id)->whereNull('v.deleted_at')->where('p.category_id', $cat)
+            ->where('p.business_id', $business_id)->whereNull('v.deleted_at')
+            ->where(function ($q) use ($cat, $art) {
+                $q->where('p.category_id', $cat);
+                if ($art) $q->orWhere(function ($q2) use ($art) { $q2->whereIn('p.category_id', $art)->where('p.name', 'like', '%poster%'); });
+            })
             ->orderBy('p.id')
             ->get(['v.id as variation_id', 'v.product_id', 'v.sub_sku', 'v.default_purchase_price', 'v.sell_price_inc_tax',
                 'p.name as product_name', 'p.artist', 'p.is_inactive', 'p.category_id', 'p.sub_category_id', 'p.added_via', 'p.product_description',
@@ -256,7 +264,8 @@ class PostersWholesaleOrder
         $t = preg_replace('/^([^,]+), The\b/i', 'The $1', $t);
         if ($artist && stripos($t, $artist) === 0) {
             $rest = trim(preg_replace('/^[\s\-:,]+/', '', mb_substr($t, mb_strlen($artist))));
-            $t = $rest === '' ? $artist : $artist . ' - ' . $rest;
+            // "The Velvet Underground & Nico" stays as it is.
+            if ($rest === '' || $rest[0] !== '&') $t = $rest === '' ? $artist : $artist . ' - ' . $rest;
         }
         if ($keepBracket && preg_match('/\[([^\]]+)\]/', $raw, $m)) $t .= ' (' . trim($m[1]) . ')';
         return $t . ' Poster';
