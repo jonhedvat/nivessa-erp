@@ -1031,6 +1031,16 @@
                     @else
                       <button type="button" class="wo-btn" onclick="woDecision('{{ $o['_id'] }}', true)">Decided, take off</button>
                     @endif
+                    @if($status === 'ready_for_pickup' && !$isArchived)
+                      {{-- One click when the customer collects it; same as Update status > Picked Up (Sarah, 2026-12-22) --}}
+                      <form method="POST" action="{{ route('website-orders.updateStatus', $o['_id']) }}" style="display:inline;"
+                            onsubmit="if (!confirm('Mark this order picked up? The customer gets the usual email.')) return false; this.querySelector('button').disabled=true;">
+                        @csrf
+                        <input type="hidden" name="status" value="picked_up">
+                        <input type="hidden" name="notify_customer" value="1">
+                        <button type="submit" class="wo-btn" style="border-color:#15803d;color:#15803d;font-weight:700;">Picked up</button>
+                      </form>
+                    @endif
                     @if($status === 'ready_for_pickup' && ($o['fulfillment_method'] ?? null) === 'pickup')
                       {{-- Re-sends the "ready for pickup" email (Sarah, 2026-10-20) --}}
                       <form method="POST" action="{{ route('website-orders.updateStatus', $o['_id']) }}" style="display:inline;" onsubmit="this.querySelector('button').disabled=true;">

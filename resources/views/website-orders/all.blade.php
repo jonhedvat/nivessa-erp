@@ -32,6 +32,11 @@
   .ao-pill.cancelled { background:#fecaca; color:#991b1b; }
   .ao-pill.pickup { background:#ddd6fe; color:#4c1d95; }
   .ao-pill.pickedup { background:#86efac; }
+  .ao-got { margin:6px 0 0; }
+  .ao-got button { font-size:12px; padding:4px 10px; border:1px solid #15803d; border-radius:7px; background:#fff; color:#15803d; font-weight:700; white-space:nowrap; }
+  .ao-got button:hover { background:#15803d; color:#fff; }
+  .ao-msg { padding:10px 14px; margin:0 0 12px; border-radius:8px; background:#dcfce7; font-weight:600; }
+  .ao-msg.err { background:#fecaca; }
   .ao-track input { width:170px; font-size:13px; padding:6px 8px; border:1px solid #d1d5db; border-radius:7px; box-sizing:border-box; margin-bottom:5px; display:block; }
   .ao-track button { font-size:13px; padding:6px 12px; border:none; border-radius:7px; background:#1e3a8a; color:#fff; font-weight:700; }
 </style>
@@ -39,6 +44,8 @@
   <a href="{{ route('website-orders.index') }}" style="color:#000;font-weight:600;">&larr; Back to Orders</a>
   <h1 style="margin-top:8px;">All Orders</h1>
   <p class="lead">Every order ever placed, newest first: paid or not, shipped, cancelled, refunded, archived, duplicates too. Nothing is hidden here. Type a tracking number on a shipping order to mark it shipped; the buyer gets the number.</p>
+  @if(is_string(session('status')))<div class="ao-msg">{{ session('status') }}</div>@endif
+  @if(is_string(session('error')))<div class="ao-msg err">{{ session('error') }}</div>@endif
   <div class="ao-src">
     <a href="{{ route('website-orders.all', ['source' => 'website']) }}" class="{{ $source === 'website' ? 'on' : '' }}">Website</a>
     <a href="{{ route('website-orders.all', ['source' => 'discogs']) }}" class="{{ $source === 'discogs' ? 'on' : '' }}">Discogs</a>
@@ -115,7 +122,17 @@
                 if ($aoPickupStatus) $aoFm = 'pickup';
                 $aoDead = \Illuminate\Support\Str::contains($aoStatus, ['cancel', 'refund']) || in_array($aoStatus, ['new order', 'payment pending', 'invoice sent'], true) || in_array($r['payment'] ?? '', ['failed', 'pending'], true);
               @endphp
-              <td>@if($aoCancelled)<span class="ao-pill cancelled" style="margin-top:0;">{{ \Illuminate\Support\Str::contains($aoStatus, 'cancel') ? ucwords(str_replace('_', ' ', $r['status'])) : 'Cancelled' }}</span>@elseif($aoStatus === 'ready_for_pickup')<span class="ao-pill pickup" style="margin-top:0;">Ready for Pickup</span>@elseif($aoStatus === 'picked_up')<span class="ao-pill pickedup" style="margin-top:0;">Picked Up</span>@else{{ ucwords(str_replace('_', ' ', $r['status'] ?? '')) }}@endif</td>
+              <td>@if($aoCancelled)<span class="ao-pill cancelled" style="margin-top:0;">{{ \Illuminate\Support\Str::contains($aoStatus, 'cancel') ? ucwords(str_replace('_', ' ', $r['status'])) : 'Cancelled' }}</span>@elseif($aoStatus === 'ready_for_pickup')<span class="ao-pill pickup" style="margin-top:0;">Ready for Pickup</span>
+                @if($source === 'website')
+                  {{-- One click when the customer collects it; same as Update status > Picked Up (Sarah, 2026-12-22) --}}
+                  <form method="POST" class="ao-got" action="{{ route('website-orders.updateStatus', $r['id']) }}" data-who="{{ $r['buyer'] ?? '' }}"
+                        onsubmit="if (!confirm('Mark picked up' + (this.dataset.who ? ' by ' + this.dataset.who : '') + '? The customer gets the usual email.')) return false; var b=this.querySelector('button'); b.disabled=true; b.textContent='Saving...';">
+                    @csrf
+                    <input type="hidden" name="status" value="picked_up"><input type="hidden" name="notify_customer" value="1">
+                    <button type="submit">Picked up</button>
+                  </form>
+                @endif
+                @elseif($aoStatus === 'picked_up')<span class="ao-pill pickedup" style="margin-top:0;">Picked Up</span>@else{{ ucwords(str_replace('_', ' ', $r['status'] ?? '')) }}@endif</td>
               <td>{{-- Ready for Pickup = sitting in the pickup bin (Sarah, 2026-11-29) --}}{{ $aoStatus === 'ready_for_pickup' && !$aoCancelled ? 'In bin - awaiting customer' : ($aoPickupStatus && strtolower($r['fulfillment'] ?? '') !== 'pickup' ? 'Pickup' : ucfirst($r['fulfillment'] ?? '')) }}
                 @if($aoCancelled)<div><span class="ao-pill cancelled">Cancelled</span></div>
                 @elseif($aoFm === 'shipping')
