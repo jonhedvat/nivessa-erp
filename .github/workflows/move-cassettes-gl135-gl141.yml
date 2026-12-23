@@ -1,0 +1,131 @@
+# One-off (2026-12-22): 86 cassettes filed in GL135 are really in GL141. Moves location only, on Discogs + ERP.
+# Undo list: storage/app/admin-snapshots/move-cassettes-gl135-gl141.json
+name: Move cassettes GL135 to GL141
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry, commit or verify
+        default: dry
+      limit:
+        description: how many to move
+        default: '86'
+
+concurrency:
+  group: move-cassettes-gl135
+  cancel-in-progress: false
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Move cassettes
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          MV_MODE: ${{ github.event.inputs.mode }}
+          MV_LIMIT: ${{ github.event.inputs.limit }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 15m
+          envs: MV_MODE,MV_LIMIT
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export MV_MODE MV_LIMIT
+            F=$(mktemp /tmp/mvc.XXXXXX.php)
+            cat > "$F" <<'PHP'
+            <?php
+            require getcwd() . '/vendor/autoload.php';
+            $app = require getcwd() . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $FROM = 'GL135'; $TO = 'GL141'; $MAX = 86;
+            $dir = storage_path('app/admin-snapshots'); if (!is_dir($dir)) mkdir($dir, 0775, true);
+            $file = $dir . '/move-cassettes-gl135-gl141.json';
+            $mode = (string) getenv('MV_MODE'); $limit = (int) getenv('MV_LIMIT') ?: $MAX;
+            $svc = new App\Services\DiscogsService(1);
+            $call = function ($fn) { for ($i = 0; $i < 10; $i++) { Cache::put('discogs-interactive-until', time() + 60, 120); usleep(1100000); $r = $fn(); $code = is_bool($r[0]) ? $r[1] : $r[0]; if ($code != 429) return $r; sleep(6); } return $r; };
+            $lidsOf = function ($pid) {
+              $l = [];
+              foreach (DB::table('variations')->where('product_id', $pid)->whereNull('deleted_at')->pluck('sub_sku') as $s) if (preg_match('/^DG-(\d+)$/', (string) $s, $m)) $l[] = $m[1];
+              $x = (string) DB::table('products')->where('id', $pid)->value('discogs_listing_id'); if (preg_match('/^\d+$/', $x)) $l[] = $x;
+              if (Schema::hasTable('discogs_erp_listings')) foreach (DB::table('discogs_erp_listings')->where('product_id', $pid)->where('status', 'live')->pluck('listing_id') as $y) $l[] = (string) $y;
+              return array_values(array_unique($l));
+            };
+            try {
+              if ($mode === 'verify') {
+                $done = json_decode((string) @file_get_contents($file), true) ?: []; $t = [];
+                foreach ($done as $pid => $d) {
+                  $erp = (string) DB::table('products')->where('id', $pid)->value('listing_location');
+                  $k = 'erp ' . $erp;
+                  foreach ($d['listings'] as $lid => $o) {
+                    [$code, $l] = $call(function () use ($svc, $lid) { return $svc->getListing($lid); });
+                    $same = $code == 200 && ($l['price']['value'] ?? null) == $o['price'] && ($l['condition'] ?? null) == $o['condition'] && ($l['sleeve_condition'] ?? null) == $o['sleeve'] && ($l['status'] ?? null) == $o['status'] && md5((string) ($l['comments'] ?? '')) == $o['comments_md5'];
+                    $k .= ' | discogs ' . $code . ' ' . ($l['location'] ?? '-') . ' ' . ($l['status'] ?? '-') . ' | rest ' . ($same ? 'unchanged' : 'DIFFERENT');
+                    if (!$same || ($l['location'] ?? '') !== $TO) echo "CHECK $pid $lid was " . json_encode($o) . ' now ' . json_encode([$l['price']['value'] ?? null, $l['condition'] ?? null, $l['sleeve_condition'] ?? null, $l['status'] ?? null, $l['location'] ?? null]) . "\n";
+                  }
+                  $t[$k] = ($t[$k] ?? 0) + 1;
+                }
+                foreach ($t as $k => $n) echo "VERIFY $n x $k\n";
+              } else {
+                $rows = DB::table('products as p')->join('variation_location_details as v', 'v.product_id', '=', 'p.id')->join('categories as c', 'c.id', '=', 'p.category_id')
+                  ->where('p.business_id', 1)->where('v.location_id', 15)->where('v.qty_available', '>', 0)->where('p.listing_location', $FROM)
+                  ->where('c.name', 'like', 'Cassette%')->orderBy('p.id')->get(['p.id', 'p.name', 'p.listing_location', 'p.product_description']);
+                $rows = $rows->filter(function ($r) { return preg_match('/Format:\s*Cass/i', (string) $r->product_description); })->values();
+                echo 'FOUND ' . count($rows) . "\n";
+                if (count($rows) > $MAX) { echo "STOP: more than $MAX\n"; exit; }
+                $n = ['moved' => 0, 'erp_only' => 0, 'failed' => 0];
+                foreach ($rows->take($limit) as $r) {
+                  $lids = $lidsOf($r->id);
+                  if ($mode !== 'commit') { echo "DRY {$r->id} listings " . implode(',', $lids) . ' ' . mb_substr($r->name, 0, 50) . "\n"; continue; }
+                  $save = ['name' => $r->name, 'from' => $r->listing_location, 'listings' => []]; $log = []; $bad = false; $did = false;
+                  foreach ($lids as $lid) {
+                    [$code, $l] = $call(function () use ($svc, $lid) { return $svc->getListing($lid); });
+                    if ($code == 404) { $log[] = ['id' => $lid, 'result' => 'gone']; continue; }
+                    if ($code != 200 || !is_array($l)) { echo "FAIL {$r->id} $lid get $code\n"; $bad = true; break; }
+                    // Expired would come back as Draft on an edit, so only live and draft listings are touched
+                    if (!in_array($l['status'] ?? '', ['For Sale', 'Draft'], true)) { $log[] = ['id' => $lid, 'result' => 'skipped ' . ($l['status'] ?? '')]; continue; }
+                    $save['listings'][$lid] = ['location' => $l['location'] ?? null, 'price' => $l['price']['value'] ?? null, 'condition' => $l['condition'] ?? null, 'sleeve' => $l['sleeve_condition'] ?? null, 'status' => $l['status'], 'comments_md5' => md5((string) ($l['comments'] ?? ''))];
+                    $all = json_decode((string) @file_get_contents($file), true) ?: []; $all[$r->id] = $save; file_put_contents($file, json_encode($all));
+                    [$ok, $c2, $body] = $call(function () use ($svc, $lid, $l, $TO) { return $svc->setListingLocation($lid, $l, $TO); });
+                    if (!$ok) { echo "FAIL {$r->id} $lid edit $c2 " . json_encode($body) . "\n"; $bad = true; break; }
+                    $log[] = ['id' => $lid, 'result' => 'moved']; $did = true;
+                  }
+                  if ($bad) { $n['failed']++; continue; }
+                  $all = json_decode((string) @file_get_contents($file), true) ?: []; $all[$r->id] = $save; file_put_contents($file, json_encode($all));
+                  DB::table('products')->where('id', $r->id)->update(['listing_location' => $TO]);
+                  if (Schema::hasTable('kallax_moves')) DB::table('kallax_moves')->insert(['business_id' => 1, 'product_id' => $r->id, 'from_location' => $r->listing_location, 'to_location' => $TO, 'discogs' => json_encode($log), 'user_id' => 1, 'created_at' => now()]);
+                  $n[$did ? 'moved' : 'erp_only']++;
+                  if (!$did) echo "ERPONLY {$r->id} " . json_encode($log) . ' ' . mb_substr($r->name, 0, 50) . "\n";
+                }
+                echo 'RESULT ' . json_encode($n) . "\n";
+              }
+            } catch (Throwable $e) { echo 'ERR ' . $e->getMessage() . ' @ ' . $e->getLine() . "\n"; }
+            PHP
+            php "$F"
+            rm -f "$F"
+            echo "=== done ==="
