@@ -1,0 +1,64 @@
+# Purchase #194956 (VF-0023-333274): the qty-1 'A Sillybration II' line is really SUSH69
+# 'A Sillybration I'. Repoints that one line. Dry run unless apply=yes. Purchase must
+# still be Ordered with nothing received/sold, so no stock is involved.
+name: Fix VF 0023 Sillybration line
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "yes = write the change"
+        default: "no"
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: Repoint line
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 90s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export VF_APPLY="${{ github.event.inputs.apply == 'yes' && 'yes' || 'no' }}"
+            php artisan tinker --no-ansi <<'PHP'
+            $apply = getenv('VF_APPLY') === 'yes';
+            $t = \DB::table('transactions')->where('id', 194956)->first(['id','business_id','ref_no','status','final_total']);
+            $sum = function () { return \DB::table('purchase_lines')->where('transaction_id', 194956)->selectRaw('count(*) n, sum(quantity) q, sum(quantity*purchase_price) c')->first(); };
+            echo "BEFORE ".json_encode([$t, $sum()])."\n";
+            $old = \DB::table('purchase_lines as pl')->join('products as p','p.id','=','pl.product_id')->where('pl.transaction_id',194956)->where('p.name','House - A Sillybration II')->where('pl.quantity',1)->get(['pl.*','p.name']);
+            echo "OLD ".$old->toJson()."\n";
+            $new = \DB::table('variations as v')->join('products as p','p.id','=','v.product_id')->where('p.business_id',$t->business_id)->whereNull('v.deleted_at')->where('p.name','like','%Sillybration I')->get(['p.id as pid','v.id as vid','p.name','p.artist','p.is_inactive','v.sub_sku','v.sell_price_inc_tax']);
+            echo "NEW ".$new->toJson()."\n";
+            $new = $new->where('is_inactive', 0)->where('name', 'House - A Sillybration I')->values();
+            $ok = $t->status === 'ordered' && $t->ref_no === 'VF-0023-333274' && $old->count() === 1 && $new->count() === 1 && (float) $old[0]->quantity_sold == 0;
+            echo "CHECKS ".($ok ? 'ok' : 'FAILED')." apply=".($apply ? 'yes' : 'no')."\n";
+            if ($ok && $apply) echo "UPDATED ".\DB::table('purchase_lines')->where('id',$old[0]->id)->where('variation_id',$old[0]->variation_id)->update(['product_id'=>$new[0]->pid,'variation_id'=>$new[0]->vid,'updated_at'=>now()])."\n";
+            echo "AFTER ".json_encode([$sum(), \DB::table('purchase_lines as pl')->join('products as p','p.id','=','pl.product_id')->where('pl.transaction_id',194956)->where('p.name','like','%Sillybration%')->get(['pl.id','p.name','pl.quantity','pl.purchase_price'])])."\n";
+            PHP
+            echo "=== done ==="
