@@ -64,6 +64,11 @@ class ReportController extends Controller
     // commission) and the model is signed off. Sarah 2026-07-14.
     const POOLED_BONUS_PAY_LIVE = false;
 
+    // Record Store Day: hours worked these days earn no sales bonus (Sarah
+    // 2026-12-23). Listing pay is unaffected. Add each new RSD date here
+    // BEFORE the day happens.
+    const RSD_NO_BONUS_DATES = ['2026-11-27'];
+
     /**
      * All Utils instance.
      *
@@ -14842,6 +14847,7 @@ class ReportController extends Controller
                 $peakShare = min(1.0, max(0.0, $day['peak_expected'] / $day['expected']));
                 $bonus = $over * $peakShare * 0.04 + $over * (1 - $peakShare) * 0.02;
             }
+            if (in_array($d, self::RSD_NO_BONUS_DATES, true)) { $bonus = 0.0; }
             $rows[] = (object) [
                 'date'     => $d,
                 'slots'    => $day['slots'],
@@ -15571,6 +15577,7 @@ class ReportController extends Controller
                     }
                     if (strcmp($date, $bonus_start_date) < 0) { $dayBonus = 0.0; }
                 }
+                if (in_array($date, self::RSD_NO_BONUS_DATES, true)) { $dayBonus = 0.0; }
                 // Nothing to show on a day with no target and no pooled share.
                 if ($exp <= 0 && !$isPooled) { continue; }
                 $bonus += $dayBonus;
@@ -15607,6 +15614,7 @@ class ReportController extends Controller
                 $daily = []; $bonus = 0.0;
                 foreach (($u['daily'] ?? []) as $date => $share) {
                     if (strcmp($date, $cut) < 0) { continue; }
+                    if (in_array($date, self::RSD_NO_BONUS_DATES, true)) { continue; }
                     $daily[$date] = ['target' => 0.0, 'sold' => 0.0, 'bonus' => round((float) $share, 2)];
                     $bonus += (float) $share;
                 }
