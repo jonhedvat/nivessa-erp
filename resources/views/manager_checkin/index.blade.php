@@ -143,6 +143,9 @@
 .open-shell .ci-shifts td.n { text-align: right; }
 .open-shell .ci-bar { display: inline-block; height: 8px; background: var(--d-ink-3); border-radius: 4px; vertical-align: middle; margin-left: 6px; opacity: .5; }
 .open-shell .ci-stats ul { margin: 0; padding-left: 18px; }
+.open-shell .ci-cmp { max-height: none; }
+.open-shell .ci-stats .up { color: #2E7D32; font-weight: 700; }
+.open-shell .ci-stats .down { color: #B3261E; font-weight: 700; }
 .open-shell .ci-stats .st, .open-shell .ci-stats .none { font-size: 12px; color: var(--d-ink-3); font-weight: 600; }
 .open-shell .ci-stats a { color: var(--d-ink); }
 .open-shell .ci-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -574,6 +577,7 @@
         if (!id) { statsBox.className = 'ci-stats'; statsBox.innerHTML = ''; return; }
         statsBox.className = 'ci-stats show';
         statsBox.innerHTML = '<div class="note">Loading their numbers…</div>';
+        loadSlack(id, req);
         fetch(statsUrl + '?employee_id=' + encodeURIComponent(id), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
             .then(function (r) { return r.json(); })
             .then(function (d) {
@@ -584,7 +588,80 @@
             })
             .catch(function () { if (req === statsReq) { statsBox.innerHTML = '<div class="note">Could not load their numbers.</div>'; } });
     }
-    var statsData = null, statsTab = 'two';
+    var statsData = null, statsTab = 'week', slackData = null;
+    var slackUrl = @json(url('/manager-checkins/slack'));
+    function loadSlack(id, req) {
+        slackData = null;
+        fetch(slackUrl + '?employee_id=' + encodeURIComponent(id), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .catch(function () { return { status: 'failed', posts: [] }; })
+            .then(function (d) {
+                if (req !== statsReq) { return; }
+                slackData = d;
+                var el = document.getElementById('ci-slack');
+                if (el) { el.innerHTML = slackHtml(); }
+            });
+    }
+    function byWeek(list, row) {
+        return [['now', 'This week'], ['prev', 'Last week']].map(function (k) {
+            var rows = list.filter(function (x) { return x.week === k[0]; });
+            return rows.length ? '<div class="note"><b>' + k[1] + '</b></div><ul>' + rows.map(row).join('') + '</ul>' : '';
+        }).join('');
+    }
+    function slackHtml() {
+        if (!slackData) { return '<div class="note">Loading Slack…</div>'; }
+        if (slackData.status === 'no_id') { return '<div class="none">No Slack ID saved for them. Jon or Sarah can add it in Time clock settings.</div>'; }
+        if (slackData.status !== 'ok') { return '<div class="none">Could not reach Slack.</div>'; }
+        if (!slackData.posts.length) { return '<div class="none">Nothing in the last 2 weeks</div>'; }
+        return byWeek(slackData.posts, function (p) {
+            return '<li><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.date) + ' #' + esc(p.channel) + '</a> <span style="white-space:pre-wrap">' + esc(p.text) + '</span>'
+                + (p.files ? ' <span class="st">' + p.files + (p.files === 1 ? ' file' : ' files') + '</span>' : '') + '</li>';
+        });
+    }
+    function change(a, b, fmt) {
+        var d = a - b;
+        if (Math.abs(d) < 0.05) { return 'same'; }
+        return '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '&#9650; ' : '&#9660; ') + fmt(Math.abs(d)) + '</span>';
+    }
+    function compareHtml(c) {
+        if (!c) { return '<div class="note">Could not load this week vs last week.</div>'; }
+        var n = c.now, p = c.prev;
+        var hrs = function (v) { return (Math.round(v * 10) / 10).toLocaleString(); };
+        var avg = function (x) { return x.sales_count ? x.sales / x.sales_count : 0; };
+        var perHr = function (x) { return x.hours ? x.sales / x.hours : 0; };
+        var line = function (label, a, b, fmt, plain) {
+            return '<tr><td>' + label + '</td><td class="n"><b>' + fmt(a) + '</b></td><td class="n">' + fmt(b) + '</td><td class="n">' + (plain ? '' : change(a, b, fmt)) + '</td></tr>';
+        };
+        var h = '<div class="ci-shifts ci-cmp"><table><thead><tr><th></th><th>This week</th><th>Last week</th><th>Change</th></tr></thead><tbody>'
+            + line('Shifts', n.shifts, p.shifts, num) + line('Hours', n.hours, p.hours, hrs)
+            + line('Sales they rang up', n.sales, p.sales, money) + line('Number of sales', n.sales_count, p.sales_count, num)
+            + line('Average sale', avg(n), avg(p), money) + line('Rang up per hour', perHr(n), perHr(p), money)
+            + line('Store sold while they were on', n.store_sales, p.store_sales, money)
+            + line('Items priced', n.items, p.items, num) + line('Value priced', n.value, p.value, money)
+            + line('Items put out (labels)', n.put_out, p.put_out, num) + line('Value put out', n.put_out_value, p.put_out_value, money)
+            + line('Items they priced that sold', n.sold_theirs, p.sold_theirs, num) + line('Those sold for', n.sold_theirs_amt, p.sold_theirs_amt, money)
+            + line('Collections bought', n.buys, p.buys, num) + line('Paid for collections', n.buys_paid, p.buys_paid, money, true)
+            + line('New customers signed up', n.customers, p.customers, num) + line('Tasks done', n.tasks, p.tasks, num)
+            + '</tbody></table></div>'
+            + '<div class="note">This week = since ' + esc(c.from) + '. Last week = the 7 days before, from ' + esc(c.prev_from) + '. Sales include tax, not Whatnot.</div>';
+        h += '<h4>Items priced by section</h4>';
+        h += c.sections.length ? '<div class="ci-shifts"><table><thead><tr><th>Section</th><th>This week</th><th>Last week</th><th>Value this week</th></tr></thead><tbody>'
+            + c.sections.map(function (s) {
+                return '<tr><td>' + esc(s.name) + '</td><td class="n"><b>' + num(s.now) + '</b></td><td class="n">' + num(s.prev) + '</td><td class="n">' + money(s.value) + '</td></tr>';
+            }).join('') + '</tbody></table></div>' : '<div class="none">Nothing priced in the last 2 weeks</div>';
+        h += '<h4>Each shift</h4>';
+        h += c.shifts.length ? '<div class="ci-shifts"><table><thead><tr><th>Shift</th><th>Store</th><th>Hrs</th><th>Rang up</th><th>Store sold</th><th>Priced</th><th>Value</th></tr></thead><tbody>'
+            + c.shifts.map(function (s, i) {
+                var head = i === 0 || c.shifts[i - 1].week !== s.week ? '<tr><td colspan="7"><b>' + (s.week === 'now' ? 'This week' : 'Last week') + '</b></td></tr>' : '';
+                return head + '<tr><td>' + esc(s.date) + (s.source === 'scheduled' ? ' <span class="st">Sling</span>' : '') + (s.open ? ' <span class="st">on now</span>' : '') + '</td><td>' + esc(s.where || '') + '</td><td class="n">' + s.hours + '</td><td class="n">' + money(s.sales) + '</td><td class="n">'
+                    + (s.store_sales === null ? '-' : money(s.store_sales)) + '</td><td class="n">' + num(s.items) + '</td><td class="n">' + money(s.value) + '</td></tr>';
+            }).join('') + '</tbody></table></div>' : '<div class="none">No shifts on record</div>';
+        h += '<h4>Their shift notes</h4>';
+        h += c.notes.length ? byWeek(c.notes, function (x) {
+            return '<li><b>' + esc(x.date) + '</b> <span style="white-space:pre-wrap">' + esc(x.text) + '</span></li>';
+        }) : '<div class="none">No notes in the last 2 weeks</div>';
+        return h + '<h4>What they posted in Slack</h4><div id="ci-slack">' + slackHtml() + '</div>';
+    }
     function shiftTable(rows, clean) {
         if (!rows.length) { return '<div class="none">No shifts on record</div>'; }
         var k = clean ? 'items_x' : 'items', kv = clean ? 'value_x' : 'value';
@@ -624,19 +701,13 @@
     function drawStats() {
         var d = statsData;
         if (!d) { return; }
-        var h = sectionsHtml(d.sections || []);
-        var tabs = [['week', 'This past week'], ['two', 'Last 2 weeks'], ['all', 'Since they started']];
+        var h = '';
+        var tabs = [['week', 'This week vs last week'], ['two', 'Last 2 weeks'], ['all', 'Since they started']];
         h += '<div class="ci-tabs">' + tabs.map(function (t) {
             return '<button type="button" data-tab="' + t[0] + '" class="' + (statsTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
         }).join('') + '</div>';
         if (statsTab === 'week') {
-            var w = d.week;
-            h += '<div class="ci-tiles">'
-                + tile(num(w.clocked), 'shifts clocked in' + (w.scheduled ? ' (' + w.scheduled + ' on Sling)' : ''))
-                + tile(num(w.items), 'items priced')
-                + tile(money(w.value), 'value of items priced')
-                + '</div><h4>Items priced per shift</h4>'
-                + shiftTable(d.shifts.filter(function (s) { return s.recent && s.week; }), false);
+            h += compareHtml(d.compare);
         } else if (statsTab === 'two') {
             var t = d.two_weeks;
             var pct = t.items ? Math.round(t.sold_items / t.items * 100) : 0;
@@ -669,6 +740,7 @@
             }
             h += '<h4>Items priced per shift</h4>' + shiftTable(d.shifts, false);
         }
+        h += sectionsHtml(d.sections || []);
         h += '<h4>Tasks done in the last 2 weeks: ' + d.tasks.count + '</h4>';
         h += d.tasks.list.length ? '<ul>' + d.tasks.list.map(function (t) {
             return '<li><a href="' + t.url + '" target="_blank" rel="noopener">' + esc(t.title) + '</a>' + (t.times > 1 ? ' <span class="st">x' + t.times + '</span>' : '') + '</li>';

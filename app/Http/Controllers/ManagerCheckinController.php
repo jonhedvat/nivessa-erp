@@ -447,7 +447,7 @@ class ManagerCheckinController extends Controller
         foreach ($punches as $p) {
             $end = $p->clock_out_at ?: min($now, date('Y-m-d H:i:s', strtotime($p->clock_in_at) + 12 * 3600));
             $shifts[] = ['start' => $p->clock_in_at, 'end' => $end,
-                'where' => $locNames[$p->location_id] ?? '', 'source' => 'clocked', 'open' => !$p->clock_out_at];
+                'where' => $locNames[$p->location_id] ?? '', 'loc' => (int) $p->location_id, 'source' => 'clocked', 'open' => !$p->clock_out_at];
         }
         usort($shifts, function ($a, $b) { return strcmp($a['start'], $b['start']); });
 
@@ -591,8 +591,16 @@ class ManagerCheckinController extends Controller
                 'items_x' => $s['items_x'], 'value_x' => round($s['value_x'], 2), 'recent' => $s['start'] >= $twoWkAgo, 'week' => $s['start'] >= $weekAgo];
         };
 
+        $compare = null;
+        try {
+            $compare = $this->weekVsLast($businessId, $uid, $shifts);
+        } catch (\Throwable $e) {
+            \Log::warning('Check-in week vs last failed: ' . $e->getMessage());
+        }
+
         return response()->json([
             'name'       => $user->first_name,
+            'compare'    => $compare,
             'first_day'  => $firstDay ? date('m/d/y', strtotime($firstDay)) : null,
             'clock_start' => $clockStart ? date('m/d/y', strtotime($clockStart)) : null,
             'week' => [
@@ -629,6 +637,217 @@ class ManagerCheckinController extends Controller
             'tasks'  => ['count' => $tasks->count(), 'list' => array_values($taskGroups)],
             'sections' => self::sectionsFor($businessId, $uid),
         ]);
+    }
+
+    /**
+     * One person's last 7 days next to the 7 days before (Sarah 2026-12-23):
+     * the same numbers as their end-of-shift summary, items priced per
+     * section, each shift, and the notes they wrote when they ended a shift.
+     *
+     * Sales = register sales they rang up (tax included, no Whatnot, no
+     * imported sales). "Store sold" = everything rung up at that store while
+     * they were clocked in. Priced = products they created; put out = labels
+     * they printed.
+     */
+    private function weekVsLast($businessId, $uid, array $shifts)
+    {
+        $now = date('Y-m-d H:i:s');
+        $d7  = date('Y-m-d H:i:s', strtotime('-7 days'));
+        $d14 = date('Y-m-d H:i:s', strtotime('-14 days'));
+        $blank = ['shifts' => 0, 'hours' => 0.0, 'sales' => 0.0, 'sales_count' => 0, 'store_sales' => 0.0,
+            'items' => 0, 'value' => 0.0, 'put_out' => 0, 'put_out_value' => 0.0, 'sold_theirs' => 0, 'sold_theirs_amt' => 0.0,
+            'buys' => 0, 'buys_paid' => 0.0, 'customers' => 0, 'tasks' => 0];
+        $w = ['now' => $blank, 'prev' => $blank];
+        $wk = function ($t) use ($d7) {
+            return (string) $t >= $d7 ? 'now' : 'prev';
+        };
+
+        // Register sales, theirs and the whole store's.
+        $register = function () use ($businessId) {
+            return DB::table('transactions')->where('business_id', $businessId)
+                ->where('type', 'sell')->where('status', 'final')->whereNull('import_source')
+                ->where(function ($q) {
+                    $q->where('is_whatnot', 0)->orWhereNull('is_whatnot');
+                });
+        };
+        $mine = $register()->where('created_by', $uid)->whereBetween('transaction_date', [$d14, $now])
+            ->get(['transaction_date', 'final_total']);
+        foreach ($mine as $t) {
+            $k = $wk($t->transaction_date);
+            $w[$k]['sales'] += (float) $t->final_total;
+            $w[$k]['sales_count']++;
+        }
+
+        $rows = [];
+        foreach ($shifts as $s) {
+            if ($s['start'] < $d14) {
+                continue;
+            }
+            $k = $wk($s['start']);
+            $hours = max(0, (strtotime($s['end']) - strtotime($s['start'])) / 3600);
+            $rang = 0.0;
+            foreach ($mine as $t) {
+                if ($t->transaction_date >= $s['start'] && $t->transaction_date <= $s['end']) {
+                    $rang += (float) $t->final_total;
+                }
+            }
+            $store = empty($s['loc']) ? null : (float) $register()->where('location_id', $s['loc'])
+                ->whereBetween('transaction_date', [$s['start'], $s['end']])->sum('final_total');
+            $w[$k]['shifts']++;
+            $w[$k]['hours'] += $hours;
+            $w[$k]['store_sales'] += (float) $store;
+            $rows[] = ['week' => $k, 'date' => date('D m/d/y', strtotime($s['start'])), 'hours' => round($hours, 1),
+                'where' => preg_replace('/^nivessa\s*/i', '', $s['where']), 'open' => !empty($s['open']), 'source' => $s['source'],
+                'sales' => round($rang, 2), 'store_sales' => $store === null ? null : round($store, 2),
+                'items' => $s['items'], 'value' => round($s['value'], 2)];
+        }
+
+        // Items priced, by section (format > genre).
+        $sections = [];
+        $priced = DB::table('products as p')
+            ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+            ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
+            ->where('p.business_id', $businessId)->where('p.created_by', $uid)->whereBetween('p.created_at', [$d14, $now])
+            ->select('p.id', 'p.created_at', 'c.name as cat', 'sc.name as sub',
+                DB::raw('(SELECT COALESCE(SUM(v.sell_price_inc_tax), 0) FROM variations v WHERE v.product_id = p.id AND v.deleted_at IS NULL) as price'))
+            ->get();
+        foreach ($priced as $p) {
+            $k = $wk($p->created_at);
+            $w[$k]['items']++;
+            $w[$k]['value'] += (float) $p->price;
+            $name = trim((string) $p->cat) === '' ? 'No category' : trim($p->cat) . (trim((string) $p->sub) === '' ? '' : ' > ' . trim($p->sub));
+            if (!isset($sections[$name])) {
+                $sections[$name] = ['name' => $name, 'now' => 0, 'prev' => 0, 'value' => 0.0, 'value_prev' => 0.0];
+            }
+            $sections[$name][$k]++;
+            $sections[$name][$k === 'now' ? 'value' : 'value_prev'] += (float) $p->price;
+        }
+        $sections = array_values($sections);
+        usort($sections, function ($a, $b) {
+            return [$b['now'], $b['prev']] <=> [$a['now'], $a['prev']];
+        });
+
+        // Labels printed = put out. Same bad-price guard as the shift summary.
+        foreach (DB::table('activity_log')->where('description', 'labels_printed')->where('business_id', $businessId)
+            ->where('causer_id', $uid)->whereBetween('created_at', [$d14, $now])->get(['created_at', 'properties']) as $r) {
+            $d = json_decode($r->properties, true) ?: [];
+            $qty = (int) ($d['qty'] ?? 0);
+            $val = (float) ($d['value'] ?? 0);
+            $k = $wk($r->created_at);
+            $w[$k]['put_out'] += $qty;
+            $w[$k]['put_out_value'] += $val > 100000 * max(1, $qty) ? 0 : $val;
+        }
+
+        // Items they priced (any time) that sold in each week, returns off.
+        $net = '(tsl.quantity - COALESCE(tsl.quantity_returned, 0))';
+        foreach (DB::table('transaction_sell_lines as tsl')->join('transactions as t', 't.id', '=', 'tsl.transaction_id')
+            ->join('products as p', 'p.id', '=', 'tsl.product_id')
+            ->where('t.business_id', $businessId)->where('t.type', 'sell')->where('t.status', 'final')
+            ->whereBetween('t.transaction_date', [$d14, $now])->where('p.created_by', $uid)
+            ->selectRaw("CASE WHEN t.transaction_date >= ? THEN 'now' ELSE 'prev' END as wk, SUM($net) as units, SUM($net * tsl.unit_price_inc_tax) as amt", [$d7])
+            ->groupBy('wk')->get() as $r) {
+            $w[$r->wk]['sold_theirs'] = (int) round((float) $r->units);
+            $w[$r->wk]['sold_theirs_amt'] = (float) $r->amt;
+        }
+
+        if (Schema::hasTable('buy_customer_offers')) {
+            foreach (DB::table('buy_customer_offers')->where('business_id', $businessId)->where('created_by', $uid)
+                ->where('status', 'accepted')->whereBetween('accepted_at', [$d14, $now])
+                ->get(['accepted_at', 'payout_type', 'final_offer_cash', 'final_offer_credit']) as $r) {
+                $k = $wk($r->accepted_at);
+                $w[$k]['buys']++;
+                $w[$k]['buys_paid'] += (float) ($r->payout_type === 'store_credit' ? $r->final_offer_credit : $r->final_offer_cash);
+            }
+        }
+        foreach (DB::table('contacts')->where('business_id', $businessId)->where('created_by', $uid)
+            ->whereIn('type', ['customer', 'both'])->whereBetween('created_at', [$d14, $now])->pluck('created_at') as $t) {
+            $w[$wk($t)]['customers']++;
+        }
+        if (Schema::hasTable('weekly_tasks')) {
+            foreach (DB::table('weekly_tasks')->where('business_id', $businessId)->where('completed_by', $uid)
+                ->where('status', 'complete')->whereBetween('completed_at', [$d14, $now])->pluck('completed_at') as $t) {
+                $w[$wk($t)]['tasks']++;
+            }
+        }
+        foreach ($w as &$x) {
+            foreach ($x as &$v) {
+                $v = is_float($v) ? round($v, 2) : $v;
+            }
+            unset($v);
+        }
+        unset($x);
+
+        return $w + ['sections' => $sections, 'shifts' => array_reverse($rows), 'notes' => $this->shiftNotesFor($businessId, $uid, $d14, $d7),
+            'from' => date('m/d/y', strtotime($d7)), 'prev_from' => date('m/d/y', strtotime($d14))];
+    }
+
+    /**
+     * What they wrote at the end of their shifts (the #shift-notes posts),
+     * newest first. Read from the saved copies in storage/app/shift-notes:
+     * register-<register id>-*.json (close register) and endshift-<user
+     * id>-*.json (End Shift).
+     */
+    private function shiftNotesFor($businessId, $uid, $from, $weekFrom)
+    {
+        $files = [];
+        $registerIds = [];
+        for ($i = 0; $i <= 14; $i++) {
+            foreach (glob(storage_path('app/shift-notes/' . date('Y-m-d', strtotime('-' . $i . ' days'))) . '/*.json') ?: [] as $f) {
+                if (preg_match('/^(register|endshift)-(\d+)-/', basename($f), $m)) {
+                    $files[] = [$f, $m[1], (int) $m[2]];
+                    if ($m[1] === 'register') {
+                        $registerIds[] = (int) $m[2];
+                    }
+                }
+            }
+        }
+        $theirs = $registerIds ? DB::table('cash_registers')->where('business_id', $businessId)->where('user_id', $uid)
+            ->whereIn('id', $registerIds)->pluck('id')->map(function ($id) { return (int) $id; })->all() : [];
+        $out = [];
+        foreach ($files as $f) {
+            if ($f[1] === 'register' ? !in_array($f[2], $theirs, true) : $f[2] !== (int) $uid) {
+                continue;
+            }
+            $d = json_decode((string) @file_get_contents($f[0]), true);
+            $note = trim((string) ($d['note'] ?? ''));
+            $at = (string) ($d['shift_end'] ?? '');
+            if ($note === '' || $at < $from) {
+                continue;
+            }
+            $out[$at . '|' . $note] = ['at' => $at, 'date' => date('D m/d/y', strtotime($at)), 'week' => $at >= $weekFrom ? 'now' : 'prev', 'text' => mb_substr($note, 0, 1500)];
+        }
+        krsort($out);
+        return array_values($out);
+    }
+
+    /**
+     * What this person typed in #hollywood, #pico and #shipping in the last
+     * 14 days, through the website's Slack bot. Loaded after the numbers so a
+     * slow Slack never holds the form up.
+     */
+    public function slackPosts(Request $request)
+    {
+        $this->guard();
+        $businessId = $request->session()->get('user.business_id') ?: auth()->user()->business_id;
+        $uid = (int) $request->input('employee_id');
+        if (!DB::table('users')->where('business_id', $businessId)->where('id', $uid)->exists()) {
+            return response()->json(['error' => 'Unknown employee'], 404);
+        }
+        $slackId = \App\Services\TimeClockService::slackIds((int) $businessId)[$uid] ?? '';
+        if ($slackId === '') {
+            return response()->json(['status' => 'no_id', 'posts' => []]);
+        }
+        $resp = app(WebsiteOrdersController::class)->bridgeGet('/erp/slack-user-posts?user=' . urlencode($slackId), 20);
+        if (($resp['success'] ?? false) !== true) {
+            \Log::warning('Check-in Slack posts failed: ' . ($resp['error'] ?? $resp['message'] ?? 'no answer'));
+            return response()->json(['status' => 'failed', 'posts' => []]);
+        }
+        $posts = array_map(function ($p) {
+            $t = strtotime((string) ($p['at'] ?? ''));
+            return ['date' => date('D m/d/y', $t), 'week' => $t >= strtotime('-7 days') ? 'now' : 'prev', 'channel' => (string) ($p['channel'] ?? ''),
+                'text' => (string) ($p['text'] ?? ''), 'files' => (int) ($p['files'] ?? 0), 'url' => (string) ($p['url'] ?? '')];
+        }, (array) ($resp['data'] ?? []));
+        return response()->json(['status' => 'ok', 'posts' => $posts]);
     }
 
     /** The store sections this person is on, with how each is doing and what it needs. */
