@@ -1,0 +1,52 @@
+# READ-ONLY: Record Store Day (11/27/26) sales bonus per person, and whether it was already paid.
+name: Diag RSD day bonus
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: RSD day bonus per person (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $b = (int) \DB::table('business_locations')->where('is_active', 1)->orderBy('id')->value('business_id');
+            $r = app(\App\Http\Controllers\ReportController::class);
+            $d = $r->buildDailyEarnings($b, '2026-11-26 00:00:00', '2026-11-29 23:59:59', null, true);
+            foreach ($d['days'] as $day => $rows) { foreach ($rows as $x) { echo "DAY ".$day." ".json_encode($x)."\n"; } }
+            $c = app(\App\Http\Controllers\ListingCommissionController::class);
+            $p = $c->periodSalesOwedByUser($b);
+            $n = \DB::table('users')->whereIn('id', array_keys($p['owed']))->pluck('first_name', 'id');
+            foreach ($p['owed'] as $u => $o) { echo "OWED ".$u." ".($n[$u] ?? '?')." ".$o." from ".$p['from'][$u]."\n"; }
+            PHP
+            echo "=== done ==="
