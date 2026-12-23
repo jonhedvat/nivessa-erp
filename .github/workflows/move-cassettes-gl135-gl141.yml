@@ -68,7 +68,7 @@ jobs:
             $file = $dir . '/move-cassettes-gl135-gl141.json';
             $mode = (string) getenv('MV_MODE'); $limit = (int) getenv('MV_LIMIT') ?: $MAX;
             $svc = new App\Services\DiscogsService(1);
-            $call = function ($fn) { for ($i = 0; $i < 10; $i++) { Cache::put('discogs-interactive-until', time() + 60, 120); usleep(1100000); $r = $fn(); $code = is_bool($r[0]) ? $r[1] : $r[0]; if ($code != 429) return $r; sleep(6); } return $r; };
+            $call = function ($fn) { for ($i = 0; $i < 10; $i++) { usleep(1100000); $r = $fn(); $code = is_bool($r[0]) ? $r[1] : $r[0]; if ($code != 429) return $r; sleep(6); } return $r; };
             $lidsOf = function ($pid) {
               $l = [];
               foreach (DB::table('variations')->where('product_id', $pid)->whereNull('deleted_at')->pluck('sub_sku') as $s) if (preg_match('/^DG-(\d+)$/', (string) $s, $m)) $l[] = $m[1];
