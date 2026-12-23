@@ -374,6 +374,19 @@ class ListingCommissionController extends Controller
             ->where('business_id', $businessId)->where('is_active', 1)
             ->orderBy('name')->pluck('name', 'id');
         $unpaidParties = $this->unpaidListeningParties($businessId, $partyLocations, $partyStart, $partyEnd);
+        // The banner counts only parties somebody is still owed for. Shares paid
+        // through "Record payment" carry the pay date, not the party's date, so
+        // those parties (and $0 ones: solo or under the check-in minimum) kept
+        // being announced as "not recorded" after they were settled.
+        $partyStillOwed = [];
+        foreach ($partyShares as $v) {
+            foreach ($v['parties'] as $pt) {
+                $partyStillOwed[$pt['date'] . '|' . $pt['store'] . '|' . $pt['event']] = true;
+            }
+        }
+        $unpaidParties = array_values(array_filter($unpaidParties, function ($u) use ($partyStillOwed) {
+            return isset($partyStillOwed[$u['date'] . '|' . (string) ($u['location_name'] ?: '') . '|' . (string) $u['name']]);
+        }));
         $__mark('unpaid_parties');
         $olderUnpaid = [];
         foreach ($this->unpaidListeningParties($businessId, $partyLocations,
