@@ -4,10 +4,10 @@
 {{-- The purchase opened by its own link (invoice import, buy history). The lists
      load purchase.show into a popup instead; that one has no page around it. --}}
 @section('content')
-<section class="content no-print">
+<div class="no-print" style="padding:15px 15px 0;">
     <a href="{{ action('PurchaseController@index') }}" class="btn btn-default"><i class="fa fa-arrow-left"></i> All purchases</a>
     <button type="button" class="btn btn-primary" onclick="window.print();"><i class="fa fa-print"></i> @lang('messages.print')</button>
-</section>
+</div>
 <section class="content">
     <div class="box box-solid purchase-page">
         <style>.purchase-page .modal-header .close { display: none; }</style>
