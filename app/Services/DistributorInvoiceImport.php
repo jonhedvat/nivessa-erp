@@ -945,7 +945,7 @@ class DistributorInvoiceImport
         $rows = $pool !== null ? $pool['artist'] : $base()->where(function ($q) use ($artist) {
             $q->where('p.artist', $artist)->orWhere('p.name', 'like', self::likeEscape($artist) . '%');
         })->limit(300)->get($cols);
-        $hits = [];
+        $exact = []; $hits = [];
         foreach ($rows as $r) {
             $name = (string) $r->product_name;
             $artistOk = self::titleKey($r->artist) === $aKey || stripos($name, $artist) === 0;
@@ -954,12 +954,24 @@ class DistributorInvoiceImport
             $parts = preg_split('/\s+-\s+/u', $name, 2);
             $nTitle = count($parts) === 2 ? $parts[1] : $name;
             $nKey = self::titleKey($nTitle);
-            if ($nKey === $tKey || ($nKey !== '' && strlen($tKey) >= 8 && strlen($nKey) >= 8
-                && (strpos($nKey, $tKey) === 0 || strpos($tKey, $nKey) === 0))) {
+            if ($nKey === $tKey) {
+                $exact[] = $r;
+            } elseif (self::titleExtends($nKey, $tKey)) {
                 $hits[] = $r;
             }
         }
-        return $pick($hits);
+        return $pick($exact ?: $hits);
+    }
+
+    // One title key is the other plus extra words ("Dopamine Riot" / "Dopamine
+    // Riot Remixes"). Not when the extra is only a number: "A Sillybration I"
+    // and "A Sillybration II", or "Vol 1" and "Vol 10", are different records.
+    public static function titleExtends($a, $b)
+    {
+        if (strlen($a) < 8 || strlen($b) < 8) return false;
+        if (strlen($a) > strlen($b)) { $t = $a; $a = $b; $b = $t; }
+        if (strpos($b, $a) !== 0) return false;
+        return !preg_match('/^(?:part|pt|no)?(?:\d{1,2}|[ivx]+)$/', substr($b, strlen($a)));
     }
 
     public static function normalizeDate($d)

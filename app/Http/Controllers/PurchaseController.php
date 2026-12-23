@@ -676,7 +676,8 @@ class PurchaseController extends Controller
 
         $statuses = $this->productUtil->orderStatuses();
 
-        return view('purchase.show')
+        // Popups load this by ajax; opened as a link it needs a full page.
+        return view(request()->ajax() ? 'purchase.show' : 'purchase.show_page')
                 ->with(compact('taxes', 'purchase', 'payment_methods', 'purchase_taxes', 'activities', 'statuses', 'purchase_order_nos', 'purchase_order_dates'));
     }
 
