@@ -403,6 +403,12 @@ class Kernel extends ConsoleKernel
             ->everyFiveMinutes()
             ->withoutOverlapping(5);
 
+        // nivessa.com gift cards used at the register: retry any the website
+        // couldn't be reached for when the sale was rung.
+        $schedule->command('giftcards:settle-online')
+            ->everyFiveMinutes()
+            ->withoutOverlapping(10);
+
         // Text RSVP guests the giveaway check-in link when an event starts
         // (SendEventCheckinTexts). Sends once per guest per event.
         $schedule->command('events:send-checkin-texts')

@@ -117,6 +117,7 @@ HTML,
 
 <h3>Check a card</h3>
 <p>Every card and its balance is at <a href="/gift-cards">Gift Cards</a>. Codes also work at checkout on nivessa.com.</p>
+<p>Gift cards bought on nivessa.com work at the register too. Type the code the same way; the ERP takes the money off the online card. Their balances are at <a href="/website-gift-cards">Website Gift Cards</a>. If it says the code is store credit, add the customer to the sale and use their store credit instead.</p>
 HTML,
             ],
             [

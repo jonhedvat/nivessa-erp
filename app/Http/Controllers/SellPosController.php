@@ -5879,6 +5879,16 @@ class SellPosController extends Controller
                     \Log::info('time clock pos ip note failed: ' . $e->getMessage());
                 }
 
+                // Paid with a nivessa.com gift card: the sale is committed, so
+                // take the money off the card on the website. If the website
+                // can't be reached, giftcards:settle-online retries it.
+                $gift_card_warning = '';
+                try {
+                    $gift_card_warning = \App\Services\OnlineGiftCards::settleSale((int) $transaction->id);
+                } catch (\Throwable $e) {
+                    \Log::warning('pos_online_gift_card_settle_failed: ' . $e->getMessage());
+                }
+
                 // Nivessa (real-time stock): the sale is committed, so push its
                 // stock changes to nivessa.com now — the storefront updates in
                 // seconds instead of on the website's nightly POS stock sync.
@@ -5938,6 +5948,9 @@ class SellPosController extends Controller
                         $receipt = $this->receiptContent($business_id, $input['location_id'], $transaction->id, null, false, true, $invoice_layout_id);
                     }
 
+                    if ($gift_card_warning !== '') {
+                        $msg .= ' ' . $gift_card_warning;
+                    }
                     $output = ['success' => 1, 'msg' => $msg, 'receipt' => $receipt ];
                     $output['transaction_id'] = $transaction->id ?? null;
                     // The default Walk-In Customer contact isn't a real customer —
@@ -9767,7 +9780,7 @@ class SellPosController extends Controller
     public function lookupGiftCard()
     {
         $business_id = request()->session()->get('user.business_id');
-        $card_number = request()->get('card_number');
+        $card_number = trim((string) request()->get('card_number'));
 
         if (empty($card_number)) {
             return response()->json([
@@ -9781,10 +9794,9 @@ class SellPosController extends Controller
             ->first();
 
         if (!$gift_card) {
-            return response()->json([
-                'success' => false,
-                'msg' => 'Gift card not found'
-            ]);
+            // Not sold in store: it may be a nivessa.com gift card, whose
+            // balance lives on the website (Sarah, 2026-12-23).
+            return response()->json(\App\Services\OnlineGiftCards::lookup($card_number));
         }
 
         if (!$gift_card->isValid()) {
@@ -10031,7 +10043,8 @@ class SellPosController extends Controller
                     ->lockForUpdate()
                     ->first();
                 if (!$card) {
-                    \Log::warning('pos_gift_card_payment_not_found', ['code' => $code, 'transaction_id' => $transaction->id]);
+                    // Online (nivessa.com) card: OnlineGiftCards::settleSale
+                    // takes the money off it once this sale is committed.
                     return;
                 }
                 $charge = min($amount, (float) $card->balance);
