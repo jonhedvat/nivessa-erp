@@ -240,15 +240,18 @@ function parseAlliance(rows) {
 // Title, unit price, qty, sum. Euro amounts with a decimal comma. A title too
 // long for its cell wraps onto the next row, which is added to the line above.
 // The same record on two lines (deejay splits them) is merged.
+// Since 12/2026 the layout is different: catalog # in its own column, then
+// "Artist – Title" (long dash), labels without colons, and the totals stacked
+// one per row ("Postage 90,84"). Both layouts are read here.
 const eur = s => parseFloat(String(s).replace(/\./g, '').replace(',', '.'));
 function parseVinylFuture(rows) {
     const header = {currency: 'EUR'}, items = [], totals = {};
     const lines = rows.map(rowText);
     const text = lines.join('\n');
     let m;
-    if ((m = text.match(/Invoice No\.?:\s*([0-9][0-9-]+)/))) header.invoice = m[1];
-    if ((m = text.match(/Date:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/))) header.date = `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
-    if ((m = text.match(/Currency:\s*([A-Z]{3})/))) header.currency = m[1];
+    if ((m = text.match(/Invoice No\.?:?\s*([0-9][0-9-]+)/))) header.invoice = m[1];
+    if ((m = text.match(/\bDate:?\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/))) header.date = `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+    if ((m = text.match(/Currency(?:\s*\/\s*Unit)?:?\s*([A-Z]{3})\b/))) header.currency = m[1];
     // Footer: one row of labels ("Quantity Postage: Fees: Net: VAT. 7%: ...
     // Total:"), the next row their values ("54 89,70 23,59 772,45 ...").
     const foot = {};
@@ -258,10 +261,13 @@ function parseVinylFuture(rows) {
         const vals = lines[fi + 1].trim().split(/\s+/);
         if (labels.length === vals.length) labels.forEach((k, i) => { foot[k] = vals[i]; });
     } else {
-        for (const k of ['Postage', 'Fees', 'Net', 'Total']) {
-            const r = text.match(new RegExp(k + ':\\s*([\\d.]*\\d,\\d{2})'));
+        // "Net 0 % 761,89" and "Total EUR 761,89" carry a rate / currency.
+        for (const [k, mid] of [['Postage', ''], ['Fees', ''], ['Net', '(?:\\s+\\d+\\s*%)?'], ['Total', '(?:\\s+[A-Z]{3})?']]) {
+            const r = text.match(new RegExp('\\b' + k + mid + ':?\\s*([\\d.]*\\d,\\d{2})'));
             if (r) foot[k] = r[1];
         }
+        const q = text.match(/\bQuantity:?\s+(\d+)$/m);
+        if (q) foot.Quantity = q[1];
     }
     header.postage = foot.Postage ? eur(foot.Postage) : 0;
     header.fees = foot.Fees ? eur(foot.Fees) : 0;
@@ -269,20 +275,29 @@ function parseVinylFuture(rows) {
     if (foot.Total) totals.amount = eur(foot.Total);
     if (foot.Quantity) totals.qty = +foot.Quantity;
     if (totals.net) totals.goods = Math.round((totals.net - header.postage - header.fees) * 100) / 100;
-    const ri = text.indexOf('Recipient'), di = text.indexOf('Description', ri);
+    const ri = text.search(/^Recipient\b/im), di = ri < 0 ? -1 : ri + text.slice(ri).search(/^Description\b/im);
     const rec = ri >= 0 ? text.slice(ri, di > ri ? di : ri + 400) : '';
     if (/\bPico\b/i.test(rec)) header.store = 'pico';
     else if (/Hollywood|Sunset|Cahuenga/i.test(rec)) header.store = 'hollywood';
 
     const LINE = /^(.+?)\s+(\d{1,4}(?:\.\d{3})*,\d{2})\s+(\d{1,4})\s+(\d{1,3}(?:\.\d{3})*,\d{2})$/;
     let inTable = false, last = null;
-    for (const line of lines) {
-        if (/^Description\b.*Unit Price.*Quantity.*Sum/.test(line)) { inTable = true; last = null; continue; }
+    for (let n = 0; n < lines.length; n++) {
+        const line = lines[n], row = rows[n];
+        if (/^Description\b.*Unit Price.*Quantity.*Sum/i.test(line)) { inTable = true; last = null; continue; }
         if (!inTable) continue;
-        if (/^(Quantity|note next page|Invoice No|Date:|Page:)/i.test(line)) { inTable = false; last = null; continue; }
+        if (/^(Quantity|note next page|Invoice No|Date:|Page:|deejay\.de GmbH|Tax-exempt)/i.test(line)) { inTable = false; last = null; continue; }
         const lm = line.match(LINE);
-        if (!lm) { if (last) last.raw += ' ' + line; continue; }
-        last = {raw: lm[1], unitPrice: eur(lm[2]), qty: +lm[3], lineTotal: eur(lm[4])};
+        if (!lm) {
+            // Only a row right under the line is its wrapped title.
+            if (last && row.y - last.y < 16) { last.raw += ' ' + line; last.y = row.y; }
+            continue;
+        }
+        // New layout: the catalog # is its own cell, with no " - " after it.
+        const cell = clean(row.parts[0].str).trim();
+        const rest = lm[1].slice(cell.length).trim();
+        const split = row.parts.length >= 5 && lm[1].startsWith(cell + ' ') && !/\s-$/.test(cell) && !/^-\s/.test(rest);
+        last = {raw: split ? cell + ' - ' + rest.replace(/\s+[–—]\s+/, '- ') : lm[1], y: row.y, unitPrice: eur(lm[2]), qty: +lm[3], lineTotal: eur(lm[4])};
         items.push(last);
     }
     const merged = [];
@@ -291,7 +306,7 @@ function parseVinylFuture(rows) {
         const cm = raw.match(/^(.+?)\s+-\s+(.+)$/);
         const catno = cm ? cm[1].trim() : '';
         const rest = cm ? cm[2] : raw;
-        const am = rest.match(/^(.+?)\s*-\s+(.+)$/);
+        const am = rest.match(/^(.+?)\s*[-–—]\s+(.+)$/);
         const artist = am ? am[1].trim() : '', title = am ? am[2].trim() : rest.trim();
         const dupe = merged.find(x => x.catno === catno && x.description === raw && x.unitPrice === it.unitPrice);
         if (dupe) { dupe.qty += it.qty; dupe.lineTotal = Math.round((dupe.lineTotal + it.lineTotal) * 100) / 100; continue; }
