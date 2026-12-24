@@ -35,16 +35,20 @@ class RegisterSearch
             $match .= ' or id = ?';
             $bind[] = (int) $term;
         }
+        // One table at a time: joined, MySQL walks all variations first (~1.5s).
         // Nearly every product is this business's, so a straight read beats its index.
-        $byProduct = DB::select("select v.id from (select id from products use index (primary)
-            where business_id = ? and is_inactive = 0 and not_for_selling = 0 and type != 'modifier' and ($match)) p
-            join variations v on v.product_id = p.id and v.deleted_at is null", $bind);
-        $bySku = DB::select("select v.id from variations v join products p on p.id = v.product_id
-            where v.sub_sku like ? and v.deleted_at is null
-            and p.business_id = ? and p.is_inactive = 0 and p.not_for_selling = 0 and p.type != 'modifier'", ['%' . $term . '%', $businessId]);
+        $products = array_column(DB::select("select id from products use index (primary)
+            where business_id = ? and is_inactive = 0 and not_for_selling = 0 and type != 'modifier' and ($match)", $bind), 'id');
         $ids = [];
-        foreach ($byProduct as $r) $ids[(int) $r->id] = true;
-        foreach ($bySku as $r) $ids[(int) $r->id] = true;
+        foreach (array_chunk($products, 5000) as $ch) {
+            foreach (DB::select('select id from variations where deleted_at is null and product_id in (' . implode(',', array_map('intval', $ch)) . ')') as $r) $ids[(int) $r->id] = true;
+        }
+        $bySku = array_diff(array_column(DB::select('select id from variations where sub_sku like ?', ['%' . $term . '%']), 'id'), array_keys($ids));
+        foreach (array_chunk($bySku, 5000) as $ch) {
+            foreach (DB::select("select v.id from variations v join products p on p.id = v.product_id
+                where v.id in (" . implode(',', array_map('intval', $ch)) . ") and v.deleted_at is null
+                and p.business_id = ? and p.is_inactive = 0 and p.not_for_selling = 0 and p.type != 'modifier'", [$businessId]) as $r) $ids[(int) $r->id] = true;
+        }
         return array_keys($ids);
     }
 
