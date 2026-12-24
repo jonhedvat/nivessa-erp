@@ -810,7 +810,7 @@ $(document).ready(function() {
         menu.find('.pos-stock-link').remove();
         $('<li class="pos-stock-link">').append(
             $('<a target="_blank" rel="noopener">').attr('href', '/stock-lookup?q=' + encodeURIComponent($.trim(term)))
-                .append($('<strong>').text('Do we have it?'), $('<span>').text('See our warehouse and other store inventory'))
+                .append($('<strong>').text('Do we have it in the warehouse? Other store(s)?'), $('<span>').text('Click to check'))
                 .on('click', function() { $('#search_product').autocomplete('close'); })
         ).appendTo(menu);
     }

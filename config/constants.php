@@ -33,7 +33,7 @@ return [
     'document_size_limit' => '5000000', //in Bytes,
     'image_size_limit' => '5000000', //in Bytes
 
-    'asset_version' => 930,
+    'asset_version' => 931,
 
     // Where customers send Zelle / Venmo at the register (POS More menu).
     // Empty = the popup says to ask Sarah or Jon.
