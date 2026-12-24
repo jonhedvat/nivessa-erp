@@ -244,6 +244,10 @@
 				.pos-format-tag.pos-format-video       { color: #991b1b; background: #fee2e2; border: 1px solid #fca5a5; }
 				.pos-format-tag.pos-format-other       { color: #374151; background: #e5e7eb; border: 1px solid #cbd5e1; }
 
+				.pos-row-title { display: block; font-weight: 700; font-size: 15px; }
+				.pos-row-artist { display: block; font-size: 14px; }
+				.pos-row-title + .pos-format-tag, .pos-row-artist + .pos-format-tag, .pos-row-title + .pos-section-tag, .pos-row-artist + .pos-section-tag { margin-left: 0; }
+
 				/* "Nivessa Stores Nearby" rows under this store's search results. */
 				.pos-nearby-bar { position: sticky; top: 0; bottom: 0; z-index: 1; padding: 8px 10px; background: #1F1B16; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
 				.pos-nearby-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 10px; border-bottom: 1px solid #E6DCCF; background: #FAF6EE; cursor: default; }

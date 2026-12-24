@@ -744,12 +744,15 @@ $(document).ready(function() {
         }, 1200);
     }
 
-    // Artist - Title plus the format and section tags, for one search row.
+    // Title, then artist on its own line, then the format and section tags,
+    // for one search row (Sarah 2026-12-24).
     function pos_search_display_name(item) {
-            // Format: Artist - Title (or just Title if no artist)
-            var displayName = item.name;
-            if (item.artist && item.artist.trim() !== '') {
-                displayName = item.artist + ' - ' + item.name;
+            var esc = function(t) { return $('<div>').text(t || '').html(); };
+            var title = item.show_title || item.name;
+            var artist = $.trim(item.show_artist || item.artist || '');
+            var displayName = '<span class="pos-row-title">' + esc(title) + '</span>';
+            if (artist !== '') {
+                displayName += '<span class="pos-row-artist">Artist: ' + esc(artist) + '</span>';
             }
             // Append format (LP, CD, Cassette, etc.) if present;
             // fall back to top-level category (Sealed Vinyl / Used CD / Cassettes / etc.)
@@ -871,7 +874,8 @@ $(document).ready(function() {
                             location_id: $('input#location_id').val(),
                             term: request.term,
                             not_for_selling: 0,
-                            search_fields: search_fields
+                            search_fields: search_fields,
+                            split: 1
                         },
                         response
                     );

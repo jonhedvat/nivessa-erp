@@ -20,6 +20,12 @@
 .sl-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .sl-title { font-weight: 600; color: #1F1B16; }
 .sl-artist { font-size: 15px; }
+.sl-tags { margin: 4px 0 2px; }
+.sl-tag { display: inline-block; font-size: 13px; font-weight: 700; color: #fff; border-radius: 4px; padding: 2px 8px; margin: 0 6px 4px 0; }
+.sl-tag-hw { background: #b91c1c; }
+.sl-tag-pico { background: #1d4ed8; }
+.sl-tag-dg { background: #1F1B16; }
+.sl-tag-listed { background: #fff; color: #1F1B16; box-shadow: inset 0 0 0 1px #1F1B16; }
 .sl-meta { font-size: 13px; color: #6B6155; margin-top: 2px; }
 .sl-note { color: #6B6155; font-size: 13px; margin-top: 10px; }
 </style>
@@ -38,12 +44,18 @@
     function num(n) { return n > 0 ? '<span class="sl-num">' + n + '</span>' : '<span class="sl-zero">0</span>'; }
     function money(n) { return n > 0 ? '$' + (n % 1 ? n.toFixed(2) : n) : ''; }
     function row(l, i) {
-        var inStock = l.hw + l.pico > 0;
+        var inStock = l.hw + l.pico + l.discogs > 0, tags = '';
+        function tag(cls, t) { tags += '<span class="sl-tag sl-tag-' + cls + '">' + esc(t) + '</span>'; }
+        if (l.hw > 0) tag('hw', 'Hollywood: ' + l.hw);
+        if (l.pico > 0) tag('pico', 'Pico: ' + l.pico);
+        if (l.discogs > 0) tag('dg', (l.hw + l.pico > 0 ? 'On Discogs' : 'Only on Discogs') + ' · ' + (l.discogs_location ? 'Location: ' + l.discogs_location : 'no location recorded'));
+        else if (l.listed && inStock) tag('listed', 'Also listed on Discogs');
         var meta = [[l.category, l.subcategory].filter(Boolean).join(' > '), l.format ? 'Format: ' + l.format : '', l.bin ? 'Bin: ' + l.bin : '', l.sku ? 'SKU: ' + l.sku : ''].filter(Boolean);
         return '<tr class="' + (inStock ? '' : 'sl-out') + '" data-g="' + i + '"><td><div class="sl-item"><div class="sl-photo" data-id="' + l.id + '" data-erp="' + esc(l.image) + '"></div><div>'
             + '<a class="sl-title" href="/products/' + l.id + '/edit" target="_blank">' + esc(l.name) + '</a>'
-            + (l.artist ? '<div class="sl-artist">' + esc(l.artist) + '</div>' : '')
-            + '<div class="sl-meta">' + meta.map(esc).join('<br>') + '</div></div></div></td><td>' + num(l.hw) + '</td><td>' + num(l.pico) + '</td><td>' + money(l.price) + '</td></tr>';
+            + (l.artist ? '<div class="sl-artist">Artist: ' + esc(l.artist) + '</div>' : '')
+            + (tags ? '<div class="sl-tags">' + tags + '</div>' : '')
+            + '<div class="sl-meta">' + meta.map(esc).join('<br>') + '</div></div></div></td><td>' + num(l.hw) + '</td><td>' + num(l.pico) + '</td><td>' + num(l.discogs) + '</td><td>' + money(l.price) + '</td></tr>';
     }
     // First photo that loads wins; if none do, the box stays blank.
     function show(box, urls) {
@@ -77,11 +89,11 @@
         fetch('/stock-lookup/data?q=' + encodeURIComponent(v), { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
             if (mine !== seq) return;
             if (!j.groups.length) { out.innerHTML = '<div class="sl-note">Nothing found.</div>'; return; }
-            out.innerHTML = '<table class="sl-table"><thead><tr><th>Item</th><th>Hollywood</th><th>Pico</th><th>Price</th></tr></thead><tbody>'
+            out.innerHTML = '<table class="sl-table"><thead><tr><th>Item</th><th>Hollywood</th><th>Pico</th><th>Discogs</th><th>Price</th></tr></thead><tbody>'
                 + j.groups.map(function (g, i) {
-                    var gone = g.listings.filter(function (l) { return l.hw + l.pico <= 0; }).length;
+                    var gone = g.listings.filter(function (l) { return l.hw + l.pico + l.discogs <= 0; }).length;
                     return '<tr class="sl-group"><td>' + esc(g.format) + (gone ? '<div><button type="button" class="sl-more" data-i="' + i + '" data-n="' + gone + '">Show ' + gone + ' not in stock</button></div>' : '')
-                        + '</td><td>' + num(g.hw) + '</td><td>' + num(g.pico) + '</td><td></td></tr>' + g.listings.map(function (l) { return row(l, i); }).join('');
+                        + '</td><td>' + num(g.hw) + '</td><td>' + num(g.pico) + '</td><td>' + num(g.discogs) + '</td><td></td></tr>' + g.listings.map(function (l) { return row(l, i); }).join('');
                 }).join('') + '</tbody></table><div class="sl-note">Counts are what the ERP shows. The shaded line is the total for that format.'
                 + (j.listings >= 300 ? ' Too many matches to show them all, so add the artist or album.' : '') + '</div>';
             photos(mine);

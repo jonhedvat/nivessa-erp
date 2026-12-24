@@ -2762,6 +2762,9 @@ class ProductController extends Controller
 
             $result = $this->productUtil->filterProduct($business_id, $search_term, $location_id, $not_for_selling, $price_group_id, $product_types, $search_fields, $check_qty);
 
+            // Register search shows title and artist on their own lines.
+            if (request()->input('split')) \App\Services\ArtistTitle::fill($result, (int) $business_id);
+
             return json_encode($result);
         }
     }
