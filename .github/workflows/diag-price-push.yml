@@ -1,0 +1,56 @@
+# ERP price changes -> website + Discogs. Default is read-only: lints the files
+# and lists prices waiting to go out. lint_b64 = gzip+base64 PHP to syntax-check
+# on the runner before it is pushed. resend = product id whose current ERP price
+# is sent again (writes to Discogs and the website).
+name: Diag price push
+
+on:
+  workflow_dispatch:
+    inputs:
+      lint_b64:
+        required: false
+        default: ""
+      resend:
+        required: false
+        default: ""
+
+concurrency:
+  group: diag-price-push
+  cancel-in-progress: false
+
+jobs:
+  lint:
+    if: github.event.inputs.lint_b64 != ''
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          B: ${{ github.event.inputs.lint_b64 }}
+        run: |
+          mkdir l && cd l && printf '%s' "$B" | base64 -d | tar xz
+          php -v | head -1
+          find . -name '*.php' -print0 | xargs -0 -n1 php -l
+  diag:
+    if: github.event.inputs.lint_b64 == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          RESEND: ${{ github.event.inputs.resend }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: RESEND
+          script_stop: false
+          command_timeout: 3m
+          script: |
+            cd /www/playlist.nivessa.com/app
+            git log -1 --oneline
+            for f in app/Console/Commands/PushPriceChanges.php app/Services/DiscogsService.php app/Console/Kernel.php; do php -l "$f"; done
+            time php artisan nivessa:push-price-changes --dry
+            case "$RESEND" in ''|*[!0-9]*) ;; *) php artisan nivessa:push-price-changes --resend="$RESEND" ;; esac
+            grep -hE "Price change|NivessaStockNotifier Discogs" storage/logs/laravel*.log | tail -10
+            php artisan tinker --no-ansi <<'PHP'
+            if (Schema::hasTable('variation_price_sent')) echo 'SAVED ' . DB::table('variation_price_sent')->count() . ' MOJO ' . json_encode(DB::table('variation_price_sent')->where('variation_id', 178350)->first()) . "\n";
+            PHP
