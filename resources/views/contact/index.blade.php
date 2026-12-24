@@ -381,6 +381,12 @@ $(function () {
             }
         }, 250);
     });
+    // ?search= from the Search ERP box. Waits for the page to finish loading
+    // (a global script clears inputs on load).
+    var startSearch = new URLSearchParams(window.location.search).get('search');
+    if (startSearch) {
+        setTimeout(function () { $('#contact_hero_search').val(startSearch).trigger('input'); }, 700);
+    }
 
     // Import RSVP Contacts — pulls event RSVPs (+guests) into Customers,
     // linking existing customers by email/mobile or creating new ones.

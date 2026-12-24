@@ -8,6 +8,8 @@
 		<span class="logo-lg">{{ Session::get('business.name') }}</span>
 	</a>
 
+    @include('layouts.partials.erp-search')
+
     @php
         // Per-employee starred links. Rendered server-side so a user's pinned
         // pages show at the top of the sidebar on every page load. Stars are

@@ -2596,6 +2596,9 @@ Route::post('updateStock' , [\App\Http\Controllers\ProductController::class , 'u
 // In-ERP "Ask the ERP" help assistant (floating widget on every page).
 Route::middleware(['setData', 'auth', 'SetSessionData'])->group(function () {
     Route::post('help-assistant/message', 'HelpAssistantController@message')->name('help-assistant.message');
+    // Search ERP box (top of the sidebar).
+    Route::post('/erp-search/pick', 'ErpSearchController@pick')->middleware('throttle:120,1');
+    Route::post('/erp-search/guess', 'ErpSearchController@guess')->middleware('throttle:40,1');
     // Pull list Picked / Can't find / note saves: kept out of the AdminSidebarMenu group, which made each save take 10-18s.
     Route::post('/pull-lists/{slug}/save', 'PullListController@save')->where('slug', '[a-z0-9-]+');
 });

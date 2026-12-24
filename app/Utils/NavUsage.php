@@ -85,6 +85,22 @@ class NavUsage
         });
     }
 
+    // Days each page key was opened: by everyone (user-days) and by one person.
+    public static function visits($userId)
+    {
+        $all = [];
+        $mine = [];
+        foreach (self::window() as $hits) {
+            foreach ($hits as $key => $users) {
+                $all[$key] = ($all[$key] ?? 0) + count((array) $users);
+                if (in_array($userId, (array) $users)) {
+                    $mine[$key] = ($mine[$key] ?? 0) + 1;
+                }
+            }
+        }
+        return ['all' => $all, 'mine' => $mine];
+    }
+
     private static function score(array $keys, array $window)
     {
         $seen = [];

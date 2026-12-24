@@ -237,6 +237,8 @@
         launcher.style.display = 'inline-flex';
     }
 
+    // The Search ERP box hands questions over to this chat.
+    window.ErpHelpAsk = function (q) { openPanel(); send(q); };
     launcher.addEventListener('click', openPanel);
     closeBtn.addEventListener('click', closePanel);
     form.addEventListener('submit', function (e) { e.preventDefault(); send(); });
