@@ -1,0 +1,98 @@
+# Runs a real sealed section through scan, save, resume and Finished inside a database
+# transaction that is rolled back, with count files in a temp folder. No stock changes.
+name: Test sealed shelf count
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Count a sealed section, finish it, roll back
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/shelf-test.php <<'PHPEOF'
+            <?php
+            require 'vendor/autoload.php';
+            $app = require 'bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $tmp = sys_get_temp_dir() . '/shelf-test-' . getmypid(); mkdir($tmp . '/app', 0775, true);
+            foreach (glob(storage_path('app/reorder-1.json')) as $f) copy($f, $tmp . '/app/' . basename($f));
+            $app->useStoragePath($tmp); config(['filesystems.disks.local.root' => $tmp . '/app', 'session.driver' => 'array']);
+            $app->instance('path.storage', $tmp);
+            $loc = (int) DB::table('business_locations')->where('business_id', 1)->where('name', 'like', '%hollywood%')->value('id');
+            $stock = function ($sub) use ($loc) { return DB::table('products as p')->join('variation_location_details as v', 'v.product_id', '=', 'p.id')->join('categories as c', 'c.id', '=', 'p.category_id')->where('v.location_id', $loc)->where('p.business_id', 1)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)->where('p.sub_category_id', $sub)->where('c.name', 'like', '%vinyl%')->where('c.name', 'like', '%sealed%')->groupBy('p.id')->selectRaw('p.id, SUM(v.qty_available) q')->pluck('q', 'id')->all(); };
+            $pick = DB::table('products as p')->join('variation_location_details as v', 'v.product_id', '=', 'p.id')->join('categories as c', 'c.id', '=', 'p.category_id')->where('v.location_id', $loc)->where('p.business_id', 1)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)->where('p.sub_category_id', '>', 0)->where('c.name', 'like', '%vinyl%')->where('c.name', 'like', '%sealed%')->groupBy('p.sub_category_id')->selectRaw('p.sub_category_id s, COUNT(DISTINCT p.id) n, MAX(v.qty_available) m')->havingRaw('n BETWEEN 8 AND 60 AND m >= 2')->orderBy('n')->first();
+            $sub = (int) $pick->s; $bad = 0;
+            $ok = function ($n, $c, $x = '') use (&$bad) { echo ($c ? 'PASS ' : 'FAIL ') . $n . ' ' . (is_string($x) ? $x : json_encode($x)) . "\n"; if (!$c) $bad = 1; };
+            $before = $stock($sub);
+            DB::beginTransaction();
+            try {
+                // Nothing in this copy of the counts is recent, so every unscanned title is eligible.
+                $j = json_decode(file_get_contents($tmp . '/app/reorder-1.json'), true); foreach ($j['counts'] as $k => $c) $j['counts'][$k]['at'] = '2026-01-01 00:00:00'; file_put_contents($tmp . '/app/reorder-1.json', json_encode($j));
+                Auth::loginUsingId(1);
+                $s = app('session.store'); $s->put('user.business_id', 1);
+                $ctl = app(App\Http\Controllers\ShelfCountController::class);
+                $call = function ($m, $a) use ($ctl, $s, $loc, $sub) { $r = Illuminate\Http\Request::create('/x', 'POST', $a + ['location_id' => $loc, 'kind' => 'vinyl-new', 'sub' => $sub]); $r->setLaravelSession($s); app()->instance('request', $r); $x = $ctl->$m($r); return $x instanceof Illuminate\View\View ? $x : json_decode($x->getContent(), true); };
+                arsort($before); $ids = array_keys($before); $multi = $ids[0]; $full = $ids[count($ids) - 1];
+                echo "section $sub: " . count($ids) . " titles, " . array_sum($before) . " copies\n";
+                $ok('finish with nothing scanned is refused', empty($call('finish', ['rest' => 1, 'expect' => 999])['ok']));
+                $call('progress', ['product_id' => $multi, 'qty' => 1, 'base' => 0, 'client' => 'A']); $r = $call('progress', ['product_id' => $full, 'qty' => (int) $before[$full], 'base' => 0, 'client' => 'A']);
+                $ok('scan saved', $r['qty'] === (int) $before[$full], $r);
+                $ok('scanning changed no stock', $stock($sub) == $before);
+                $r = $call('finish', ['rest' => 0]); $ok('save, finish later removes nothing', $r['ok'] && $stock($sub) == $before, $r);
+                $v = $call('bin', []); $p = $v->getData()['pass']; $ok('page picks the count back up', count($p['items']) === 2, ['by' => $p['by']]);
+                $pv = $call('finish', ['rest' => 1, 'preview' => 1]); $ok('preview', $pv['ok'] && $pv['scanned'] === 2 && $pv['short_copies'] == $before[$multi] - 1, ['rest' => count($pv['rest']), 'recent' => $pv['recent'], 'arrived' => $pv['arrived'], 'short' => $pv['short_copies']]);
+                if (count($pv['rest']) > 0) $ok('list grew since shown: refused', !empty($call('finish', ['rest' => 1, 'expect' => count($pv['rest']) - 1])['changed']));
+                $n = 0; $took = 0; do { $r = $call('finish', ['rest' => 1, 'expect' => count($pv['rest'])]); $took += $r['took'] ?? 0; } while (!empty($r['more']) && ++$n < 30);
+                $ok('finish removes the unscanned', $r['ok'] && $took === count($pv['rest']), ['took' => $took, 'problems' => $r['problems'] ?? null]);
+                $after = $stock($sub); $left = array_diff_key($after, [$multi => 1, $full => 1]);
+                $ok('scanned titles kept at the scanned number', ($after[$multi] ?? 0) == 1 && ($after[$full] ?? 0) == $before[$full]);
+                $ok('only protected titles are left', count($left) === count($before) - 2 - count($pv['rest']), count($left));
+                $ok('undo record written', count(glob($tmp . '/app/admin-snapshots/shelf-count-*.json')) === 1);
+                $ok('count closed', empty($call('finish', ['rest' => 1, 'preview' => 1])['ok']));
+            } catch (\Throwable $e) { $bad = 1; echo 'FAIL ' . get_class($e) . ' ' . $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine() . "\n"; }
+            DB::rollBack();
+            $ok('rolled back, live stock unchanged', $stock($sub) == $before);
+            // Website was told about these titles mid-test; tell it again now that stock is back.
+            (new App\Services\NivessaStockNotifier())->push(array_map('intval', array_keys($before)));
+            echo $bad ? "RESULT: FAILED\n" : "RESULT: ALL PASS\n";
+            PHPEOF
+            cp /tmp/shelf-test.php ./shelf-test-tmp.php && php shelf-test-tmp.php; rm -f shelf-test-tmp.php /tmp/shelf-test.php
+            rm -rf /tmp/shelf-test-*
+
