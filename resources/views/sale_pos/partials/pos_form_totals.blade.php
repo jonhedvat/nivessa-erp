@@ -750,7 +750,7 @@
                     @foreach(['custom_pay_3' => 'Zelle', 'custom_pay_4' => 'Venmo'] as $p2p_key => $p2p_name)
                     @if(array_key_exists($p2p_key, $payment_types))
                     <li style="list-style:none;">
-                        <button type="button" class="btn btn-link pos-p2p-pay" data-method="{{ $p2p_key }}" data-name="{{ $p2p_name }}" title="Customer pays with {{ $p2p_name }}">
+                        <button type="button" class="btn btn-link pos-p2p-pay" data-method="{{ $p2p_key }}" data-name="{{ $p2p_name }}" data-pay-to="{{ config('constants.pos_pay_to.' . strtolower($p2p_name)) }}" title="Customer pays with {{ $p2p_name }}">
                             <i class="fas fa-mobile-alt" style="color:#5B21B6;"></i> <strong>{{ $p2p_name }}</strong>
                         </button>
                     </li>
@@ -1629,6 +1629,7 @@
                     p2pPay = { method: $(this).data('method'), name: $(this).data('name') };
                     $('.p2p-name').text(p2pPay.name);
                     $('#p2p_total').text(fmtMoney(readTotalDue()));
+                    $('#p2p_pay_to').text($(this).data('pay-to') || 'Ask Sarah or Jon');
                     $('#p2p_conf_hint').text(p2pPay.name === 'Venmo'
                         ? 'Open the payment in Venmo and copy the Transaction ID.'
                         : 'It is on the payment details in the bank app or the bank\'s Zelle email.');
@@ -1825,6 +1826,10 @@
                         <div class="cash-row">
                             <span class="cash-label">Customer sends</span>
                             <span class="cash-amt" id="p2p_total">$0.00</span>
+                        </div>
+                        <div class="cash-row">
+                            <span class="cash-label">Send to</span>
+                            <span id="p2p_pay_to" style="font-size:18px;font-weight:800;color:#1F1B16;text-align:right;"></span>
                         </div>
                         <div style="background:#FBEDEA;color:#8A3A2E;font-weight:700;border-radius:8px;padding:10px 12px;margin-bottom:14px;">
                             Wait until the money shows in Nivessa's <span class="p2p-name">Zelle</span> account. The customer's phone or a screenshot is not proof.

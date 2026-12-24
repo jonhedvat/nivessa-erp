@@ -35,6 +35,13 @@ return [
 
     'asset_version' => 929,
 
+    // Where customers send Zelle / Venmo at the register (POS More menu).
+    // Empty = the popup says to ask Sarah or Jon.
+    'pos_pay_to' => [
+        'zelle' => 'sarah@nivessa.com',
+        'venmo' => '',
+    ],
+
     // Locked reason list for issuing store credit from a customer account.
     // Cashiers must pick one (see ContactController@updateStoreCredit — reason
     // is required and validated against these keys). 'collection_purchase' is
