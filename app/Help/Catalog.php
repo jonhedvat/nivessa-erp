@@ -130,7 +130,7 @@ HTML,
                 'body_html' => <<<'HTML'
 <ol>
   <li>Ring up the items, then tap <strong>More</strong> &rarr; <strong>Zelle</strong> or <strong>Venmo</strong>.</li>
-  <li>Have the customer send the exact amount shown.</li>
+  <li>Have the customer send the exact amount shown (tax is already included). Zelle goes to <strong>732-996-3224</strong>, Venmo to <strong>@nivessa</strong>.</li>
   <li>Check that the money shows in Nivessa's Zelle or Venmo account. If you can't see the account, ask Sarah or Jon to check. The customer's phone or a screenshot is not proof.</li>
   <li>Type the name on the payment, the confirmation number, and who saw it arrive. Then tap <strong>Money received</strong>.</li>
 </ol>

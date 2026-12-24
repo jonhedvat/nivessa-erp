@@ -1824,7 +1824,7 @@
                     </div>
                     <div class="modal-body cash-prompt-body" style="text-align:left;">
                         <div class="cash-row">
-                            <span class="cash-label">Customer sends</span>
+                            <span class="cash-label">Customer sends (tax included)</span>
                             <span class="cash-amt" id="p2p_total">$0.00</span>
                         </div>
                         <div class="cash-row">

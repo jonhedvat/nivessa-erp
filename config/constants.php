@@ -38,8 +38,8 @@ return [
     // Where customers send Zelle / Venmo at the register (POS More menu).
     // Empty = the popup says to ask Sarah or Jon.
     'pos_pay_to' => [
-        'zelle' => 'sarah@nivessa.com',
-        'venmo' => '',
+        'zelle' => '732-996-3224',
+        'venmo' => '@nivessa',
     ],
 
     // Locked reason list for issuing store credit from a customer account.
