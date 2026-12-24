@@ -22,7 +22,8 @@ class ArtistTitle
         $n = 0;
         foreach ($rows as $r) {
             if (++$n > $max) break;
-            $name = trim((string) $r->name);
+            // Names pasted from Discogs have an invisible mark before the dash.
+            $name = trim((string) preg_replace('/[\x{200E}\x{200F}]/u', '', (string) $r->name)) ?: trim((string) $r->name);
             $artist = trim((string) $r->artist);
             if (preg_match('#^(n/?a|unknown|none|no artist)$#i', $artist)) $artist = '';
             $parts = self::parts($name);
