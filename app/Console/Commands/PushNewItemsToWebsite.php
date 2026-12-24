@@ -16,20 +16,28 @@ use Illuminate\Support\Facades\DB;
  *    their Discogs listing, which used to wait for the nightly scan.
  *
  * A small state file remembers what was already sent, so each addition goes
- * out once; a send the website did not accept is retried next minute.
+ * out once, plus one repeat 10 minutes later (the website works through what
+ * it accepted in memory, so a restart there can lose some; a repeat of
+ * something it has changes nothing). A send it did not accept is retried
+ * next minute.
  */
 class PushNewItemsToWebsite extends Command
 {
     protected $signature = 'nivessa:push-new-items {--dry : List what would be sent, send nothing} {--max=60}';
     protected $description = 'Send newly added products, stock and Discogs listings to nivessa.com.';
 
+    const REPEAT_AFTER = 600; // seconds
+
     public function handle()
     {
+        $now = time();
         $file = storage_path('app/nivessa-push-new.json');
         $state = is_file($file) ? json_decode((string) file_get_contents($file), true) : [];
         $state = is_array($state) ? $state : [];
         $sent = (array) ($state['products'] ?? []);
-        $sentListings = (array) ($state['listings'] ?? []);
+        $sentListings = array_map(function ($s) {
+            return is_array($s) ? $s : ['at' => (int) $s, 'n' => 1];
+        }, (array) ($state['listings'] ?? []));
         $since = now()->subDay()->toDateTimeString();
         $max = max(1, (int) $this->option('max'));
 
@@ -53,7 +61,8 @@ class PushNewItemsToWebsite extends Command
 
         $todo = [];
         foreach ($want as $id => $sig) {
-            if (($sent[$id]['sig'] ?? null) !== $sig) {
+            $s = $sent[$id] ?? null;
+            if (($s['sig'] ?? null) !== $sig || (($s['n'] ?? 1) < 2 && $s['at'] < $now - self::REPEAT_AFTER)) {
                 $todo[$id] = $sig;
             }
         }
@@ -70,7 +79,9 @@ class PushNewItemsToWebsite extends Command
                 ->orderBy('l.id')
                 ->get(['l.listing_id', 'p.name', 'p.artist', 'p.discogs_release_id', 'p.product_custom_field1', 'p.listing_location', 'c.name as category']);
             foreach ($rows as $l) {
-                if (isset($sentListings[$l->listing_id]) || count($listings) >= 20) {
+                $s = $sentListings[$l->listing_id] ?? null;
+                $done = $s && (($s['n'] ?? 1) >= 2 || ($s['at'] ?? 0) >= $now - self::REPEAT_AFTER);
+                if ($done || count($listings) >= 20) {
                     continue;
                 }
                 $img = trim((string) $l->product_custom_field1);
@@ -93,7 +104,7 @@ class PushNewItemsToWebsite extends Command
         }
 
         $notifier = new NivessaStockNotifier();
-        $now = time();
+        $restocked = array_keys(array_filter($todo, function ($sig, $id) use ($sent) { return $sig !== 'new' && ($sent[$id]['sig'] ?? null) !== $sig; }, ARRAY_FILTER_USE_BOTH));
         // Small groups: the website takes 5 or fewer straight away and queues
         // bigger batches one at a time.
         foreach (array_chunk($todo, count($todo) > 20 ? 50 : 5, true) as $chunk) {
@@ -101,12 +112,11 @@ class PushNewItemsToWebsite extends Command
                 break;
             }
             foreach ($chunk as $id => $sig) {
-                $sent[$id] = ['sig' => $sig, 'at' => $now];
+                $sent[$id] = ['sig' => $sig, 'at' => $now, 'n' => ($sent[$id]['sig'] ?? null) === $sig ? 2 : 1];
             }
         }
         // Restocks of older products: the plain stock push also gets past the
         // website's 48h "just sold online" guard. Kept to small batches.
-        $restocked = array_keys(array_filter($todo, function ($sig) { return $sig !== 'new'; }));
         if ($restocked && count($restocked) <= 10) {
             $old = DB::table('products')->whereIn('id', $restocked)->where('created_at', '<', $since)->pluck('id')->all();
             if ($old) {
@@ -115,13 +125,13 @@ class PushNewItemsToWebsite extends Command
         }
         if ($listings && $notifier->pushDiscogsListings($listings)) {
             foreach ($listings as $l) {
-                $sentListings[$l['listing_id']] = $now;
+                $sentListings[$l['listing_id']] = ['at' => $now, 'n' => isset($sentListings[$l['listing_id']]) ? 2 : 1];
             }
         }
 
         // Older than the look-back window can never match again.
         $sent = array_filter($sent, function ($s) use ($now) { return ($s['at'] ?? 0) > $now - 3 * 86400; });
-        $sentListings = array_filter($sentListings, function ($at) use ($now) { return $at > $now - 3 * 86400; });
+        $sentListings = array_filter($sentListings, function ($s) use ($now) { return ($s['at'] ?? 0) > $now - 3 * 86400; });
         file_put_contents($file, json_encode(['products' => $sent, 'listings' => $sentListings]), LOCK_EX);
         if ($todo || $listings) {
             $this->info('Sent ' . count($todo) . ' product(s), ' . count($listings) . ' Discogs listing(s).');
