@@ -354,7 +354,7 @@
         padding: 14px 20px; border: 0;
     }
     .pos-cashier-modal .modal-header .modal-title {
-        font-weight: 700; letter-spacing: .02em;
+        font-weight: 700; letter-spacing: .02em; color: #FAF6EE;
     }
     .pos-cashier-modal .modal-header .close {
         color: #FAF6EE; opacity: .8; text-shadow: none;
@@ -1635,8 +1635,8 @@
                     $('#p2p_sender, #p2p_conf, #p2p_seen_by').val('');
                     p2pRecalc();
                     $('#p2p_prompt_modal').modal('show');
-                    setTimeout(function () { $('#p2p_sender').trigger('focus'); }, 250);
                 });
+                $(document).on('shown.bs.modal', '#p2p_prompt_modal', function () { $('#p2p_sender').trigger('focus'); });
                 $(document).on('input change', '#p2p_sender, #p2p_conf, #p2p_seen_by', p2pRecalc);
                 $(document).on('keydown', '#p2p_sender, #p2p_conf, #p2p_seen_by', function (e) {
                     if (e.which === 13) { e.preventDefault(); p2pFinish(); }
