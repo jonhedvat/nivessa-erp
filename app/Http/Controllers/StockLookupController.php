@@ -109,7 +109,6 @@ class StockLookupController extends Controller
         if (!auth()->user()->can('product.view') && !auth()->user()->can('sell.create')) { abort(403); }
         $business_id = $request->session()->get('user.business_id');
         $term = trim((string) $request->query('term'));
-        $words = array_values(array_filter(explode(' ', $term), function ($w) { return $w !== ''; }));
         $stores = [];
         foreach (\DB::table('business_locations')->where('business_id', $business_id)->pluck('name', 'id') as $id => $name) {
             if ((int) $id === (int) $request->query('location_id')) continue;
@@ -119,27 +118,19 @@ class StockLookupController extends Controller
         }
         if (mb_strlen($term) < 2 || !$stores) return response()->json(['rows' => [], 'more' => false]);
 
-        // Same matching as the register's own search (ProductUtil::filterProduct).
-        $rows = \DB::table('variation_location_details as vld')
-            ->join('variations as v', function ($j) { $j->on('v.id', '=', 'vld.variation_id')->whereNull('v.deleted_at'); })
-            ->join('products as p', 'p.id', '=', 'v.product_id')
+        // Same matching as the register's own search.
+        $stock = \App\Services\RegisterSearch::stockAt((int) $business_id, $term, array_keys($stores), 31);
+        $info = \DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
             ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
             ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
-            ->whereIn('vld.location_id', array_keys($stores))->where('vld.qty_available', '>', 0)
-            ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('p.not_for_selling', 0)
-            ->where('p.type', '!=', 'modifier')->where('p.enable_stock', 1)
-            ->where(function ($q) use ($words, $term) {
-                $q->where(function ($all) use ($words) {
-                    foreach ($words as $w) {
-                        $all->where(function ($x) use ($w) {
-                            $x->where('p.name', 'like', '%' . $w . '%')->orWhere('p.artist', 'like', '%' . $w . '%');
-                        });
-                    }
-                })->orWhere('p.sku', 'like', '%' . $term . '%')->orWhere('v.sub_sku', 'like', '%' . $term . '%');
-                if (ctype_digit($term)) $q->orWhere('p.id', (int) $term);
-            })
-            ->orderByDesc('vld.qty_available')->limit(31)
-            ->get(['vld.location_id', 'vld.qty_available', 'p.name', 'p.artist', 'p.format', 'v.sub_sku', 'v.sell_price_inc_tax as price', 'c.name as category_name', 'sc.name as sub_category_name']);
+            ->whereIn('v.id', array_map(function ($s) { return $s->variation_id; }, $stock) ?: [0])
+            ->get(['v.id', 'p.name', 'p.artist', 'p.format', 'v.sub_sku', 'v.sell_price_inc_tax as price', 'c.name as category_name', 'sc.name as sub_category_name'])->keyBy('id');
+        $rows = collect($stock)->filter(function ($s) use ($info) { return isset($info[$s->variation_id]); })->map(function ($s) use ($info) {
+            $r = clone $info[$s->variation_id];
+            $r->location_id = $s->location_id;
+            $r->qty_available = $s->qty_available;
+            return $r;
+        })->values();
 
         \App\Services\ArtistTitle::fill($rows, $business_id);
         return response()->json([

@@ -1837,10 +1837,11 @@ class ProductUtil extends Util
      * Filters product as per the given inputs and return the details.
      *
      * @param string $search_type (like or exact)
+     * @param array|null $variation_ids fetch exactly these instead of matching $search_term
      *
      * @return object
      */
-    public function filterProduct($business_id, $search_term, $location_id = null, $not_for_selling = null, $price_group_id = null, $product_types = [], $search_fields = [], $check_qty = false, $search_type = 'like'){
+    public function filterProduct($business_id, $search_term, $location_id = null, $not_for_selling = null, $price_group_id = null, $product_types = [], $search_fields = [], $check_qty = false, $search_type = 'like', $variation_ids = null){
 
         $query = Product::join('variations', 'products.id', '=', 'variations.product_id')
                 ->active()
@@ -1891,8 +1892,11 @@ class ProductUtil extends Util
             $query->leftjoin('purchase_lines as pl', 'variations.id', '=', 'pl.variation_id');
         }
 
-        //Include search
-        if (!empty($search_term)) {
+        //Already matched (register search): just fetch these.
+        if (is_array($variation_ids)) {
+            $query->whereRaw('variations.id in (' . (implode(',', array_map('intval', $variation_ids)) ?: '0') . ')');
+        } elseif (!empty($search_term)) {
+            //Include search
 
             //Search with like condition
             if($search_type == 'like'){

@@ -795,15 +795,19 @@ $(document).ready(function() {
     }
 
     // "Nivessa Stores Nearby" (Sarah 2026-12-24): under this store's results,
-    // what the other store has in stock for the same search. Loaded on its own
-    // so it never slows down this store's results. Rows are look-only: they
+    // what the other store has in stock for the same search. Loaded only after
+    // this store's results are showing and typing has paused, so it never slows
+    // them down. Rows are look-only: they
     // can't be rung up here, so they are kept out of the menu's items.
     var pos_nearby = { seq: 0, term: '', data: null, local: null, toast: false };
 
     function pos_nearby_append(ul) {
         var d = pos_nearby.data;
         ul.find('.pos-nearby').remove();
-        if (!d || !d.rows.length) { return; }
+        if (!d || !d.rows.length) {
+            ul.append($('<li class="pos-nearby pos-nearby-bar">').text('Nivessa Stores Nearby: ' + (d ? (d.failed ? 'could not load' : 'none in stock') : 'looking...')));
+            return;
+        }
         var bar = $('<li class="pos-nearby pos-nearby-bar">').text('Nivessa Stores Nearby (' + d.rows.length + (d.more ? '+' : '') + ')');
         bar.on('click', function() {
             var first = ul.find('.pos-nearby-row')[0];
@@ -817,12 +821,9 @@ $(document).ready(function() {
         });
     }
 
-    // Runs when either list arrives; draws once both are in.
     function pos_nearby_show() {
         var ac = $('#search_product').autocomplete('instance');
-        if (pos_nearby.data === null || pos_nearby.local === null) { return; }
         if (pos_nearby.local > 0) {
-            // Closed menu = already picked, scanned or dismissed: leave it closed.
             if (ac.menu.element.is(':visible')) { pos_nearby_append(ac.menu.element); }
         } else if (pos_nearby.data.rows.length) {
             // Only while that same search is still in the box.
@@ -836,19 +837,34 @@ $(document).ready(function() {
         pos_nearby.toast = false;
     }
 
-    function pos_nearby_load(term) {
-        var mine = ++pos_nearby.seq;
+    // A new search: forget the last one.
+    function pos_nearby_reset(term) {
+        clearTimeout(pos_nearby.timer);
+        pos_nearby.seq++;
         pos_nearby.term = term;
         pos_nearby.data = null;
         pos_nearby.local = null;
         pos_nearby.toast = false;
-        $.getJSON('/stock-lookup/nearby', { term: term, location_id: $('input#location_id').val() })
-            .then(function(j) { return j; }, function() { return $.Deferred().resolve({ rows: [], more: false }); })
-            .then(function(j) {
-                if (mine !== pos_nearby.seq) { return; }
-                pos_nearby.data = j;
-                pos_nearby_show();
-            });
+    }
+
+    // This store's results are in. Closed list with results = already picked or scanned.
+    function pos_nearby_load(local_count) {
+        var mine = pos_nearby.seq, menu = $('#search_product').autocomplete('instance').menu.element;
+        pos_nearby.local = local_count;
+        if (local_count > 0) {
+            if (!menu.is(':visible')) { return; }
+            pos_nearby_append(menu);
+        }
+        pos_nearby.timer = setTimeout(function() {
+            if (local_count > 0 && !menu.is(':visible')) { return; }
+            $.getJSON('/stock-lookup/nearby', { term: pos_nearby.term, location_id: $('input#location_id').val() })
+                .then(function(j) { return j; }, function() { return $.Deferred().resolve({ rows: [], more: false, failed: true }); })
+                .then(function(j) {
+                    if (mine !== pos_nearby.seq) { return; }
+                    pos_nearby.data = j;
+                    pos_nearby_show();
+                });
+        }, 300);
     }
 
     if ($('#search_product').length) {
@@ -866,7 +882,7 @@ $(document).ready(function() {
                     if ($('#price_group').length > 0) {
                         price_group = $('#price_group').val();
                     }
-                    pos_nearby_load(request.term);
+                    pos_nearby_reset(request.term);
                     $.getJSON(
                         '/products/list',
                         {
@@ -890,8 +906,7 @@ $(document).ready(function() {
                     var nearby_seq = pos_nearby.seq, local_count = ui.content.length;
                     setTimeout(function() {
                         if (nearby_seq !== pos_nearby.seq) { return; }
-                        pos_nearby.local = local_count;
-                        pos_nearby_show();
+                        pos_nearby_load(local_count);
                     }, 0);
 
                     if (ui.content.length == 1) {

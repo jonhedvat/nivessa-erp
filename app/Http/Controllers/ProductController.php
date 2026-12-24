@@ -2760,7 +2760,15 @@ class ProductController extends Controller
             }
             $search_fields[] = 'artist';
 
-            $result = $this->productUtil->filterProduct($business_id, $search_term, $location_id, $not_for_selling, $price_group_id, $product_types, $search_fields, $check_qty);
+            // Register search (split=1) by title / artist / SKU: fast matching.
+            $variation_ids = null;
+            if (request()->input('split') && $location_id && trim($search_term) !== '' && $not_for_selling !== null && !(int) $not_for_selling
+                && in_array('name', $search_fields) && in_array('sku', $search_fields)
+                && !array_diff($search_fields, ['name', 'sku', 'sub_sku', 'artist'])) {
+                $variation_ids = \App\Services\RegisterSearch::forStore((int) $business_id, trim($search_term), (int) $location_id);
+            }
+
+            $result = $this->productUtil->filterProduct($business_id, $search_term, $location_id, $not_for_selling, $price_group_id, $product_types, $search_fields, $check_qty, 'like', $variation_ids);
 
             // Register search shows title and artist on their own lines.
             if (request()->input('split')) \App\Services\ArtistTitle::fill($result, (int) $business_id);

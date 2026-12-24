@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Fast matching for the register's product search (Sarah 2026-12-24: "its
+ * taking much longer now"). Finds the matching ids first from products and
+ * variations alone (~0.3s), so stock, categories and prices are only looked up
+ * for what is shown. Joining everything before matching took ~1.4s per search.
+ *
+ * Same matches as ProductUtil::filterProduct with name + sku + artist: every
+ * word in the title or artist, or the whole term in a SKU, or the product id.
+ */
+class RegisterSearch
+{
+    /** Most rows the register shows for one search; in stock first. */
+    const LIMIT = 200;
+
+    /** Variation ids of active, for-sale products matching the term. */
+    public static function variationIds(int $businessId, string $term): array
+    {
+        $words = array_values(array_filter(explode(' ', $term), function ($w) { return $w !== ''; }));
+        if (!$words) return [];
+        $sql = [];
+        $bind = [$businessId];
+        foreach ($words as $w) {
+            $sql[] = '(name like ? or artist like ?)';
+            array_push($bind, '%' . $w . '%', '%' . $w . '%');
+        }
+        $match = '(' . implode(' and ', $sql) . ') or artist like ? or sku like ?';
+        array_push($bind, '%' . $term . '%', '%' . $term . '%');
+        if (ctype_digit($term)) {
+            $match .= ' or id = ?';
+            $bind[] = (int) $term;
+        }
+        // Nearly every product is this business's, so a straight read beats its index.
+        $byProduct = DB::select("select v.id from (select id from products use index (primary)
+            where business_id = ? and is_inactive = 0 and not_for_selling = 0 and type != 'modifier' and ($match)) p
+            join variations v on v.product_id = p.id and v.deleted_at is null", $bind);
+        $bySku = DB::select("select v.id from variations v join products p on p.id = v.product_id
+            where v.sub_sku like ? and v.deleted_at is null
+            and p.business_id = ? and p.is_inactive = 0 and p.not_for_selling = 0 and p.type != 'modifier'", ['%' . $term . '%', $businessId]);
+        $ids = [];
+        foreach ($byProduct as $r) $ids[(int) $r->id] = true;
+        foreach ($bySku as $r) $ids[(int) $r->id] = true;
+        return array_keys($ids);
+    }
+
+    /** The ids to show at one store: all of them, or for a broad search the best LIMIT. */
+    public static function forStore(int $businessId, string $term, int $locationId): array
+    {
+        $ids = self::variationIds($businessId, $term);
+        if (count($ids) <= self::LIMIT) return $ids;
+        $match = array_flip($ids);
+        $keep = [];
+        // An exact SKU or product id always stays.
+        foreach (DB::table('variations')->where('sub_sku', $term)->pluck('id') as $id) if (isset($match[$id])) $keep[(int) $id] = true;
+        if (ctype_digit($term)) foreach (DB::table('variations')->where('product_id', (int) $term)->pluck('id') as $id) if (isset($match[$id])) $keep[(int) $id] = true;
+        foreach (self::inStock([$locationId]) as $r) {
+            if (count($keep) >= self::LIMIT) break;
+            if (isset($match[$r->variation_id])) $keep[(int) $r->variation_id] = true;
+        }
+        if (count($keep) < self::LIMIT) {
+            foreach (DB::table('product_locations as pl')->join('variations as v', 'v.product_id', '=', 'pl.product_id')
+                ->where('pl.location_id', $locationId)->pluck('v.id') as $id) {
+                if (count($keep) >= self::LIMIT) break;
+                if (isset($match[$id])) $keep[(int) $id] = true;
+            }
+        }
+        return array_keys($keep);
+    }
+
+    /** Matching stock at the given stores, most copies first: rows of variation_id, location_id, qty_available. */
+    public static function stockAt(int $businessId, string $term, array $locationIds, int $limit): array
+    {
+        $match = array_flip(self::variationIds($businessId, $term));
+        if (!$match) return [];
+        $out = [];
+        foreach (self::inStock($locationIds) as $r) {
+            if (!isset($match[$r->variation_id])) continue;
+            $out[] = $r;
+            if (count($out) >= $limit) break;
+        }
+        return $out;
+    }
+
+    protected static function inStock(array $locationIds)
+    {
+        return DB::table('variation_location_details')->whereIn('location_id', $locationIds)->where('qty_available', '>', 0)
+            ->orderByDesc('qty_available')->get(['variation_id', 'location_id', 'qty_available']);
+    }
+}
