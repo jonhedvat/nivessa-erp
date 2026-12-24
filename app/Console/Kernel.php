@@ -114,6 +114,9 @@ class Kernel extends ConsoleKernel
         // Anything added in the ERP goes live on nivessa.com within about a minute (Sarah 12/24).
         $schedule->command('nivessa:push-new-items')->everyMinute()->withoutOverlapping(10);
 
+        // A price changed in the ERP updates nivessa.com and our Discogs listing (Sarah 12/24).
+        $schedule->command('nivessa:push-price-changes')->everyMinute()->withoutOverlapping(10);
+
         // Discogs buyer messages + website contact messages into the Hub.
         $schedule->call(function () {
             \App\Services\HubImportService::discogs();

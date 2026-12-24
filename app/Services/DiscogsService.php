@@ -564,6 +564,12 @@ class DiscogsService
         return $this->editListingKeepingRest($listingId, $listing, ['status' => $status]);
     }
 
+    /** Change only a listing's price (Sarah 12/24, ERP price edits). Returns [ok, http code, body]. */
+    public function setListingPrice($listingId, array $listing, float $price)
+    {
+        return $this->editListingKeepingRest($listingId, $listing, ['price' => $price]);
+    }
+
     protected function editListingKeepingRest($listingId, array $listing, array $change)
     {
         $body = [
