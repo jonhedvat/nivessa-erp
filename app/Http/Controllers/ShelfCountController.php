@@ -125,6 +125,28 @@ class ShelfCountController extends Controller
     }
 
     /**
+     * Which of these are used items no store has ever counted (Sarah 12/23).
+     * Used = the category name says so (Vinyl - Used, CD - Used...).
+     * Returns [product id => true].
+     */
+    protected function neverCountedUsed(int $business_id, array $ids): array
+    {
+        if (!$ids) return [];
+        $ever = [];
+        foreach (app(ReorderService::class)->loadState($business_id)['counts'] as $key => $c) {
+            $ever[(int) (explode(':', $key)[1] ?? 0)] = true;
+        }
+        $out = [];
+        foreach (array_chunk($ids, 2000) as $ch) {
+            foreach (\DB::table('products as p')->join('categories as c', 'c.id', '=', 'p.category_id')->whereIn('p.id', $ch)
+                ->whereRaw('LOWER(c.name) LIKE ?', ['%used%'])->pluck('p.id') as $pid) {
+                if (!isset($ever[(int) $pid])) $out[(int) $pid] = true;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * What can be counted: the 4 music kinds plus every other top-level
      * category (Books, VHS, DVD, Blu-ray, Video Games, Magazines, Audio Gear,
      * Pokemon, Sports Cards, T-shirts, Toys, Drinks, Posters...; Sarah 10/14).
@@ -399,15 +421,17 @@ class ShelfCountController extends Controller
         $vinylCats = \DB::table('categories')->where('business_id', $business_id)->whereNull('deleted_at')->where('parent_id', 0)
             ->whereIn('name', ['Vinyl - Used', 'Vinyl - Sealed', 'Used Vinyl', 'Sealed Vinyl'])->pluck('id')->map(function ($x) { return (int) $x; })->values()->all();
         $neverSold = $this->neverSoldArtists($business_id, $loc, $items->pluck('artist')->all());
+        $never = $this->neverCountedUsed($business_id, $items->pluck('id')->map(function ($x) { return (int) $x; })->all());
         return view('report.shelf_count_bin', ['locations' => $locations, 'loc' => $loc, 'kind' => $kind, 'kindLabel' => $labels[$kind],
             'name' => $name, 'sub' => $sub, 'genres' => (object) $genres, 'vinylCats' => $vinylCats,
             // Wrong photo on posters searches posterswholesale.com (Jon 12/10).
             'posterCats' => \DB::table('categories')->where('business_id', $business_id)->whereNull('deleted_at')->where('parent_id', 0)
                 ->where('name', 'like', '%poster%')->pluck('id')->map(function ($x) { return (int) $x; })->values()->all(),
-            'items' => $items->map(function ($i) use ($counted, $sp, $neverSold, $dg) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'bin' => (string) ($i->bin_position ?? ''), 'erp' => (float) $i->qty, 'cat' => (int) $i->category_id, 'cnt' => self::prevCount($counted[(int) $i->id] ?? null),
+            'items' => $items->map(function ($i) use ($counted, $sp, $neverSold, $dg, $never) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'bin' => (string) ($i->bin_position ?? ''), 'erp' => (float) $i->qty, 'cat' => (int) $i->category_id, 'cnt' => self::prevCount($counted[(int) $i->id] ?? null),
                 // Artist has never sold at this store (Jon 12/8).
                 'nosold' => isset($neverSold[mb_strtolower(trim((string) $i->artist))]),
                 'dg' => $dg[(int) $i->id] ?? null,
+                'never' => isset($never[(int) $i->id]),
                 // Days in store (Jon 11/16): same listed date the Markdowns page ages from.
                 'days' => $i->listed_at ? (int) \Carbon::parse($i->listed_at)->diffInDays(now()) : null]; })->values(),
             'binKey' => $kind . '|' . $sub, 'binLabel' => $labels[$kind] . ' / ' . $name, 'dueDays' => self::DUE_DAYS,
@@ -1421,7 +1445,9 @@ class ShelfCountController extends Controller
             $qty = \DB::table('variation_location_details')->where('location_id', $loc)->whereIn('product_id', $rows->pluck('id')->all())
                 ->groupBy('product_id')->select('product_id', \DB::raw('SUM(qty_available) as q'))->pluck('q', 'product_id');
             $counted = $this->lastCounted($business_id, $loc);
-            $rows = $rows->map(function ($r) use ($qty, $counted) {
+            $never = $this->neverCountedUsed($business_id, $rows->pluck('id')->map(function ($x) { return (int) $x; })->all());
+            $rows = $rows->map(function ($r) use ($qty, $counted, $never) {
+                $r->never = isset($never[(int) $r->id]);
                 $r->erp = (float) ($qty[$r->id] ?? 0);
                 $r->cnt = self::prevCount($counted[(int) $r->id] ?? null);
                 // Saved as Not here in a kallax and not found since (Jon 12/14): the page says

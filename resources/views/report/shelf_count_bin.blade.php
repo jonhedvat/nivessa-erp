@@ -86,6 +86,7 @@
 .sc-pgrid button:hover { border-color: #2E6B2E; }
 .sc-pgrid img { width: 100%; height: 110px; object-fit: contain; background: #F1EADF; border-radius: 6px; display: block; margin-bottom: 3px; }
 .sc-nosold { color: #B91C1C; font-weight: 800; }
+.sc-never { display: inline-block; background: #FCE9B8; color: #1F1B16; font-weight: 800; border-radius: 6px; padding: 2px 8px; margin: 2px 0; }
 .sc-dg { color: #1D4ED8; font-weight: 800; }
 .sc-dgmv { margin-top: 4px; height: 34px; font-size: 14px; border: 1px solid #1D4ED8; color: #1D4ED8; background: #fff; border-radius: 8px; padding: 0 10px; font-weight: 700; }
 .sc-fixnote { background: #fff; border: 2px solid #1F1B16; border-left: 8px solid #1F1B16; border-radius: 10px; padding: 12px 16px; margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: #1F1B16; }
@@ -165,7 +166,9 @@
     function row(i) {
         var n = count[i.id] || 0, none = touched[i.id] && !n;
         return '<div class="sc-item' + (n ? ' seen' : '') + (none ? ' none' : '') + '" data-id="' + i.id + '">' + photo(i) + '<div class="t">' + esc(label(i))
-            + (i.nosold ? '<div class="sc-small sc-nosold">Artist never sold</div>' : '') + dgLine(i) + '<div class="sc-small">' + (ids(i) ? ids(i) + ', ' : '') + (i.bin ? esc(i.bin) + ', ' : '') + 'ERP ' + (i.erp != null ? i.erp : '-') + (none ? ', marked none here' : (touched[i.id] ? '' : (i.cnt && i.cnt.recent && !elsewhere(i) ? '' : ', not counted yet'))) + '</div>'
+            + (i.nosold ? '<div class="sc-small sc-nosold">Artist never sold</div>' : '')
+            // Used item no store has ever counted (Sarah 12/23); goes away once it's counted.
+            + (i.never && !touched[i.id] ? '<div><span class="sc-small sc-never">Never counted before</span></div>' : '') + dgLine(i) + '<div class="sc-small">' + (ids(i) ? ids(i) + ', ' : '') + (i.bin ? esc(i.bin) + ', ' : '') + 'ERP ' + (i.erp != null ? i.erp : '-') + (none ? ', marked none here' : (touched[i.id] ? '' : (i.never || (i.cnt && i.cnt.recent && !elsewhere(i)) ? '' : ', not counted yet'))) + '</div>'
             + (i.days != null ? '<div class="sc-small">' + i.days + ' day' + (i.days === 1 ? '' : 's') + ' in store' + (i.days > 365 ? ' <span class="sc-old">⚠ Over 1 year: consider markdown or marketplaces</span>' : '') + '</div>' : '')
             + prevLine(i)
             + (moved[i.id] ? '<div class="sc-small sc-moved">Genre changed to ' + esc(moved[i.id]) + '</div>' : '')
@@ -470,6 +473,7 @@
         var f = document.getElementById('scFlash'); f.className = 'sc-flash ok';
         // The count is a button (Jon 11/6): tap it to type the right number, e.g. after scanning the same record twice.
         f.innerHTML = esc((d > 0 ? (count[i.id] > 1 && d === 1 ? 'Another copy: ' : 'Added: ') : (count[i.id] ? 'Changed: ' : 'None here: ')) + label(i)) + (ids(known) ? ' <span class="sc-small">' + ids(known) + '</span>' : '')
+            + (known.never ? ' <span class="sc-small sc-never">First time counted</span>' : '')
             + (count[i.id] || d > 0 ? ' <button class="sc-qty" type="button" data-id="' + i.id + '" aria-label="Copies counted, tap to change">' + count[i.id] + '</button> <span class="sc-small">tap the number to change it</span>' : '');
     }
     function setQty(inp) {
