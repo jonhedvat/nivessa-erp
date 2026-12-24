@@ -18,6 +18,9 @@ class RegisterSearch
     /** Most rows the register shows for one search; in stock first. */
     const LIMIT = 200;
 
+    /** Above this many matches chainwide, pick the best LIMIT before fetching details. */
+    const BROAD = 1500;
+
     /** Variation ids of active, for-sale products matching the term. */
     public static function variationIds(int $businessId, string $term): array
     {
@@ -52,11 +55,11 @@ class RegisterSearch
         return array_keys($ids);
     }
 
-    /** The ids to show at one store: all of them, or for a broad search the best LIMIT. */
+    /** The ids to fetch for one store: all of them, or for a broad search the best LIMIT. */
     public static function forStore(int $businessId, string $term, int $locationId): array
     {
         $ids = self::variationIds($businessId, $term);
-        if (count($ids) <= self::LIMIT) return $ids;
+        if (count($ids) <= self::BROAD) return $ids;
         $match = array_flip($ids);
         $keep = [];
         // An exact SKU or product id always stays.
@@ -74,6 +77,16 @@ class RegisterSearch
             }
         }
         return array_keys($keep);
+    }
+
+    /** First LIMIT rows (most stock first), never dropping an exact SKU or product id. */
+    public static function cap($rows, string $term)
+    {
+        if (count($rows) <= self::LIMIT) return $rows;
+        list($exact, $rest) = $rows->partition(function ($r) use ($term) {
+            return strcasecmp((string) $r->sub_sku, $term) === 0 || (string) $r->product_id === $term;
+        });
+        return $exact->concat($rest)->take(self::LIMIT)->values();
     }
 
     /** Matching stock at the given stores, most copies first: rows of variation_id, location_id, qty_available. */
