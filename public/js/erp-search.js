@@ -154,12 +154,15 @@
         var strong = found.length && found[0].score >= 7 && !found[0].missed;
         var ask = k === 'text' && !strong && q.length >= 4;
         var guessed = (guesses[q.toLowerCase()] || []).map(function (u) { return byUrl[u]; }).filter(Boolean);
+        // One or two words matching no page: most likely an artist or a customer.
+        var named = !found.length && k === 'text' && q.length >= 2 && words(q).length <= 2;
+        if (named) { rows = lookups(q); }
         guessed.forEach(function (p) { rows.push(pageRow(p, (p.s ? p.s + ' · ' : '') + 'Best guess')); });
         // Weak matches are noise once there is a good one.
         var floor = found.length ? found[0].score * 0.45 : 0;
         found.filter(function (f) { return f.score >= floor && guessed.indexOf(f.page) < 0; }).slice(0, 7 - guessed.length)
             .forEach(function (f) { rows.push(pageRow(f.page)); });
-        if (q.length >= 2) { rows = rows.concat(lookups(q)); }
+        if (q.length >= 2 && !named) { rows = rows.concat(lookups(q)); }
         if (window.ErpHelpAsk && k === 'text' && q.length >= 4) { rows.push({ icon: 'fa-question-circle', t: 'Ask the ERP: “' + q + '”', s: 'Get an answer', ask: q }); }
         var waiting = ask && !(q.toLowerCase() in guesses);
         render('', waiting);
