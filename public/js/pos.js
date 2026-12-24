@@ -744,6 +744,110 @@ $(document).ready(function() {
         }, 1200);
     }
 
+    // Artist - Title plus the format and section tags, for one search row.
+    function pos_search_display_name(item) {
+            // Format: Artist - Title (or just Title if no artist)
+            var displayName = item.name;
+            if (item.artist && item.artist.trim() !== '') {
+                displayName = item.artist + ' - ' + item.name;
+            }
+            // Append format (LP, CD, Cassette, etc.) if present;
+            // fall back to top-level category (Sealed Vinyl / Used CD / Cassettes / etc.)
+            // so the row always shows what kind of item it is. Sub-category is the
+            // genre (Hip-Hop, Rock) so we deliberately don't use it here.
+            var formatTag = '';
+            if (item.format && item.format.trim() !== '') {
+                formatTag = item.format.trim();
+            } else if (item.category_name && item.category_name.trim() !== '') {
+                formatTag = item.category_name.trim();
+            }
+            if (formatTag !== '') {
+                // Color-code the tag by format family so cashiers can scan rows fast.
+                // Styles live in pos_form.blade.php (.pos-format-tag.*).
+                var t = formatTag.toLowerCase();
+                var kind = 'other';
+                if (t.indexOf('cassette') !== -1 || t.indexOf('tape') !== -1) {
+                    kind = 'cassette';
+                } else if (t.indexOf('cd') !== -1) {
+                    kind = 'cd';
+                } else if (t.indexOf('vinyl') !== -1 || t.indexOf(' lp') !== -1 || t === 'lp' ||
+                           t.indexOf('45 rpm') !== -1 || t.indexOf('7"') !== -1 || t.indexOf('7 inch') !== -1) {
+                    kind = 'vinyl';
+                } else if (t.indexOf('8 track') !== -1 || t.indexOf('8-track') !== -1 || t.indexOf('eight track') !== -1) {
+                    kind = 'eighttrack';
+                } else if (t.indexOf('vhs') !== -1 || t.indexOf('dvd') !== -1 || t.indexOf('blu') !== -1 || t.indexOf('laser') !== -1) {
+                    kind = 'video';
+                }
+                var safeTag = $('<div>').text(formatTag).html();
+                displayName += ' <span class="pos-format-tag pos-format-' + kind + '">' + safeTag + '</span>';
+            }
+
+            // Append the sub-category (genre / store section) so the cashier
+            // can tell which bin or part of the store the item lives in.
+            if (item.sub_category_name && item.sub_category_name.trim() !== '') {
+                var safeSection = $('<div>').text(item.sub_category_name.trim()).html();
+                displayName += ' <span class="pos-section-tag">' + safeSection + '</span>';
+            }
+            return displayName;
+    }
+
+    // "Nivessa Stores Nearby" (Sarah 2026-12-24): under this store's results,
+    // what the other store has in stock for the same search. Loaded on its own
+    // so it never slows down this store's results. Rows are look-only: they
+    // can't be rung up here, so they are kept out of the menu's items.
+    var pos_nearby = { seq: 0, term: '', data: null, local: null, toast: false };
+
+    function pos_nearby_append(ul) {
+        var d = pos_nearby.data;
+        ul.find('.pos-nearby').remove();
+        if (!d || !d.rows.length) { return; }
+        var bar = $('<li class="pos-nearby pos-nearby-bar">').text('Nivessa Stores Nearby (' + d.rows.length + (d.more ? '+' : '') + ')');
+        bar.on('click', function() {
+            var first = ul.find('.pos-nearby-row')[0];
+            ul.scrollTop(first.offsetTop - bar.outerHeight());
+        });
+        ul.append(bar);
+        $.each(d.rows, function(i, r) {
+            var store = $('<span class="pos-nearby-store">').addClass('pos-nearby-' + r.store.toLowerCase()).text(r.store);
+            var info = $('<div>').html(pos_search_display_name(r) + ' (' + $('<div>').text(r.sub_sku || '').html() + ')<br> Price: $' + r.price.toFixed(2) + ' - ' + r.qty + ' at ' + r.store);
+            ul.append($('<li class="pos-nearby pos-nearby-row">').append(store, info));
+        });
+    }
+
+    // Runs when either list arrives; draws once both are in.
+    function pos_nearby_show() {
+        var ac = $('#search_product').autocomplete('instance');
+        if (pos_nearby.data === null || pos_nearby.local === null) { return; }
+        if (pos_nearby.local > 0) {
+            // Closed menu = already picked, scanned or dismissed: leave it closed.
+            if (ac.menu.element.is(':visible')) { pos_nearby_append(ac.menu.element); }
+        } else if (pos_nearby.data.rows.length) {
+            // Only while that same search is still in the box.
+            if ($('#search_product').is(':focus') && $('#search_product').val() === pos_nearby.term) {
+                ac._suggest([]);
+                pos_nearby_append(ac.menu.element);
+            }
+        } else if (pos_nearby.toast) {
+            toastr.error(LANG.no_products_found);
+        }
+        pos_nearby.toast = false;
+    }
+
+    function pos_nearby_load(term) {
+        var mine = ++pos_nearby.seq;
+        pos_nearby.term = term;
+        pos_nearby.data = null;
+        pos_nearby.local = null;
+        pos_nearby.toast = false;
+        $.getJSON('/stock-lookup/nearby', { term: term, location_id: $('input#location_id').val() })
+            .then(function(j) { return j; }, function() { return $.Deferred().resolve({ rows: [], more: false }); })
+            .then(function(j) {
+                if (mine !== pos_nearby.seq) { return; }
+                pos_nearby.data = j;
+                pos_nearby_show();
+            });
+    }
+
     if ($('#search_product').length) {
         //Add Product
         $('#search_product')
@@ -759,6 +863,7 @@ $(document).ready(function() {
                     if ($('#price_group').length > 0) {
                         price_group = $('#price_group').val();
                     }
+                    pos_nearby_load(request.term);
                     $.getJSON(
                         '/products/list',
                         {
@@ -776,6 +881,14 @@ $(document).ready(function() {
                     // A hit cancels any pending miss queued by a shorter prefix
                     // of what the cashier is still typing.
                     if (ui.content.length > 0) { cancel_pos_miss_log(); }
+
+                    // After the menu is drawn, add the other store's results.
+                    var nearby_seq = pos_nearby.seq, local_count = ui.content.length;
+                    setTimeout(function() {
+                        if (nearby_seq !== pos_nearby.seq) { return; }
+                        pos_nearby.local = local_count;
+                        pos_nearby_show();
+                    }, 0);
 
                     if (ui.content.length == 1) {
                         ui.item = ui.content[0];
@@ -815,7 +928,13 @@ $(document).ready(function() {
                             $(this).autocomplete('close');
                         }
                     } else if (ui.content.length == 0) {
-                        toastr.error(LANG.no_products_found);
+                        // Barcode scans say so right away; a typed search first
+                        // waits to see if the other store has it.
+                        if (/^[0-9]+$/.test($.trim($(this).val() || ''))) {
+                            toastr.error(LANG.no_products_found);
+                        } else {
+                            pos_nearby.toast = true;
+                        }
                         log_pos_empty_search($(this).val());
                         $('input#search_product').select();
                     }
@@ -827,6 +946,7 @@ $(document).ready(function() {
                     return true;
                 },
                 select: function(event, ui) {
+                    if (!ui.item) { return false; }
                     var searched_term = $(this).val();
                     // They found it after all - don't log the partial as a miss.
                     cancel_pos_miss_log();
@@ -876,48 +996,7 @@ $(document).ready(function() {
                     for_so = true;
                 }
 
-            // Format: Artist - Title (or just Title if no artist)
-            var displayName = item.name;
-            if (item.artist && item.artist.trim() !== '') {
-                displayName = item.artist + ' - ' + item.name;
-            }
-            // Append format (LP, CD, Cassette, etc.) if present;
-            // fall back to top-level category (Sealed Vinyl / Used CD / Cassettes / etc.)
-            // so the row always shows what kind of item it is. Sub-category is the
-            // genre (Hip-Hop, Rock) so we deliberately don't use it here.
-            var formatTag = '';
-            if (item.format && item.format.trim() !== '') {
-                formatTag = item.format.trim();
-            } else if (item.category_name && item.category_name.trim() !== '') {
-                formatTag = item.category_name.trim();
-            }
-            if (formatTag !== '') {
-                // Color-code the tag by format family so cashiers can scan rows fast.
-                // Styles live in pos_form.blade.php (.pos-format-tag.*).
-                var t = formatTag.toLowerCase();
-                var kind = 'other';
-                if (t.indexOf('cassette') !== -1 || t.indexOf('tape') !== -1) {
-                    kind = 'cassette';
-                } else if (t.indexOf('cd') !== -1) {
-                    kind = 'cd';
-                } else if (t.indexOf('vinyl') !== -1 || t.indexOf(' lp') !== -1 || t === 'lp' ||
-                           t.indexOf('45 rpm') !== -1 || t.indexOf('7"') !== -1 || t.indexOf('7 inch') !== -1) {
-                    kind = 'vinyl';
-                } else if (t.indexOf('8 track') !== -1 || t.indexOf('8-track') !== -1 || t.indexOf('eight track') !== -1) {
-                    kind = 'eighttrack';
-                } else if (t.indexOf('vhs') !== -1 || t.indexOf('dvd') !== -1 || t.indexOf('blu') !== -1 || t.indexOf('laser') !== -1) {
-                    kind = 'video';
-                }
-                var safeTag = $('<div>').text(formatTag).html();
-                displayName += ' <span class="pos-format-tag pos-format-' + kind + '">' + safeTag + '</span>';
-            }
-
-            // Append the sub-category (genre / store section) so the cashier
-            // can tell which bin or part of the store the item lives in.
-            if (item.sub_category_name && item.sub_category_name.trim() !== '') {
-                var safeSection = $('<div>').text(item.sub_category_name.trim()).html();
-                displayName += ' <span class="pos-section-tag">' + safeSection + '</span>';
-            }
+            var displayName = pos_search_display_name(item);
 
             if (item.enable_stock == 1 && item.qty_available <= 0 && !is_overselling_allowed && !for_so) {
                 // Out-of-stock rows used to be greyed and un-clickable. They
@@ -963,6 +1042,7 @@ $(document).ready(function() {
                     .appendTo(ul);
             }
         };
+        $('#search_product').autocomplete('instance').menu.options.items = '> :not(.pos-nearby)';
     }
 
     //Update line total and check for quantity not greater than max quantity

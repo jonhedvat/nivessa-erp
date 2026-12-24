@@ -76,4 +76,55 @@ class StockLookupController extends Controller
         usort($groups, function ($a, $b) { return ($b['hw'] + $b['pico']) <=> ($a['hw'] + $a['pico']); });
         return response()->json(['groups' => $groups, 'listings' => count($rows)]);
     }
+
+    /**
+     * Register search, "Nivessa Stores Nearby" (Sarah 2026-12-24): what the
+     * other store has in stock for the same search. Look-only, 30 rows.
+     */
+    public function nearby(Request $request)
+    {
+        if (!auth()->user()->can('product.view') && !auth()->user()->can('sell.create')) { abort(403); }
+        $business_id = $request->session()->get('user.business_id');
+        $term = trim((string) $request->query('term'));
+        $words = array_values(array_filter(explode(' ', $term), function ($w) { return $w !== ''; }));
+        $stores = [];
+        foreach (\DB::table('business_locations')->where('business_id', $business_id)->pluck('name', 'id') as $id => $name) {
+            if ((int) $id === (int) $request->query('location_id')) continue;
+            foreach (['Hollywood', 'Pico'] as $store) {
+                if (stripos((string) $name, $store) !== false) { $stores[(int) $id] = $store; break; }
+            }
+        }
+        if (mb_strlen($term) < 2 || !$stores) return response()->json(['rows' => [], 'more' => false]);
+
+        // Same matching as the register's own search (ProductUtil::filterProduct).
+        $rows = \DB::table('variation_location_details as vld')
+            ->join('variations as v', function ($j) { $j->on('v.id', '=', 'vld.variation_id')->whereNull('v.deleted_at'); })
+            ->join('products as p', 'p.id', '=', 'v.product_id')
+            ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+            ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
+            ->whereIn('vld.location_id', array_keys($stores))->where('vld.qty_available', '>', 0)
+            ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('p.not_for_selling', 0)
+            ->where('p.type', '!=', 'modifier')->where('p.enable_stock', 1)
+            ->where(function ($q) use ($words, $term) {
+                $q->where(function ($all) use ($words) {
+                    foreach ($words as $w) {
+                        $all->where(function ($x) use ($w) {
+                            $x->where('p.name', 'like', '%' . $w . '%')->orWhere('p.artist', 'like', '%' . $w . '%');
+                        });
+                    }
+                })->orWhere('p.sku', 'like', '%' . $term . '%')->orWhere('v.sub_sku', 'like', '%' . $term . '%');
+                if (ctype_digit($term)) $q->orWhere('p.id', (int) $term);
+            })
+            ->orderByDesc('vld.qty_available')->limit(31)
+            ->get(['vld.location_id', 'vld.qty_available', 'p.name', 'p.artist', 'p.format', 'v.sub_sku', 'v.sell_price_inc_tax as price', 'c.name as category_name', 'sc.name as sub_category_name']);
+
+        return response()->json([
+            'rows' => $rows->take(30)->map(function ($r) use ($stores) {
+                return ['store' => $stores[(int) $r->location_id], 'qty' => (float) $r->qty_available, 'price' => round((float) $r->price, 2),
+                    'name' => $r->name, 'artist' => $r->artist, 'format' => $r->format, 'sub_sku' => $r->sub_sku,
+                    'category_name' => $r->category_name, 'sub_category_name' => $r->sub_category_name];
+            })->values(),
+            'more' => $rows->count() > 30,
+        ]);
+    }
 }

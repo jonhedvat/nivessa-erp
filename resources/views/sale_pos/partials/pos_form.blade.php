@@ -244,6 +244,13 @@
 				.pos-format-tag.pos-format-video       { color: #991b1b; background: #fee2e2; border: 1px solid #fca5a5; }
 				.pos-format-tag.pos-format-other       { color: #374151; background: #e5e7eb; border: 1px solid #cbd5e1; }
 
+				/* "Nivessa Stores Nearby" rows under this store's search results. */
+				.pos-nearby-bar { position: sticky; top: 0; bottom: 0; z-index: 1; padding: 8px 10px; background: #1F1B16; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
+				.pos-nearby-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 10px; border-bottom: 1px solid #E6DCCF; background: #FAF6EE; cursor: default; }
+				.pos-nearby-store { flex: 0 0 96px; text-align: center; font-weight: 700; font-size: 13px; padding: 4px 0; border-radius: 4px; color: #fff; }
+				.pos-nearby-hollywood { background: #b91c1c; }
+				.pos-nearby-pico { background: #1d4ed8; }
+
 				/* Sub-category / store-section tag (genre, e.g. Hip-Hop, Rock) so the
 				   cashier can tell where in the store to find the item. */
 				.pos-section-tag {
