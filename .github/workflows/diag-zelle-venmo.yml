@@ -1,0 +1,42 @@
+name: Diag Zelle/Venmo payments
+# Read-only: payment labels/slots per store, column types, and recent
+# comments/notes that mention Zelle or Venmo.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days back to look for comments"
+        required: false
+        default: "60"
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Look up (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DAYS: ${{ inputs.days }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: DAYS
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export DAYS
+            php artisan tinker --no-ansi <<'PHP'
+            foreach (\DB::table('business')->get(['id', 'custom_labels']) as $b) { $l = json_decode($b->custom_labels, true); echo 'LABELS ' . $b->id . ' ' . json_encode($l['payments'] ?? null) . "\n"; }
+            foreach (\DB::table('business_locations')->get(['id', 'name', 'default_payment_accounts']) as $l) { echo 'LOC ' . $l->id . ' ' . $l->name . ' ' . $l->default_payment_accounts . "\n"; }
+            foreach (\DB::select("select table_name t, column_name c, column_type ty from information_schema.columns where table_schema = database() and ((table_name='transaction_payments' and column_name in ('method','note','transaction_no','card_transaction_number')) or (table_name='cash_register_transactions' and column_name='pay_method'))") as $c) { echo 'COL ' . json_encode($c) . "\n"; }
+            foreach (\DB::table('transaction_payments')->where('created_at', '>=', now()->subDays(120))->selectRaw('method, count(*) n, round(sum(amount),2) amt')->groupBy('method')->get() as $m) { echo 'METHOD ' . json_encode($m) . "\n"; }
+            $since = now()->subDays((int) getenv('DAYS'))->toDateTimeString();
+            $cols = \DB::select("select table_name t, column_name c from information_schema.columns where table_schema = database() and data_type in ('varchar','text','mediumtext','longtext') and table_name regexp 'transaction|cash_register|comment|note|feed|bug|message|task|reconcil|request|ticket|suggest|report' and table_name in (select table_name from information_schema.columns where table_schema = database() and column_name = 'created_at') and table_name in (select table_name from information_schema.columns where table_schema = database() and column_name = 'id')");
+            foreach ($cols as $c) { try { $rs = \DB::table($c->t)->where('created_at', '>=', $since)->where(function ($w) use ($c) { $w->where($c->c, 'like', '%zelle%')->orWhere($c->c, 'like', '%venmo%'); })->orderByDesc('id')->limit(8)->get(['id', 'created_at', $c->c . ' as v']); foreach ($rs as $r) { echo 'HIT ' . $c->t . '.' . $c->c . ' #' . $r->id . ' ' . $r->created_at . ' :: ' . mb_substr(preg_replace('/\s+/', ' ', $r->v), 0, 350) . "\n"; } } catch (\Throwable $e) { echo 'ERR ' . $c->t . '.' . $c->c . "\n"; } }
+            PHP
