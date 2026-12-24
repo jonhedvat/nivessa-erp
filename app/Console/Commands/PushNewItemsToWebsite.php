@@ -59,6 +59,23 @@ class PushNewItemsToWebsite extends Command
             $want[(int) $r->product_id] = $r->last_line . ':' . (float) $r->units;
         }
 
+        // Copies that sit only in Discogs Warehouse show on the shop as their
+        // Discogs listing, never as the ERP product. Leave them out: the
+        // website matches by catalog number, so sending one could overwrite
+        // another copy's listing.
+        foreach (array_chunk(array_keys($want), 1000) as $ids) {
+            $dwOnly = DB::table('variation_location_details as vld')
+                ->join('business_locations as bl', 'bl.id', '=', 'vld.location_id')
+                ->whereIn('vld.product_id', $ids)
+                ->where('vld.qty_available', '>', 0)
+                ->groupBy('vld.product_id')
+                ->havingRaw("SUM(CASE WHEN bl.name LIKE '%Discogs%' THEN 0 ELSE 1 END) = 0")
+                ->pluck('vld.product_id');
+            foreach ($dwOnly as $id) {
+                unset($want[(int) $id]);
+            }
+        }
+
         $todo = [];
         foreach ($want as $id => $sig) {
             $s = $sent[$id] ?? null;
