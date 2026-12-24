@@ -1,0 +1,47 @@
+# READ-ONLY: last ERP activity by Luis (user 26) on the 12/11/26 shift with no clock-out.
+name: Diag Luis 1211 activity
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: Luis 12/11 activity (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $a = '2026-12-11 15:00:00'; $z = '2026-12-12 04:00:00'; $u = 26;
+            foreach (['transactions' => 'created_by', 'activity_log' => 'causer_id', 'products' => 'created_by', 'cash_registers' => 'user_id'] as $t => $col) { try { $rows = \DB::table($t)->where($col, $u)->where('created_at', '>=', $a)->where('created_at', '<', $z)->orderBy('created_at', 'desc')->limit(5)->get(); $n = \DB::table($t)->where($col, $u)->where('created_at', '>=', $a)->where('created_at', '<', $z)->count(); echo 'ACT ' . $t . ' n=' . $n . "\n"; foreach ($rows as $r) { echo 'ACT   ' . $r->created_at . ' ' . ($r->type ?? $r->description ?? $r->name ?? $r->status ?? '') . "\n"; } } catch (\Throwable $e) { echo 'ACT ' . $t . ' skip ' . substr($e->getMessage(), 0, 90) . "\n"; } }
+            foreach (\DB::table('cash_registers')->where('created_at', '>=', $a)->where('created_at', '<', $z)->get() as $r) { echo 'ACT REG user=' . $r->user_id . ' loc=' . ($r->location_id ?? '') . ' open=' . $r->created_at . ' closed=' . $r->closed_at . "\n"; }
+            PHP
+            echo "=== done ==="
