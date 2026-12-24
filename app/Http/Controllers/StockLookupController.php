@@ -7,8 +7,9 @@ use Illuminate\Http\Request;
 /**
  * "Do we have it?" (Sarah 2026-10-08: "i should not have to see all this to
  * verify if i have an album in stock across 2 stores").
- * Search an album, get one line per format: Hollywood count, Pico count,
- * price(s). Duplicate listings of the same format are added together.
+ * Search an album, get a total per format (Hollywood, Pico), then each item
+ * with photo, title, artist, category, subcategory, format, bin and price
+ * (Sarah 2026-12-24). Photos load after, from /reports/shelf-count/photos.
  * Read-only; any staff member who can see products can use it.
  */
 class StockLookupController extends Controller
@@ -31,6 +32,7 @@ class StockLookupController extends Controller
         $query = \DB::table('products as p')
             ->join('variations as v', function ($j) { $j->on('v.product_id', '=', 'p.id')->whereNull('v.deleted_at'); })
             ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+            ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
             ->where('p.business_id', $business_id)->where('p.is_inactive', 0);
         foreach ($words as $w) {
             $query->where(function ($x) use ($w) {
@@ -39,7 +41,7 @@ class StockLookupController extends Controller
             });
         }
         $rows = $query->groupBy('p.id')->limit(300)
-            ->select('p.id', 'p.name', 'p.sku', \DB::raw('MAX(c.name) as cat'), \DB::raw('MAX(v.sell_price_inc_tax) as price'),
+            ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.image', 'p.format', 'p.bin_position', \DB::raw('MAX(c.name) as cat'), \DB::raw('MAX(sc.name) as subcat'), \DB::raw('MAX(v.sell_price_inc_tax) as price'),
                 \DB::raw("(select group_concat(concat(vld.location_id, ':', vld.qty_available) separator '|') from variation_location_details vld where vld.product_id = p.id) as stock"))
             ->get();
 
@@ -57,7 +59,12 @@ class StockLookupController extends Controller
             $groups[$fmt]['hw'] += $hw;
             $groups[$fmt]['pico'] += $pico;
             if (($hw + $pico) > 0 && (float) $r->price > 0) $groups[$fmt]['prices'][] = round((float) $r->price, 2);
-            $groups[$fmt]['listings'][] = ['id' => (int) $r->id, 'name' => $r->name, 'hw' => $hw, 'pico' => $pico, 'price' => round((float) $r->price, 2)];
+            $groups[$fmt]['listings'][] = [
+                'id' => (int) $r->id, 'name' => $r->name, 'artist' => trim((string) $r->artist), 'sku' => $r->sku,
+                'category' => (string) $r->cat, 'subcategory' => (string) $r->subcat, 'format' => trim((string) $r->format), 'bin' => trim((string) $r->bin_position),
+                'image' => $r->image ? (preg_match('#^https?://#i', $r->image) ? $r->image : asset('/uploads/img/' . rawurlencode($r->image))) : null,
+                'hw' => $hw, 'pico' => $pico, 'price' => round((float) $r->price, 2),
+            ];
         }
         foreach ($groups as &$g) {
             $g['prices'] = array_values(array_unique($g['prices']));

@@ -842,7 +842,8 @@ class ShelfCountController extends Controller
     /** The photo nivessa.com shows for each title (Jon 12/8), loaded after the bin page. */
     public function photos(Request $request)
     {
-        if (!auth()->user()->can('product.view')) abort(403);
+        // Also used by "Do we have it?", which cashiers can open.
+        if (!auth()->user()->can('product.view') && !auth()->user()->can('sell.create')) abort(403);
         $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', (string) $request->input('ids'))))));
         if (!$ids) return response()->json(['ok' => true, 'data' => (object) []]);
         $resp = app(WebsiteOrdersController::class)->bridgePost('/erp/product-images', ['ids' => array_slice($ids, 0, 3000)], 30);
