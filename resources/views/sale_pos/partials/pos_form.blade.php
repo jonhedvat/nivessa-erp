@@ -250,8 +250,9 @@
 
 				/* "Do we have it?" button that stays at the bottom of the search results. */
 				.pos-stock-link { position: sticky; bottom: 0; z-index: 1; }
-				.pos-stock-link a { display: block; padding: 10px 12px; background: #1F1B16; color: #fff; font-size: 15px; text-decoration: none; cursor: pointer; }
-				.pos-stock-link a:hover, .pos-stock-link a:focus { background: #3A332A; color: #fff; }
+				.pos-stock-link a { display: block; padding: 10px 12px; background: #1F1B16 !important; color: #fff !important; font-size: 15px; text-decoration: none; cursor: pointer; }
+				.pos-stock-link a:hover, .pos-stock-link a:focus { background: #3A332A !important; }
+				.pos-stock-link a strong, .pos-stock-link a span { color: #fff !important; }
 				.pos-stock-link span { font-size: 13px; margin-left: 8px; }
 
 				/* Sub-category / store-section tag (genre, e.g. Hip-Hop, Rock) so the
