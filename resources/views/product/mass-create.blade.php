@@ -32,9 +32,9 @@
         #mass_create_table {
             white-space: nowrap;
             table-layout: fixed;
-            width: 1350px;
-            min-width: 1350px;
-            max-width: 1350px;
+            width: 1500px;
+            min-width: 1500px;
+            max-width: 1500px;
         }
 
         #mass_create_table .thead .th,
@@ -111,8 +111,19 @@
         }
         /* Business Locations (narrower) */
         #mass_create_table .col-locations {
-            min-width: 130px;
-            width: 130px;
+            min-width: 190px;
+            width: 190px;
+        }
+        /* Condition + Discogs / Kallax #: fixed width so the grades and the Kallax # stay readable */
+        #mass_create_table .col-condition {
+            min-width: 240px;
+            width: 240px;
+        }
+        /* "More" open: widen the table so the extra columns get room of their own */
+        #mass_create_table.more-open {
+            width: 2100px;
+            min-width: 2100px;
+            max-width: 2100px;
         }
         /* Action column - narrow */
         #mass_create_table .col-action {
@@ -122,9 +133,9 @@
 
         .table-wrapper {
             display: table;
-            width: 1350px;
-            min-width: 1350px;
-            max-width: 1350px;
+            width: 1500px;
+            min-width: 1500px;
+            max-width: 1500px;
             border-collapse: collapse;
         }
 
@@ -213,7 +224,7 @@
         /* Адаптивный режим */
         @media (max-width: 768px) {
             .table-wrapper {
-                min-width: 1350px;
+                min-width: 1500px;
             }
             .th, .td {
                 white-space: normal;
@@ -1525,6 +1536,10 @@ a, b, c, d, e</textarea>
             }
 
             $(this).toggleClass('show');
+
+            $('#mass_create_table').toggleClass('more-open', $(this).hasClass('show'));
+            const visibleCols = $('#mass_create_table thead th').filter(function () { return $(this).css('display') !== 'none'; }).length;
+            $('tr.discogs-sold-before-row > td').attr('colspan', visibleCols);
         });
 
         $(document).on('change', 'input[type="file"]', function () {
@@ -3746,7 +3761,9 @@ a, b, c, d, e</textarea>
         if (!sections.length) return;
 
         // Figure out the column span by counting visible cells in the parent row.
-        const colspan = $row.children('td').length || 13;
+        // Visible cells only: counting the hidden "More" columns adds empty
+        // columns to the table and squeezes Condition / Discogs.
+        const colspan = $row.children('td').filter(function () { return $(this).css('display') !== 'none'; }).length || 10;
 
         const subRow = `<tr class="discogs-sold-before-row" data-row-index="${rowIdx}">`
             + `<td colspan="${colspan}" `
