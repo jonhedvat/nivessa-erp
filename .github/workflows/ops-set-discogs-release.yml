@@ -1,0 +1,93 @@
+# Ops: point one ERP product at another Discogs release: new release id + that
+# release's cover, then push both to nivessa.com (same steps as the products-list
+# Discogs ID editor). Prints the old values first. commit=yes to do it.
+name: Ops set Discogs release on a product
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: "ERP product id"
+        required: true
+      release:
+        description: "Discogs release id"
+        required: true
+      commit:
+        description: "yes = do it"
+        required: false
+        default: "no"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Set release
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          PID: ${{ github.event.inputs.product }}
+          REL: ${{ github.event.inputs.release }}
+          COMMIT: ${{ github.event.inputs.commit }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 300s
+          envs: PID,REL,COMMIT
+          script: |
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/set_release.php <<'PHP'
+            <?php
+            (function () {
+              $pid = (int) getenv('PID'); $rel = (int) getenv('REL'); $commit = getenv('COMMIT') === 'yes';
+              $p = \App\Product::find($pid); if (!$p || $rel < 1) { echo "OUT no product or release\n"; return; }
+              echo "OUT before: {$p->id} | {$p->name} | sku {$p->sku} | release {$p->discogs_release_id} | image {$p->image} | cover {$p->product_custom_field1}\n";
+              $biz = (int) $p->business_id;
+              for ($t = 0; $t < 4; $t++) {
+                $r = (new \App\Services\DiscogsService($biz))->getReleaseById($rel);
+                if (empty($r['error'])) break;
+                echo "OUT Discogs: " . ($r['message'] ?? 'error') . "\n"; sleep(15);
+              }
+              $d = $r['data'] ?? null;
+              if (!empty($r['error']) || !is_object($d)) { echo "OUT no Discogs data, nothing changed\n"; return; }
+              echo "OUT release: " . ($d->title ?? '') . ' | ' . ($d->country ?? '') . ' | ' . json_encode($d->formats ?? null) . "\n";
+              foreach ($d->identifiers ?? [] as $i) if (($i->type ?? '') === 'Barcode') echo "OUT barcode {$i->value}\n";
+              $m = (new \App\Services\DiscogsReleaseImportMapper())->mapFromApiPayload($biz, $d, $rel);
+              echo "OUT cover: " . ($m['image_url'] ?? 'none') . "\n";
+              if (!$commit) { echo "OUT dry run, nothing changed\n"; return; }
+              $c = app(\App\Http\Controllers\ProductController::class);
+              $img = empty($m['image_url']) ? null : $c->downloadRemoteProductImage($m['image_url']);
+              if (!$img) { echo "OUT cover download failed, nothing changed\n"; return; }
+              $p->discogs_release_id = $rel; $p->image = $img; $p->product_custom_field1 = $m['image_url']; $p->save();
+              $c->notifyWebsiteProductImageRefresh($p->id, $rel);
+              echo "OUT after: release {$p->discogs_release_id} | image {$p->image}\n";
+            })();
+            PHP
+            php artisan tinker --no-ansi <<'T' 2>&1 | grep -E "OUT|Error|Exception" | cut -c1-600
+            require '/tmp/set_release.php';
+            T
+            rm -f /tmp/set_release.php
