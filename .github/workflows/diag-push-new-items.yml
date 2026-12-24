@@ -1,0 +1,36 @@
+# READ-ONLY: what the instant website push would send, plus kallax records counted twice.
+name: Diag push new items (read-only)
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: diag-push-new-items
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          SP: ${{ secrets.DEPLOY_PORT }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script_stop: false
+          command_timeout: 5m
+          script: |
+            cd /www/playlist.nivessa.com/app
+            for f in app/Console/Commands/PushNewItemsToWebsite.php app/Services/NivessaStockNotifier.php app/Console/Kernel.php app/Http/Controllers/ProductController.php app/Http/Controllers/PurchaseController.php; do php -l "$f"; done
+            php artisan nivessa:push-new-items --dry
+            ls -l storage/app/nivessa-push-new.json
+            grep -h "NivessaStockNotifier" storage/logs/laravel*.log | tail -15
+            php artisan tinker --no-ansi <<'PHP'
+            $rows = DB::select("SELECT p.id, p.name, p.created_at, p.listing_location, (SELECT GROUP_CONCAT(CONCAT(bl.name, '=', vld.qty_available) ORDER BY vld.id) FROM variation_location_details vld JOIN business_locations bl ON bl.id = vld.location_id WHERE vld.product_id = p.id) stock, GROUP_CONCAT(DISTINCT t2.ref_no) pos FROM transactions t JOIN purchase_lines pl ON pl.transaction_id = t.id JOIN business_locations b ON b.id = t.location_id AND b.name LIKE '%Discogs%' JOIN products p ON p.id = pl.product_id JOIN purchase_lines pl2 ON pl2.product_id = p.id JOIN transactions t2 ON t2.id = pl2.transaction_id AND t2.type = 'purchase' WHERE t.type = 'opening_stock' AND p.created_at >= '2026-12-11' AND COALESCE(p.listing_location,'') <> '' GROUP BY p.id, p.name, p.created_at, p.listing_location");
+            echo "DOUBLE_COUNTED " . count($rows) . "\n"; foreach ($rows as $r) echo json_encode($r) . "\n";
+            echo "MOJO_LISTING " . json_encode(DB::table('discogs_erp_listings')->where('product_id', 178419)->get()) . "\n";
+            PHP

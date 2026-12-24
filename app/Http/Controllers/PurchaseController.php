@@ -291,6 +291,22 @@ class PurchaseController extends Controller
         if (request()->has('from_products')) {
             $raw = request()->get('from_products', '');
             $from_product_ids = array_filter(array_map('intval', explode(',', $raw)));
+
+            // A record just added to a kallax already has its one copy in
+            // Discogs Warehouse; a purchase would count it twice (Sarah 2026-12-24).
+            if ($from_product_ids) {
+                $kallaxIds = DB::table('products as p')
+                    ->join('variation_location_details as vld', 'vld.product_id', '=', 'p.id')
+                    ->join('business_locations as bl', 'bl.id', '=', 'vld.location_id')
+                    ->where('p.business_id', $business_id)
+                    ->whereIn('p.id', $from_product_ids)
+                    ->where('p.created_at', '>=', \Carbon::now()->subDay())
+                    ->whereRaw("COALESCE(p.listing_location, '') <> ''")
+                    ->where('bl.name', 'like', '%Discogs%')
+                    ->where('vld.qty_available', '>', 0)
+                    ->pluck('p.id')->map(function ($i) { return (int) $i; })->all();
+                $from_product_ids = array_values(array_diff($from_product_ids, $kallaxIds));
+            }
         }
 
         return view('purchase.create')

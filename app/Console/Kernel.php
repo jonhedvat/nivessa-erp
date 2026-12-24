@@ -111,6 +111,9 @@ class Kernel extends ConsoleKernel
         // Steps aside while staff list/add on Discogs (discogs-interactive-until), Sarah 12/16.
         $schedule->command('nivessa:kallax-discogs-status --commit')->everyMinute()->skip(function () { return (int) \Cache::get('discogs-interactive-until', 0) > time(); })->withoutOverlapping(10);
 
+        // Anything added in the ERP goes live on nivessa.com within about a minute (Sarah 12/24).
+        $schedule->command('nivessa:push-new-items')->everyMinute()->withoutOverlapping(10);
+
         // Discogs buyer messages + website contact messages into the Hub.
         $schedule->call(function () {
             \App\Services\HubImportService::discogs();

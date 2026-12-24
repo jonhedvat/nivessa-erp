@@ -4955,6 +4955,10 @@ class ProductController extends Controller
                 'product_ids' => $createdProducts,
                 'duplicates_skipped' => $duplicatesSkipped,
                 'discogs' => $discogsResult,
+                // Kallax rows already have their one copy in stock: the page
+                // leaves them out of "send to add purchase" so they are not
+                // counted twice (Sarah 2026-12-24).
+                'stocked_product_ids' => array_map('intval', array_keys($toDiscogs)),
             ];
         } catch (\Exception $e) {
             DB::rollBack();

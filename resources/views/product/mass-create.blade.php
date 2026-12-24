@@ -1772,16 +1772,28 @@ a, b, c, d, e</textarea>
 
                         const product_ids = response.product_ids;
                         var fromPurchase = window !== window.top && /from_purchase=1/.test(window.location.search);
-                        if (fromPurchase && product_ids && product_ids.length) {
-                            window.parent.postMessage({ type: 'massAddComplete', product_ids: product_ids }, '*');
+                        // Kallax rows already have their one copy in stock, so they
+                        // never go on a purchase too (that made it 2 copies).
+                        var stockedIds = (response.stocked_product_ids || []).map(Number);
+                        var purchase_ids = (product_ids || []).filter(function (id) { return stockedIds.indexOf(Number(id)) === -1; });
+                        if (stockedIds.length && (fromPurchase || window.massAddThenSendToPurchase)) {
+                            toastr.info(stockedIds.length + ' Kallax item' + (stockedIds.length > 1 ? 's are' : ' is') + ' already in stock (1 copy each), so not added to the purchase.', 'Kallax', { timeOut: 8000 });
+                        }
+                        // Let staff read what got listed / skipped before the page changes.
+                        var goDelay = stockedIds.length ? 2500 : 0;
+                        // ...without letting a second click save the rows again.
+                        if (goDelay) setTimeout(function () { $('#save_all_products, #save_and_send_to_purchase').prop('disabled', true); }, 0);
+                        if (fromPurchase && purchase_ids.length) {
+                            setTimeout(function () { window.parent.postMessage({ type: 'massAddComplete', product_ids: purchase_ids }, '*'); }, goDelay);
                             return;
                         }
-                        if (window.massAddThenSendToPurchase && product_ids && product_ids.length) {
+                        if (window.massAddThenSendToPurchase && purchase_ids.length) {
                             window.massAddThenSendToPurchase = false;
                             var baseUrl = "{{ url('') }}";
-                            window.location.href = baseUrl + '/purchases/create?from_products=' + product_ids.join(',');
+                            setTimeout(function () { window.location.href = baseUrl + '/purchases/create?from_products=' + purchase_ids.join(','); }, goDelay);
                             return;
                         }
+                        window.massAddThenSendToPurchase = false;
                         setTimeout(() => {
                             var dgNote = dgFailed.length ? (dgFailed.length + ' Discogs item' + (dgFailed.length > 1 ? 's were' : ' was') + ' NOT listed on Discogs (saved to Discogs Warehouse). List ' + (dgFailed.length > 1 ? 'them' : 'it') + ' with the Discogs button on Products:\n' + dgFailed.map(function (f) { return '- ' + f.name + ': ' + f.msg; }).join('\n') + '\n\n') : '';
                             if (window.confirm(dgNote + "Do you want to print the labels?")) {

@@ -97,37 +97,53 @@ class NivessaStockNotifier
      * hiccup can never fail the save. The nightly POS upsert sync remains the
      * correctness backstop if a push is ever lost.
      */
-    public function pushProductChanged(array $posProductIds, array $syncFields = []): void
+    public function pushProductChanged(array $posProductIds, array $syncFields = []): bool
     {
         // $syncFields: extra fields the website should take from the ERP (it
         // only honours "artist"), used after a deliberate cleanup.
-        $this->postIds('/erp/pos-product-changed', $posProductIds, 'product push', false, $syncFields);
+        return $this->postIds('/erp/pos-product-changed', $posProductIds, 'product push', false, $syncFields);
+    }
+
+    /**
+     * Put just-created Discogs listings on the website now instead of after
+     * its nightly Discogs scan. Each item: listing_id, plus name / artist /
+     * image / format / location to fill anything Discogs leaves out.
+     */
+    public function pushDiscogsListings(array $listings): bool
+    {
+        return $this->post('/erp/discogs-listed', ['listings' => array_values($listings)], 'Discogs listing push', count($listings));
     }
 
     /** Shared POST-ids-to-bridge implementation used by push() and pushProductChanged(). */
-    private function postIds(string $path, array $posProductIds, string $label, bool $force = false, array $syncFields = []): void
+    private function postIds(string $path, array $posProductIds, string $label, bool $force = false, array $syncFields = []): bool
     {
         $posProductIds = array_values(array_unique(array_filter(
             array_map('intval', $posProductIds),
             static fn ($v) => $v > 0
         )));
         if (empty($posProductIds)) {
-            return;
+            return true;
         }
 
+        return $this->post($path, array_filter([
+            'pos_product_ids' => $posProductIds,
+            'force'           => $force ?: null,
+            'sync_fields'     => $syncFields ?: null,
+        ], static fn ($v) => $v !== null), $label, count($posProductIds));
+    }
+
+    /** One POST to the website bridge. True only when the website accepted it. */
+    private function post(string $path, array $body, string $label, int $count): bool
+    {
         $base = $this->resolveBase();
         $key = $this->resolveKey();
         if ($base === '' || $key === '') {
             Log::info("NivessaStockNotifier: base/key not configured — skipping {$label} for "
-                . count($posProductIds) . ' product(s).');
-            return;
+                . $count . ' item(s).');
+            return false;
         }
 
-        $payload = json_encode(array_filter([
-            'pos_product_ids' => $posProductIds,
-            'force'           => $force ?: null,
-            'sync_fields'     => $syncFields ?: null,
-        ], static fn ($v) => $v !== null));
+        $payload = json_encode($body);
 
         try {
             $ch = curl_init($base . $path);
@@ -148,11 +164,13 @@ class NivessaStockNotifier
             $err  = curl_error($ch);
             curl_close($ch);
 
-            Log::info("NivessaStockNotifier {$label} " . count($posProductIds) . ' product(s) → HTTP ' . $code
+            Log::info("NivessaStockNotifier {$label} " . $count . ' item(s) → HTTP ' . $code
                 . ($err ? (' curl_err=' . $err) : '')
                 . ' body=' . substr((string) $resp, 0, 200));
+            return $code >= 200 && $code < 300;
         } catch (\Throwable $e) {
             Log::info("NivessaStockNotifier {$label} failed: " . $e->getMessage());
+            return false;
         }
     }
 
