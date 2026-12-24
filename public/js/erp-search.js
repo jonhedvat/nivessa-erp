@@ -70,9 +70,12 @@
             var score = sum / toks.length;
             if (missed) { score *= Math.pow(0.75, missed); }
             if (joined.length >= 4 && p._tj.indexOf(joined) === 0) { score = Math.max(score, 9); missed = 0; }
+            // Typed without the space: "buyform", "giftcard".
+            if (joined.length >= 5 && p._kp.some(function (k) { return k.replace(/ /g, '') === joined; })) { score = Math.max(score, 9); missed = 0; }
             if (score > 0) {
                 var bonus = 0;
                 if (p._t === q || p._ts === stems) { bonus = 8; }
+                else if (q !== core && p._t.indexOf(q) === 0) { bonus = 7; } // typed the start of the name word for word ("buy from")
                 else if (p._t.indexOf(q) === 0 || p._t.indexOf(core) === 0) { bonus = 4; }
                 else if (toks.length > 1 && p._t.indexOf(core) > -1) { bonus = 3; }
                 for (var i = 0; i < p._kp.length; i++) {
