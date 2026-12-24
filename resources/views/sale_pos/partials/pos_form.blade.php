@@ -248,12 +248,11 @@
 				.pos-row-artist { display: block; font-size: 14px; }
 				.pos-row-title + .pos-format-tag, .pos-row-artist + .pos-format-tag, .pos-row-title + .pos-section-tag, .pos-row-artist + .pos-section-tag { margin-left: 0; }
 
-				/* "Nivessa Stores Nearby" rows under this store's search results. */
-				.pos-nearby-bar { position: sticky; top: 0; bottom: 0; z-index: 1; padding: 8px 10px; background: #1F1B16; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; }
-				.pos-nearby-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 10px; border-bottom: 1px solid #E6DCCF; background: #FAF6EE; cursor: default; }
-				.pos-nearby-store { flex: 0 0 96px; text-align: center; font-weight: 700; font-size: 13px; padding: 4px 0; border-radius: 4px; color: #fff; }
-				.pos-nearby-hollywood { background: #b91c1c; }
-				.pos-nearby-pico { background: #1d4ed8; }
+				/* "Do we have it?" button that stays at the bottom of the search results. */
+				.pos-stock-link { position: sticky; bottom: 0; z-index: 1; }
+				.pos-stock-link a { display: block; padding: 10px 12px; background: #1F1B16; color: #fff; font-size: 15px; text-decoration: none; cursor: pointer; }
+				.pos-stock-link a:hover, .pos-stock-link a:focus { background: #3A332A; color: #fff; }
+				.pos-stock-link span { font-size: 13px; margin-left: 8px; }
 
 				/* Sub-category / store-section tag (genre, e.g. Hip-Hop, Rock) so the
 				   cashier can tell where in the store to find the item. */

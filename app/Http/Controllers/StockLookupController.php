@@ -99,47 +99,4 @@ class StockLookupController extends Controller
         usort($groups, function ($a, $b) { return [$b['hw'] + $b['pico'], $b['discogs']] <=> [$a['hw'] + $a['pico'], $a['discogs']]; });
         return response()->json(['groups' => $groups, 'listings' => count($rows)]);
     }
-
-    /**
-     * Register search, "Nivessa Stores Nearby" (Sarah 2026-12-24): what the
-     * other store has in stock for the same search. Look-only, 30 rows.
-     */
-    public function nearby(Request $request)
-    {
-        if (!auth()->user()->can('product.view') && !auth()->user()->can('sell.create')) { abort(403); }
-        $business_id = $request->session()->get('user.business_id');
-        $term = trim((string) $request->query('term'));
-        $stores = [];
-        foreach (\DB::table('business_locations')->where('business_id', $business_id)->pluck('name', 'id') as $id => $name) {
-            if ((int) $id === (int) $request->query('location_id')) continue;
-            foreach (['Hollywood', 'Pico'] as $store) {
-                if (stripos((string) $name, $store) !== false) { $stores[(int) $id] = $store; break; }
-            }
-        }
-        if (mb_strlen($term) < 2 || !$stores) return response()->json(['rows' => [], 'more' => false]);
-
-        // Same matching as the register's own search.
-        $stock = \App\Services\RegisterSearch::stockAt((int) $business_id, $term, array_keys($stores), 31);
-        $info = \DB::table('variations as v')->join('products as p', 'p.id', '=', 'v.product_id')
-            ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
-            ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
-            ->whereIn('v.id', array_map(function ($s) { return $s->variation_id; }, $stock) ?: [0])
-            ->get(['v.id', 'p.name', 'p.artist', 'p.format', 'v.sub_sku', 'v.sell_price_inc_tax as price', 'c.name as category_name', 'sc.name as sub_category_name'])->keyBy('id');
-        $rows = collect($stock)->filter(function ($s) use ($info) { return isset($info[$s->variation_id]); })->map(function ($s) use ($info) {
-            $r = clone $info[$s->variation_id];
-            $r->location_id = $s->location_id;
-            $r->qty_available = $s->qty_available;
-            return $r;
-        })->values();
-
-        \App\Services\ArtistTitle::fill($rows, $business_id);
-        return response()->json([
-            'rows' => $rows->take(30)->map(function ($r) use ($stores) {
-                return ['store' => $stores[(int) $r->location_id], 'qty' => (float) $r->qty_available, 'price' => round((float) $r->price, 2),
-                    'name' => $r->name, 'artist' => $r->artist, 'show_title' => $r->show_title, 'show_artist' => $r->show_artist, 'format' => $r->format, 'sub_sku' => $r->sub_sku,
-                    'category_name' => $r->category_name, 'sub_category_name' => $r->sub_category_name];
-            })->values(),
-            'more' => $rows->count() > 30,
-        ]);
-    }
 }

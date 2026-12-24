@@ -89,20 +89,6 @@ class RegisterSearch
         return $exact->concat($rest)->take(self::LIMIT)->values();
     }
 
-    /** Matching stock at the given stores, most copies first: rows of variation_id, location_id, qty_available. */
-    public static function stockAt(int $businessId, string $term, array $locationIds, int $limit): array
-    {
-        $match = array_flip(self::variationIds($businessId, $term));
-        if (!$match) return [];
-        $out = [];
-        foreach (self::inStock($locationIds) as $r) {
-            if (!isset($match[$r->variation_id])) continue;
-            $out[] = $r;
-            if (count($out) >= $limit) break;
-        }
-        return $out;
-    }
-
     protected static function inStock(array $locationIds)
     {
         return DB::table('variation_location_details')->whereIn('location_id', $locationIds)->where('qty_available', '>', 0)

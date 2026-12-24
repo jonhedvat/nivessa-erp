@@ -15,9 +15,7 @@ foreach (['sticky fingers', 'miles davis', '602508773143', 'st'] as $term) {
         $b = microtime(true);
         App\Services\ArtistTitle::fill($rows, 1);
         $c = microtime(true);
-        App\Services\RegisterSearch::stockAt(1, $term, [2], 31);
-        $d = microtime(true);
-        printf("== %s (%s): match %dms, details %dms (%d rows), artist %dms, nearby %dms\n", $term, $pass, ($a - $s) * 1000, ($b - $a) * 1000, count($rows), ($c - $b) * 1000, ($d - $c) * 1000);
+        printf("== %s (%s): match %dms, details %dms (%d rows), artist %dms\n", $term, $pass, ($a - $s) * 1000, ($b - $a) * 1000, count($rows), ($c - $b) * 1000);
         if ($pass === 'again') foreach (DB::getQueryLog() as $q) if ($q['time'] > 40) echo '   ', round($q['time']), 'ms ', substr(preg_replace('/\s+/', ' ', $q['query']), 0, 170), "\n";
     }
 }

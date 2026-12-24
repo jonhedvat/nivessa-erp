@@ -794,77 +794,25 @@ $(document).ready(function() {
             return displayName;
     }
 
-    // "Nivessa Stores Nearby" (Sarah 2026-12-24): under this store's results,
-    // what the other store has in stock for the same search. Loaded only after
-    // this store's results are showing and typing has paused, so it never slows
-    // them down. Rows are look-only: they
-    // can't be rung up here, so they are kept out of the menu's items.
-    var pos_nearby = { seq: 0, term: '', data: null, local: null, toast: false };
-
-    function pos_nearby_append(ul) {
-        var d = pos_nearby.data;
-        ul.find('.pos-nearby').remove();
-        if (!d || !d.rows.length) {
-            ul.append($('<li class="pos-nearby pos-nearby-bar">').text('Nivessa Stores Nearby: ' + (d ? (d.failed ? 'could not load' : 'none in stock') : 'looking...')));
-            return;
+    // Last line of the search results: opens "Do we have it?" (both stores and
+    // the Discogs warehouse) in a new tab with the same search, so the sale on
+    // screen stays put (Sarah 2026-12-24). Kept out of the menu's items so it
+    // can't be picked like a product.
+    function pos_stock_link_show(term, local_count) {
+        var ac = $('#search_product').autocomplete('instance'), menu = ac.menu.element;
+        if (local_count === 0) {
+            // Nothing here: open the list with just the button, if that search is still in the box.
+            if (!$('#search_product').is(':focus') || $('#search_product').val() !== term) { return; }
+            ac._suggest([]);
+        } else if (!menu.is(':visible')) {
+            return; // already picked or scanned
         }
-        var bar = $('<li class="pos-nearby pos-nearby-bar">').text('Nivessa Stores Nearby (' + d.rows.length + (d.more ? '+' : '') + ')');
-        bar.on('click', function() {
-            var first = ul.find('.pos-nearby-row')[0];
-            ul.scrollTop(first.offsetTop - bar.outerHeight());
-        });
-        ul.append(bar);
-        $.each(d.rows, function(i, r) {
-            var store = $('<span class="pos-nearby-store">').addClass('pos-nearby-' + r.store.toLowerCase()).text(r.store);
-            var info = $('<div>').html(pos_search_display_name(r) + ' (' + $('<div>').text(r.sub_sku || '').html() + ')<br> Price: $' + r.price.toFixed(2) + ' - ' + r.qty + ' at ' + r.store);
-            ul.append($('<li class="pos-nearby pos-nearby-row">').append(store, info));
-        });
-    }
-
-    function pos_nearby_show() {
-        var ac = $('#search_product').autocomplete('instance');
-        if (pos_nearby.local > 0) {
-            if (ac.menu.element.is(':visible')) { pos_nearby_append(ac.menu.element); }
-        } else if (pos_nearby.data.rows.length) {
-            // Only while that same search is still in the box.
-            if ($('#search_product').is(':focus') && $('#search_product').val() === pos_nearby.term) {
-                ac._suggest([]);
-                pos_nearby_append(ac.menu.element);
-            }
-        } else if (pos_nearby.toast) {
-            toastr.error(LANG.no_products_found);
-        }
-        pos_nearby.toast = false;
-    }
-
-    // A new search: forget the last one.
-    function pos_nearby_reset(term) {
-        clearTimeout(pos_nearby.timer);
-        pos_nearby.seq++;
-        pos_nearby.term = term;
-        pos_nearby.data = null;
-        pos_nearby.local = null;
-        pos_nearby.toast = false;
-    }
-
-    // This store's results are in. Closed list with results = already picked or scanned.
-    function pos_nearby_load(local_count) {
-        var mine = pos_nearby.seq, menu = $('#search_product').autocomplete('instance').menu.element;
-        pos_nearby.local = local_count;
-        if (local_count > 0) {
-            if (!menu.is(':visible')) { return; }
-            pos_nearby_append(menu);
-        }
-        pos_nearby.timer = setTimeout(function() {
-            if (local_count > 0 && !menu.is(':visible')) { return; }
-            $.getJSON('/stock-lookup/nearby', { term: pos_nearby.term, location_id: $('input#location_id').val() })
-                .then(function(j) { return j; }, function() { return $.Deferred().resolve({ rows: [], more: false, failed: true }); })
-                .then(function(j) {
-                    if (mine !== pos_nearby.seq) { return; }
-                    pos_nearby.data = j;
-                    pos_nearby_show();
-                });
-        }, 300);
+        menu.find('.pos-stock-link').remove();
+        $('<li class="pos-stock-link">').append(
+            $('<a target="_blank" rel="noopener">').attr('href', '/stock-lookup?q=' + encodeURIComponent($.trim(term)))
+                .append($('<strong>').text('Do we have it?'), $('<span>').text('See our warehouse and other store inventory'))
+                .on('click', function() { $('#search_product').autocomplete('close'); })
+        ).appendTo(menu);
     }
 
     if ($('#search_product').length) {
@@ -882,7 +830,6 @@ $(document).ready(function() {
                     if ($('#price_group').length > 0) {
                         price_group = $('#price_group').val();
                     }
-                    pos_nearby_reset(request.term);
                     $.getJSON(
                         '/products/list',
                         {
@@ -902,12 +849,9 @@ $(document).ready(function() {
                     // of what the cashier is still typing.
                     if (ui.content.length > 0) { cancel_pos_miss_log(); }
 
-                    // After the menu is drawn, add the other store's results.
-                    var nearby_seq = pos_nearby.seq, local_count = ui.content.length;
-                    setTimeout(function() {
-                        if (nearby_seq !== pos_nearby.seq) { return; }
-                        pos_nearby_load(local_count);
-                    }, 0);
+                    // After the menu is drawn, add the "Do we have it?" button.
+                    var term = $(this).val(), local_count = ui.content.length;
+                    setTimeout(function() { pos_stock_link_show(term, local_count); }, 0);
 
                     if (ui.content.length == 1) {
                         ui.item = ui.content[0];
@@ -947,13 +891,7 @@ $(document).ready(function() {
                             $(this).autocomplete('close');
                         }
                     } else if (ui.content.length == 0) {
-                        // Barcode scans say so right away; a typed search first
-                        // waits to see if the other store has it.
-                        if (/^[0-9]+$/.test($.trim($(this).val() || ''))) {
-                            toastr.error(LANG.no_products_found);
-                        } else {
-                            pos_nearby.toast = true;
-                        }
+                        toastr.error(LANG.no_products_found);
                         log_pos_empty_search($(this).val());
                         $('input#search_product').select();
                     }
@@ -1061,7 +999,7 @@ $(document).ready(function() {
                     .appendTo(ul);
             }
         };
-        $('#search_product').autocomplete('instance').menu.options.items = '> :not(.pos-nearby)';
+        $('#search_product').autocomplete('instance').menu.options.items = '> :not(.pos-stock-link)';
     }
 
     //Update line total and check for quantity not greater than max quantity

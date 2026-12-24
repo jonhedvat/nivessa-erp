@@ -906,7 +906,6 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/products/fix-barcodes/{id}/skip', 'BarcodeFixController@skip');
     Route::post('/products/fix-barcodes/{id}/set-stock', 'BarcodeFixController@setStock');
     Route::get('/stock-lookup/data', 'StockLookupController@data');
-    Route::get('/stock-lookup/nearby', 'StockLookupController@nearby');
     Route::get('/reports/supplier-price-pulls', function () {
         $u = auth()->user();
         if (!$u || strtolower(trim((string) $u->first_name)) !== 'jonathan' || strtolower(trim((string) $u->last_name)) !== 'hedvat') { abort(403, 'Owner-only.'); }
