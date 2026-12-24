@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\BusinessLocation;
 use App\Services\ReorderService;
+use App\Services\ShelfCountPass;
 use Illuminate\Http\Request;
 
 /**
@@ -22,6 +23,8 @@ class ShelfCountController extends Controller
     const DUE_DAYS = 28;
     /** A title counted in another bin this recently asks "same copy or another one?" when scanned again (Jon 11/8). */
     const RECOUNT_WARN_DAYS = 7;
+    /** Titles saved per request when a sealed count is finished (each one also updates the website). */
+    const FINISH_BATCH = 10;
     /** Deploy time of the fix that stopped bin Save from zeroing uncounted titles. */
     const SAVE_ONLY_COUNTED_FROM = '2026-10-16 12:14:00';
     /** Year-end sealed count (Sarah 11/10/26): counts saved after the 10/16 zero-save fix count toward the 12/31/26 inventory (sales after a count come off automatically). */
@@ -220,6 +223,12 @@ class ShelfCountController extends Controller
         $kindsAll = $this->kinds($business_id);
         $isSealed = in_array($kind, ['vinyl-new', 'cd-new'], true) || stripos($kindsAll[$kind] ?? '', 'sealed') !== false;
         $since = $isSealed ? self::YEAR_END_FROM : $cut;
+        // Sealed counts started but not finished (Sarah 12/24).
+        if ($isSealed) foreach ($bins as &$b) {
+            $open = (new ShelfCountPass($business_id, $loc, $kind, (int) $b['sub']))->get();
+            if ($open) { $b['scanning'] = count($open['items']); $b['scanning_by'] = self::firstName((string) ($open['by'] ?? '')); }
+        }
+        unset($b);
         $overall = ['name' => $kindsAll[$kind] ?? $kind, 'sealed' => $isSealed, 'titles' => $rows->count(),
             'counted' => $rows->filter(function ($r) use ($counted, $since) { $c = $counted[$r->id] ?? null; return $c && $c['at'] >= $since; })->count()];
         // Game bits (Sarah 11/12 "make it friendlier, gamify it"): who counted most this
@@ -385,14 +394,10 @@ class ShelfCountController extends Controller
             'here' => $c['last_here'] ?? ((int) ($c['qty'] ?? 0) > 0 ? ['at' => (string) $c['at'], 'by' => (string) ($c['by'] ?? ''), 'bin' => (string) ($c['bin'] ?? '')] : null)];
     }
 
-    /** Scan one bin: what the ERP expects there, then scan or search each record. */
-    public function bin(Request $request)
+    /** Titles the ERP has in stock at this store in one section (format + genre). */
+    protected function binItems(int $business_id, int $loc, string $kind, int $sub)
     {
-        if (!auth()->user()->can('product.view')) abort(403);
-        [$business_id, $locations, $loc] = $this->location($request);
-        $kind = $this->pickKind($request, $business_id);
-        $sub = (int) $request->input('sub');
-        $items = \DB::table('products as p')
+        return \DB::table('products as p')
             ->join('variation_location_details as v', function ($j) use ($loc) { $j->on('v.product_id', '=', 'p.id')->where('v.location_id', '=', $loc); })
             ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
             ->where('p.business_id', $business_id)->where('p.is_inactive', 0)->where('v.qty_available', '>', 0)
@@ -401,6 +406,149 @@ class ShelfCountController extends Controller
             ->select('p.id', 'p.name', 'p.artist', 'p.sku', 'p.bin_position', 'p.listing_location', 'p.discogs_listing_id', 'p.category_id', \DB::raw('SUM(v.qty_available) as qty'), \DB::raw('MIN(COALESCE(p.listed_at, p.created_at)) as listed_at'))
             ->groupBy('p.id', 'p.name', 'p.artist', 'p.sku', 'p.bin_position', 'p.listing_location', 'p.discogs_listing_id', 'p.category_id')
             ->orderByRaw("LOWER(COALESCE(NULLIF(p.artist, ''), p.name))")->get();
+    }
+
+    protected static function isSealed(string $kind, string $label): bool
+    {
+        return in_array($kind, ['vinyl-new', 'cd-new'], true) || stripos($label, 'sealed') !== false;
+    }
+
+    /** The sealed section a scan or a Finished tap is for: [business, store, kind, sub, label], or null when it isn't one. */
+    protected function passBin(Request $request): ?array
+    {
+        [$business_id, , $loc] = $this->location($request);
+        $kinds = $this->kinds($business_id);
+        $kind = (string) $request->input('kind');
+        // location() falls back to Hollywood; never write to a store the page didn't ask for.
+        if ($loc !== (int) $request->input('location_id') || !isset($kinds[$kind]) || !self::isSealed($kind, $kinds[$kind])) return null;
+        $sub = (int) $request->input('sub');
+        $name = $sub ? (string) \DB::table('categories')->where('id', $sub)->value('name') : 'No sub-category';
+        return [$business_id, $loc, $kind, $sub, $kinds[$kind] . ' / ' . $name];
+    }
+
+    /** Save one scan as it happens (sealed sections). Stock changes later, in finish(). */
+    public function progress(Request $request)
+    {
+        if (!auth()->user()->can('product.view')) abort(403);
+        $bin = $this->passBin($request);
+        $pid = (int) $request->input('product_id');
+        if (!$bin || !\DB::table('products')->where('business_id', $bin[0])->where('id', $pid)->exists()) return response()->json(['ok' => false, 'msg' => 'Bad request.'], 422);
+        [$business_id, $loc, $kind, $sub] = $bin;
+        $raw = $request->input('qty');
+        $erp = $request->input('erp');
+        $qty = (new ShelfCountPass($business_id, $loc, $kind, $sub))->put($pid, $raw === null || $raw === '' ? null : max(0, (int) $raw), (int) $request->input('base'),
+            is_numeric($erp) ? (float) $erp : null, ShelfCountPass::stock($loc, [$pid])[$pid] ?? 0.0, mb_substr((string) $request->input('client'), 0, 40), (string) (auth()->user()->first_name ?? ''));
+        return response()->json(['ok' => true, 'qty' => $qty]);
+    }
+
+    /**
+     * Titles in a sealed section nobody scanned in this count, so not on the
+     * shelf. Left alone: counted by a person since the count started or in the
+     * last week, arrived since the count started, or already in Discogs Warehouse.
+     */
+    protected function unscanned(int $business_id, int $loc, string $kind, int $sub, array $pass): array
+    {
+        $items = $this->binItems($business_id, $loc, $kind, $sub);
+        $dgLoc = (int) \DB::table('business_locations')->where('business_id', $business_id)->where('name', 'like', '%Discogs%')->orderBy('id')->value('id');
+        $dg = $dgLoc && $dgLoc !== $loc ? $this->discogsFlags($business_id, $dgLoc, $items) : [];
+        $counted = $this->lastCounted($business_id, $loc);
+        $cut = min((string) $pass['started'], now()->subDays(self::RECOUNT_WARN_DAYS)->toDateTimeString());
+        $left = []; $recent = 0;
+        foreach ($items as $i) {
+            $id = (int) $i->id;
+            if (isset($pass['items'][$id]) || ($dg[$id]['wh'] ?? 0) > 0) continue;
+            $c = $counted[$id] ?? null;
+            if ($c && ($c['at'] ?? '') >= $cut && stripos((string) ($c['by'] ?? ''), 'auto') !== 0) { $recent++; continue; }
+            $left[$id] = $i;
+        }
+        $new = [];
+        foreach (array_chunk(array_keys($left), 2000) as $ch) {
+            foreach (\DB::table('products')->whereIn('id', $ch)->where('created_at', '>=', $pass['started'])->pluck('id') as $id) $new[(int) $id] = true;
+            foreach (\DB::table('purchase_lines as l')->join('transactions as t', 't.id', '=', 'l.transaction_id')->whereIn('l.product_id', $ch)->where('t.location_id', $loc)
+                ->where(function ($q) use ($pass) { $q->where('t.created_at', '>=', $pass['started'])->orWhere('t.updated_at', '>=', $pass['started']); })->pluck('l.product_id') as $id) $new[(int) $id] = true;
+        }
+        return ['rest' => array_values(array_diff_key($left, $new)), 'recent' => $recent, 'arrived' => count($new)];
+    }
+
+    /**
+     * Sealed section, two buttons (Sarah 12/24):
+     *  - "Save, finish later" (rest=0): titles found in full, or marked None, go to the ERP now. Titles still short wait.
+     *  - "Finished" (rest=1): every scan goes to the ERP and every title nobody scanned comes out of stock.
+     * preview=1 only says what Finished would take out. Works in small batches: the page calls again while 'more' is true.
+     */
+    public function finish(Request $request)
+    {
+        if (!auth()->user()->can('product.update')) return response()->json(['ok' => false, 'msg' => 'You do not have permission to change stock. Your scans are saved.'], 403);
+        $bin = $this->passBin($request);
+        if (!$bin) return response()->json(['ok' => false, 'msg' => 'Bad request.'], 422);
+        [$business_id, $loc, $kind, $sub, $label] = $bin;
+        $store = new ShelfCountPass($business_id, $loc, $kind, $sub);
+        $pass = $store->get();
+        $rest = (string) $request->input('rest') === '1';
+        if (!$pass) return response()->json(['ok' => false, 'msg' => 'Nothing scanned in this section yet.'], 422);
+        $found = count(array_filter($pass['items'], function ($i) { return $i['qty'] > 0; }));
+        if ($rest && !$found) return response()->json(['ok' => false, 'msg' => 'Nothing scanned in this section yet, so nothing was taken out.'], 422);
+        $now = ShelfCountPass::stock($loc, array_keys($pass['items']));
+
+        if ($request->input('preview')) {
+            $u = $this->unscanned($business_id, $loc, $kind, $sub, $pass);
+            $sp = self::skuPrice(array_map(function ($i) { return (int) $i->id; }, $u['rest']));
+            $short = [];
+            foreach ($pass['items'] as $pid => $i) {
+                if (!empty($i['saved'])) continue;
+                $gone = ($now[$pid] ?? 0) - ShelfCountPass::target((int) $i['qty'], (float) $i['erp'], $now[$pid] ?? 0.0);
+                if ($gone > 0) $short[] = $gone;
+            }
+            return response()->json(['ok' => true, 'scanned' => $found, 'recent' => $u['recent'], 'arrived' => $u['arrived'], 'short_titles' => count($short), 'short_copies' => array_sum($short),
+                'rest' => array_map(function ($i) use ($sp) { return ['id' => (int) $i->id, 'name' => $i->name, 'artist' => $i->artist, 'sku' => $i->sku, 'nsku' => $sp[(int) $i->id]['nsku'] ?? '', 'price' => $sp[(int) $i->id]['price'] ?? null, 'erp' => (float) $i->qty]; }, $u['rest'])]);
+        }
+
+        $svc = app(ReorderService::class);
+        $by = (string) (auth()->user()->first_name ?? '');
+        $where = ['bin_key' => $kind . '|' . $sub, 'bin' => mb_substr($label, 0, 80)];
+        $room = self::FINISH_BATCH; $problems = [];
+        $apply = function (int $pid, int $qty, string $name) use ($svc, $business_id, $loc, $by, $where, &$problems) {
+            $svc->saveCount($business_id, $loc, $pid, $qty, $by, [], $where);
+            $r = $svc->applyCountToErp($business_id, $loc, $pid, $qty);
+            if (!$r['updated'] && $r['note'] !== 'already matches') $problems[] = trim($name . ': ' . $r['note'], ': ');
+        };
+        foreach ($pass['items'] as $pid => $i) {
+            if (!empty($i['saved'])) continue;
+            $live = $now[$pid] ?? 0.0;
+            $target = ShelfCountPass::target((int) $i['qty'], (float) $i['erp'], $live);
+            if (!$rest && $target > 0 && $target < $live) continue;
+            if ($room-- <= 0) return response()->json(['ok' => true, 'more' => true, 'problems' => $problems]);
+            $apply((int) $pid, $target, (string) \DB::table('products')->where('id', $pid)->value('name'));
+            $store->markSaved((int) $pid, (int) $i['qty'], $target, ShelfCountPass::stock($loc, [$pid])[$pid] ?? 0.0);
+        }
+        if (!$rest) return response()->json(['ok' => true, 'more' => false, 'problems' => $problems]);
+
+        // Read again: someone may have scanned one of these since the page asked.
+        $pass = $store->get() ?: $pass;
+        $list = $this->unscanned($business_id, $loc, $kind, $sub, $pass)['rest'];
+        // Never take out more titles than the person saw and said yes to.
+        if (count($list) > (int) $request->input('expect')) return response()->json(['ok' => false, 'changed' => true, 'msg' => 'The list changed while you were looking. Check it again.'], 409);
+        $n = 0;
+        foreach ($list as $i) {
+            if ($room-- <= 0) return response()->json(['ok' => true, 'more' => true, 'took' => $n, 'problems' => $problems]);
+            $apply((int) $i->id, 0, (string) $i->name);
+            $n++;
+        }
+        $store->close();
+        return response()->json(['ok' => true, 'more' => false, 'took' => $n, 'problems' => $problems]);
+    }
+
+    /** Scan one bin: what the ERP expects there, then scan or search each record. */
+    public function bin(Request $request)
+    {
+        if (!auth()->user()->can('product.view')) abort(403);
+        [$business_id, $locations, $loc] = $this->location($request);
+        $kind = $this->pickKind($request, $business_id);
+        $sub = (int) $request->input('sub');
+        // Sealed sections keep every scan on the server (Sarah 12/24): bring the count up to date before reading stock.
+        $sealed = self::isSealed($kind, $this->kinds($business_id)[$kind] ?? '');
+        $pass = $sealed ? (new ShelfCountPass($business_id, $loc, $kind, $sub))->open($loc) : null;
+        $items = $this->binItems($business_id, $loc, $kind, $sub);
         // Records given a Discogs kallax or listed on Discogs but still in this store's stock (Jon 12/15):
         // tag them so the counter can move the copy to Discogs Warehouse instead of hunting the bin.
         $dgLoc = (int) \DB::table('business_locations')->where('business_id', $business_id)->where('name', 'like', '%Discogs%')->orderBy('id')->value('id');
@@ -434,8 +582,26 @@ class ShelfCountController extends Controller
                 'never' => isset($never[(int) $i->id]),
                 // Days in store (Jon 11/16): same listed date the Markdowns page ages from.
                 'days' => $i->listed_at ? (int) \Carbon::parse($i->listed_at)->diffInDays(now()) : null]; })->values(),
+            'sealed' => $sealed, 'pass' => $pass ? $this->passForPage($business_id, $loc, $pass) : null,
             'binKey' => $kind . '|' . $sub, 'binLabel' => $labels[$kind] . ' / ' . $name, 'dueDays' => self::DUE_DAYS,
             'dgLocName' => $dgLoc && $dgLoc !== (int) $loc ? (string) \DB::table('business_locations')->where('id', $dgLoc)->value('name') : '']);
+    }
+
+    /** The open count as the bin page needs it: saved numbers plus details of titles that may not be on the ERP list. */
+    protected function passForPage(int $business_id, int $loc, array $pass): array
+    {
+        $ids = array_map('intval', array_keys($pass['items']));
+        $sp = self::skuPrice($ids);
+        $stock = ShelfCountPass::stock($loc, $ids);
+        $rows = [];
+        foreach (array_chunk($ids, 2000) as $ch) {
+            foreach (\DB::table('products')->where('business_id', $business_id)->whereIn('id', $ch)->get(['id', 'name', 'artist', 'sku', 'category_id']) as $p) {
+                $id = (int) $p->id;
+                $rows[] = ['id' => $id, 'name' => $p->name, 'artist' => $p->artist, 'sku' => $p->sku, 'cat' => (int) $p->category_id, 'nsku' => $sp[$id]['nsku'] ?? '', 'price' => $sp[$id]['price'] ?? null,
+                    'erp' => $stock[$id] ?? 0.0, 'scanned' => (int) $pass['items'][$id]['qty']];
+            }
+        }
+        return ['items' => $rows, 'by' => self::firstName((string) ($pass['by'] ?? '')), 'at' => (string) ($pass['last'] ?? '')];
     }
 
     /**

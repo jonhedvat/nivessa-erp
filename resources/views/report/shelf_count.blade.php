@@ -128,7 +128,12 @@
         <ol class="sc-steps">
             <li>Pick the bin you're standing at.</li>
             <li>Scan every record in it, or tap it in the list.</li>
+            @if (!empty($overall['sealed']))
+            <li><b>Every scan saves by itself.</b> Tap Save, finish later to stop and pick it up again on any device.</li>
+            <li><b>When the whole section is scanned, tap Finished: remove unscanned. Everything you didn't scan comes out of stock at once.</b> Nothing is removed until then.</li>
+            @else
             <li><b>If a title shows in a bin in the ERP but it is not physically there, please tap None to mark it 0.</b></li>
+            @endif
             <li><b class="sc-red">If the record is in the wrong bin in the ERP, please fix it!</b> Tap <b>Genre</b> and pick the right one, so we know exactly where to find things.</li>
             <li>If you need an edit to this page to make your inventory count easier, please tap <b>Improve this page</b> at the bottom right and we will fix it.</li>
         </ol>
@@ -169,6 +174,7 @@
             <div class="sc-bar"><span style="width:{{ $scPct }}%"></span></div>
             <div class="sc-line">{{ number_format((int) ($b['recent'] ?? 0)) }} of {{ number_format($b['titles']) }} counted</div>
             <div class="sc-line">{{ !empty($b['last']) ? 'Last count ' . \Carbon\Carbon::parse($b['last'])->format('m/d/y') . (!empty($b['last_by']) ? ' by ' . $b['last_by'] : '') . ($scRecent ? '' : ', due again') : 'Never counted' }}</div>
+            @if (!empty($b['scanning']))<span class="sc-flag">Count in progress: {{ number_format($b['scanning']) }} scanned{{ $b['scanning_by'] ? ', last by ' . $b['scanning_by'] : '' }}. Tap to keep going</span>@endif
             @if (empty($b['sub']))<span class="sc-flag">Please assign these titles to their correct genre bins</span>@endif
             @if (!empty($b['priority']))<span class="sc-flag">High priority: {{ $b['web'] }} online {{ $b['web'] == 1 ? 'order' : 'orders' }}{{ !empty($b['web_bad']) ? ', ' . $b['web_bad'] . " cancelled or can't find" : '' }}</span>@endif
         </a>

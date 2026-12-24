@@ -58,6 +58,10 @@
 #scCam video { width: 100%; display: block; border-radius: 10px; background: #000; }
 #scCam .sc-aim { position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: #E0342B; box-shadow: 0 0 6px #E0342B; }
 #scCam .sc-camhint { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; }
+.sc-restlist { max-height: 42vh; overflow-y: auto; border: 1px solid #E6DCCF; border-radius: 8px; margin: 10px 0; }
+.sc-restlist div { padding: 7px 10px; border-top: 1px solid #F3ECE1; font-size: 14px; }
+.sc-restlist div:first-child { border-top: 0; }
+@media (max-width: 600px) { .sc-bottom.sealed { flex-wrap: wrap; gap: 8px; } .sc-bottom.sealed #scProg { flex-basis: 100%; text-align: center; } .sc-bottom.sealed .sc-btn { flex: 1; height: 48px; padding: 0 8px; font-size: 15px; } }
 /* Ask the ERP button sat on top of Done (Jon 11/8): lift it above the bottom bar on this page. */
 #erp-help-launcher { bottom: 130px !important; }
 .sc-bottom { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 2px solid #2E6B2E; padding: 10px 16px; display: flex; gap: 14px; justify-content: center; align-items: center; z-index: 10; }
@@ -98,19 +102,25 @@
     <div class="sc-how">
         <b>How to count ({{ count($items) }} titles)</b>
         <ol>
+            @if ($sealed)
+            <li><b>Scan every record in this section</b>, every copy. Include any on the walls or in the window.</li>
+            <li><b>Every scan saves by itself.</b> Stop any time and tap <b>Save, finish later</b>. Open this section again on any phone or computer and keep going.</li>
+            <li>All scanned? Tap <b>Finished: remove unscanned</b>. It shows you what wasn't scanned and takes it all out of stock at once, so you don't need to mark each one None. Nothing is removed until you do this.</li>
+            @else
             <li>Go down the list as you flip through the bin.</li>
             <li>Tap <b>All here</b>, or type how many you see.</li>
             <li><b>If a title shows in a bin in the ERP but it is not physically there, please tap None to mark it 0.</b></li>
+            @endif
             <li>Record not on the list? Scan its barcode or type the Nivessa SKU from its sticker (like EKS-75022) in the box and press Enter. It gets added and counted here.</li>
             <li>If a record was already counted in another bin this week, or you have more than the ERP says, it asks you first so nothing gets counted twice.</li>
             @can('product.update')<li>Title or artist spelled wrong? Tap <b>Edit</b> on that record, fix it and tap Save. It saves right away and updates the website.</li>@endcan
             @if(count((array) $genres))<li>Wrong genre? Tap <b>Genre</b> on that record and pick the right one. It saves right away.</li>@endif
-            <li>Tap the green <b>Done</b> button at the bottom. It saves and takes you back to the bins for the next one. Anything short goes on the Missing list.</li>
+            @if (!$sealed)<li>Tap the green <b>Done</b> button at the bottom. It saves and takes you back to the bins for the next one. Anything short goes on the Missing list.</li>@endif
         </ol>
     </div>
     <div class="sc-sticky">
     <div class="sc-scan">
-        <input id="scQ" type="text" placeholder="Not on the list? Scan or type its Nivessa SKU" autocomplete="off">
+        <input id="scQ" type="text" placeholder="{{ $sealed ? 'Scan here' : 'Not on the list? Scan or type its Nivessa SKU' }}" autocomplete="off">
         <button class="sc-btn light" id="scCamBtn" type="button">Camera</button>
     </div>
     <div class="sc-find">
@@ -132,7 +142,7 @@
     <div class="sc-small" id="scOnDg" style="display:none;margin-top:14px;color:#555;"></div>
     <div id="scSummary"></div>
 </div>
-<div class="sc-bottom"><span class="sc-small" id="scProg" style="align-self:center;"></span><button class="sc-btn" id="scFinish" type="button">Done: save, next bin</button></div>
+<div class="sc-bottom{{ $sealed ? ' sealed' : '' }}"><span class="sc-small" id="scProg" style="align-self:center;"></span>@if ($sealed)<button class="sc-btn light" id="scLater" type="button">Save, finish later</button><button class="sc-btn" id="scFinish" type="button">Finished: remove unscanned</button>@else<button class="sc-btn" id="scFinish" type="button">Done: save, next bin</button>@endif</div>
 @endsection
 
 @section('javascript')
@@ -148,10 +158,13 @@
     var GENRES = @json($genres), SUB = {{ (int) $sub }}, VINYL = @json($vinylCats ?? []), POSTER = @json($posterCats ?? []);
     var BIN_KEY = @json($binKey), BIN_LABEL = @json($binLabel);
     var DG_LOC = @json($dgLocName ?? '');
+    // Sealed sections (Sarah 12/24): each scan is saved on the server; Finished takes out what wasn't scanned.
+    var SEALED = @json($sealed), PASS = @json($pass), CLIENT = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    var unsent = {}, base = {}, erpAt = {}, sending = false, sendFail = '', idle = [];
     var byId = {}, count = {}, touched = {}, extra = [], moved = {}, editing = null, naming = null, renamed = {};
     // another: said "another copy" for a title counted in a different bin; overOk: highest count okayed above the ERP.
     var another = {}, overOk = {}, lastDialog = 0;
-    items.forEach(function (i) { byId[i.id] = i; count[i.id] = 0; });
+    items.forEach(function (i) { byId[i.id] = i; count[i.id] = 0; erpAt[i.id] = i.erp; });
     function d8(t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t || ''); return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : (t || ''); }
     function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
     function label(i) { return (i.artist && (i.name || '').toLowerCase().indexOf(String(i.artist).toLowerCase()) === -1 ? i.artist + ' - ' : '') + i.name; }
@@ -367,7 +380,7 @@
         document.getElementById('scExtra').innerHTML = shownX.map(row).join('');
         var seen = items.filter(function (i) { return count[i.id] > 0; }).length, done = items.filter(function (i) { return touched[i.id]; }).length;
         needPhotos();
-        document.getElementById('scProg').textContent = done + ' of ' + items.length + ' titles counted (' + seen + ' found). Counts save when you tap Done. Genre changes save right away.'
+        if (SEALED) document.getElementById('scProg').textContent = passLine(); else document.getElementById('scProg').textContent = done + ' of ' + items.length + ' titles counted (' + seen + ' found). Counts save when you tap Done. Genre changes save right away.'
             + (findQ ? ' Showing ' + shown.length + ' matching "' + findQ + '".' : '');
     }
     // Search this list as you type (Sarah 11/3). Every word has to match
@@ -399,11 +412,64 @@
     var DRAFT = 'shelfcount:' + LOC + ':{{ $kind }}:{{ (int) request('sub') }}', saved = true;
     function keepDraft() {
         saved = false;
-        try { localStorage.setItem(DRAFT, JSON.stringify({ count: count, touched: touched, extra: extra, another: another, overOk: overOk, at: Date.now() })); } catch (e) {}
+        try { localStorage.setItem(DRAFT, JSON.stringify({ count: count, touched: touched, extra: extra, another: another, overOk: overOk, unsent: SEALED ? unsent : undefined, at: Date.now() })); } catch (e) {}
+    }
+    // ---- Sealed: save every scan as it happens ----
+    function passLine() {
+        var n = 0, c = 0, left = items.filter(function (i) { return !touched[i.id]; }).length;
+        Object.keys(touched).forEach(function (k) { if (touched[k] && count[k] > 0) { n++; c += count[k]; } });
+        return 'Scanned ' + n + (n === 1 ? ' title' : ' titles') + ' (' + c + (c === 1 ? ' copy' : ' copies') + '). ' + left + ' on the list not scanned. '
+            + (sendFail || (Object.keys(unsent).length ? 'Saving...' : n ? 'All scans saved.' : '')) + (findQ ? ' Showing matches for "' + findQ + '".' : '');
+    }
+    function progress(id) { if (!SEALED) return; unsent[id] = true; setTimeout(pump, 0); }
+    function pump() {
+        if (!SEALED || sending) return;
+        var id = Object.keys(unsent)[0];
+        if (id === undefined) { saved = true; sendFail = ''; try { localStorage.removeItem(DRAFT); } catch (e) {} idle.splice(0).forEach(function (f) { f(true); }); document.getElementById('scProg').textContent = passLine(); return; }
+        sending = true;
+        var sent = touched[id] ? (count[id] || 0) : null;
+        var fail = function (why) {
+            sending = false; sendFail = why; document.getElementById('scProg').textContent = passLine();
+            idle.splice(0).forEach(function (f) { f(false); });
+            setTimeout(pump, 4000);
+        };
+        fetch('/reports/shelf-count/progress', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+            body: JSON.stringify({ location_id: LOC, kind: KIND, sub: SUB, product_id: +id, qty: sent, base: base[id] || 0, erp: erpAt[id] == null ? null : erpAt[id], client: CLIENT }) })
+            .then(function (r) {
+                if (r.status === 401 || r.status === 419) return fail('NOT SAVED: you were signed out. Reload this page; your scans are kept on this device.');
+                return r.json().then(function (j) {
+                    if (!j.ok) return fail('NOT SAVED: ' + (j.msg || 'trying again...'));
+                    sending = false; sendFail = '';
+                    var mine = touched[id] ? (count[id] || 0) : null, got = j.qty == null ? 0 : j.qty;
+                    if (mine === sent) delete unsent[id];
+                    // Someone else scanned this title too: show both counts together.
+                    if (sent !== null && got !== sent && mine !== null) { count[id] = Math.max(0, mine + got - sent); render(); }
+                    base[id] = got;
+                    keepDraft(); pump();
+                });
+            }).catch(function () { fail('NOT SAVED yet: no connection, trying again...'); });
+    }
+    /** Run f(true) once every scan is on the server, f(false) if one can't get there. */
+    function whenSaved(f) { idle.push(f); pump(); }
+    if (SEALED && PASS) {
+        PASS.items.forEach(function (i) {
+            if (!byId[i.id]) { byId[i.id] = i; extra.push(i); }
+            count[i.id] = i.scanned; base[i.id] = i.scanned; touched[i.id] = true;
+        });
+        setTimeout(function () { var f = document.getElementById('scFlash'); if (!f.textContent) { f.className = 'sc-flash ok'; f.textContent = 'Picked up where this count left off: ' + PASS.items.length + (PASS.items.length === 1 ? ' title' : ' titles') + ' already done, last on ' + d8(PASS.at) + (PASS.by ? ' by ' + PASS.by : '') + '. Keep scanning.'; } }, 0);
     }
     try {
         var dr = JSON.parse(localStorage.getItem(DRAFT) || 'null');
-        if (dr && dr.count) {
+        // Sealed: the server has the count. Only scans that never reached it come from this device.
+        if (SEALED && dr && dr.count) {
+            (dr.extra || []).forEach(function (i) { if (!byId[i.id]) { byId[i.id] = i; extra.push(i); count[i.id] = 0; } });
+            Object.keys(dr.unsent || dr.touched || {}).forEach(function (k) {
+                if (!byId[k] || !(dr.touched || {})[k] || (!dr.unsent && touched[k])) return;
+                count[k] = dr.count[k] || 0; touched[k] = true; progress(k);
+            });
+            another = dr.another || {};
+            saved = !Object.keys(unsent).length;
+        } else if (dr && dr.count) {
             Object.keys(dr.count).forEach(function (k) { count[k] = dr.count[k]; if (dr.touched ? dr.touched[k] : dr.count[k] > 0) touched[k] = true; });
             another = dr.another || {}; overOk = dr.overOk || {};
             (dr.extra || []).forEach(function (i) { if (!byId[i.id]) { byId[i.id] = i; extra.push(i); } });
@@ -468,6 +534,7 @@
         if (!byId[i.id]) { byId[i.id] = i; extra.unshift(i); count[i.id] = 0; }
         count[i.id] = Math.max(0, (count[i.id] || 0) + d);
         touched[i.id] = true;
+        progress(i.id);
         keepDraft();
         render();
         var f = document.getElementById('scFlash'); f.className = 'sc-flash ok';
@@ -500,7 +567,7 @@
         var qi = e.target.closest('.sc-qin'); if (qi) { setQty(qi); return; }
         var inp = e.target.closest('.sc-n'); if (!inp) return;
         var it = byId[inp.closest('.sc-item').getAttribute('data-id')];
-        if (inp.value === '') { delete touched[it.id]; count[it.id] = 0; keepDraft(); render(); return; }
+        if (inp.value === '') { delete touched[it.id]; count[it.id] = 0; progress(it.id); keepDraft(); render(); return; }
         var v = Math.max(0, parseInt(inp.value, 10) || 0);
         bump(it, v - (count[it.id] || 0));
     });
@@ -749,7 +816,70 @@
     });
     // Done = save + back to the bin list for the next bin (Jon 11/8: one tap, no review step).
     var BACK = '/reports/shelf-count?location_id=' + LOC + '&kind=' + encodeURIComponent(KIND);
-    document.getElementById('scFinish').addEventListener('click', save);
+    document.getElementById('scFinish').addEventListener('click', SEALED ? finishSealed : save);
+    if (SEALED) document.getElementById('scLater').addEventListener('click', function () {
+        if (!Object.keys(touched).length) { saved = true; location.href = BACK; return; }
+        lockBtns(true);
+        whenSaved(function (ok) {
+            if (!ok) { lockBtns(false); return; }
+            if (!CAN_EDIT) { location.href = BACK; return; }
+            runFinish({ rest: 0 }, function (n) { document.getElementById('scProg').textContent = 'Saving...'; }, function () { saved = true; location.href = BACK; }, function (m) { lockBtns(false); showBad(m + ' Your scans are saved.'); });
+        });
+    });
+    function lockBtns(on) { ['scLater', 'scFinish'].forEach(function (b) { document.getElementById(b).disabled = on; }); }
+    function showBad(m) { var f = document.getElementById('scFlash'); f.className = 'sc-flash bad'; f.textContent = m; f.scrollIntoView({ block: 'center' }); }
+    function askFinish(extraBody) {
+        return fetch('/reports/shelf-count/finish', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
+            body: JSON.stringify(Object.assign({ location_id: LOC, kind: KIND, sub: SUB }, extraBody)) }).then(function (r) { return r.json(); });
+    }
+    // The server saves a few titles per call; keep calling until it says there are no more.
+    function runFinish(body, tick, done, bad) {
+        var took = 0, problems = [];
+        (function next() {
+            askFinish(body).then(function (j) {
+                problems = problems.concat(j.problems || []); took += j.took || 0;
+                if (!j.ok) { bad(j.msg || 'Could not finish.'); return; }
+                if (j.more) { tick(took); next(); return; }
+                done(took, problems);
+            }).catch(function () { bad('Could not finish. Check the connection and tap it again; it carries on from here.'); });
+        })();
+    }
+    function finishSealed() {
+        if (!CAN_EDIT) { showBad('Your scans are saved. A manager has to tap Finished: remove unscanned, since it changes stock.'); return; }
+        lockBtns(true);
+        whenSaved(function (ok) {
+            if (!ok) { lockBtns(false); return; }
+            askFinish({ rest: 1, preview: 1 }).then(function (p) {
+                lockBtns(false);
+                if (!p.ok) { showBad(p.msg || 'Could not finish.'); return; }
+                showFinish(p);
+            }).catch(function () { lockBtns(false); showBad('Could not check the list. Check the connection and try again.'); });
+        });
+    }
+    function showFinish(p) {
+        var box = document.getElementById('scAdd'), n = p.rest.length, copies = p.rest.reduce(function (t, i) { return t + (+i.erp || 0); }, 0);
+        var t = function (k) { return k + (k === 1 ? ' title' : ' titles'); }, c = function (k) { return k + (k === 1 ? ' copy' : ' copies'); };
+        box.innerHTML = '<div class="sc-shade"><div class="sc-addbox" role="dialog" aria-label="Finish this section"><h3>' + (n ? 'Take out ' + t(n) + ' you didn\'t scan?' : 'Everything on the list was scanned') + '</h3>'
+            + '<div style="font-size:15px">You scanned ' + t(p.scanned) + '.' + (n ? ' These ' + c(copies) + ' weren\'t scanned, so they come out of stock.' : '') + '</div>'
+            + (n > p.scanned ? '<div class="miss" style="margin-top:6px">That is more than you scanned. If you are not done yet, tap Keep scanning.</div>' : '')
+            + (n ? '<div class="sc-restlist">' + p.rest.map(function (i) { return '<div>' + esc(label(i)) + '<div class="sc-small">' + (ids(i) ? ids(i) + ', ' : '') + 'ERP ' + esc(i.erp) + '</div></div>'; }).join('') + '</div>' : '')
+            + (p.short_titles ? '<div class="sc-small">Also ' + c(p.short_copies) + ' of ' + t(p.short_titles) + ' you scanned fewer of than the ERP has.</div>' : '')
+            + (p.recent ? '<div class="sc-small">' + t(p.recent) + ' not scanned but counted in the last 7 days: left as counted.</div>' : '')
+            + (p.arrived ? '<div class="sc-small">' + t(p.arrived) + ' that arrived after this count started: left in stock.</div>' : '')
+            + '<div class="acts"><button class="sc-btn" id="scRGo" type="button">' + (n ? 'Take out ' + n + ' and finish' : 'Finish') + '</button><button class="sc-btn light" id="scRNo" type="button">Keep scanning</button></div>'
+            + '<div class="sc-flash" id="scRMsg"></div></div></div>';
+        var go = document.getElementById('scRGo'), no = document.getElementById('scRNo'), msg = document.getElementById('scRMsg');
+        no.addEventListener('click', function () { box.innerHTML = ''; });
+        go.addEventListener('click', function () {
+            go.disabled = no.disabled = true; msg.className = 'sc-flash'; msg.textContent = 'Saving... keep this page open.';
+            runFinish({ rest: 1, expect: n }, function (k) { msg.textContent = 'Saving... ' + (k ? k + ' of ' + n + ' taken out. ' : '') + 'Keep this page open.'; }, function (k, problems) {
+                saved = true; try { localStorage.removeItem(DRAFT); } catch (e) {}
+                if (!problems.length) { msg.className = 'sc-flash ok'; msg.textContent = 'Done. Going back to the sections...'; location.href = BACK; return; }
+                msg.className = 'sc-flash bad'; msg.textContent = 'Finished, but the ERP stock did not change for: ' + problems.join('; ');
+                no.disabled = false; no.textContent = 'Back to sections'; no.addEventListener('click', function () { location.href = BACK; });
+            }, function (m) { msg.className = 'sc-flash bad'; msg.textContent = m; no.disabled = false; });
+        });
+    }
     function save() {
         // Only titles someone counted (Sarah 10/16: "what if she didnt count it yet?").
         var all = (save.retry || items.concat(extra).filter(function (x) { return touched[x.id]; })), i = 0, failed = [], msg = document.getElementById('scProg'), btn = document.getElementById('scFinish');

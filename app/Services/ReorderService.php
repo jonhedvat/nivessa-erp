@@ -83,6 +83,9 @@ class ReorderService
     /** Record a bin count (null clears it). Keyed by location + product. */
     public function saveCount(int $business_id, int $locationId, int $productId, ?int $qty, string $by, array $alsoClear = [], array $extra = []): void
     {
+        // One count at a time: two people saving together used to be able to drop each other's count.
+        $lock = @fopen($this->path($business_id) . '.lock', 'c');
+        if ($lock) flock($lock, LOCK_EX);
         $state = $this->loadState($business_id);
         // A merged album row is counted once: drop counts on its other copies.
         foreach ($alsoClear as $other) {
@@ -100,6 +103,7 @@ class ReorderService
             $state['counts'][$key] = array_merge($extra, ['qty' => max(0, $qty), 'at' => now()->toDateTimeString(), 'by' => $by], $lastHere ? ['last_here' => $lastHere] : []);
         }
         $this->saveState($business_id, $state);
+        if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
     }
 
     /**
