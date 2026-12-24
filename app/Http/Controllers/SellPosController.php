@@ -262,7 +262,7 @@ class SellPosController extends Controller
                 $q->whereExists(function ($sub) {
                     $sub->selectRaw('1')->from('transaction_payments as tp')
                         ->whereColumn('tp.transaction_id', 'transactions.id')
-                        ->where('tp.method', '!=', 'other');
+                        ->whereNotIn('tp.method', ['other', 'custom_pay_3', 'custom_pay_4']);
                 })->orWhereNotExists(function ($sub) {
                     $sub->selectRaw('1')->from('transaction_payments as tp2')
                         ->whereColumn('tp2.transaction_id', 'transactions.id');
@@ -1660,9 +1660,14 @@ class SellPosController extends Controller
                 || strpos($note, 'ebay order') === 0
                 || $allOther;
 
-            if ($isWeb || $isOffreg) {
+            // Paid by Zelle / Venmo (alone or with store credit): the money is in
+            // our Zelle/Venmo account, so there is no Clover charge to find.
+            $isP2p = $methods->intersect(['custom_pay_3', 'custom_pay_4'])->isNotEmpty()
+                && $methods->diff(['custom_pay_3', 'custom_pay_4', 'advance', 'other'])->isEmpty();
+
+            if ($isWeb || $isOffreg || $isP2p) {
                 $web_paid_ids[$sale->id] = true;
-                $web_paid_reason[$sale->id] = $isWeb ? 'web' : 'offreg';
+                $web_paid_reason[$sale->id] = $isWeb ? 'web' : ($isP2p ? 'p2p' : 'offreg');
             }
         }
         // A paired Clover swipe reconciles if the expected (card) amount is
@@ -2001,7 +2006,7 @@ class SellPosController extends Controller
             try {
                 $card_methods = [
                     'clover', 'card', 'credit_card', 'credit_sale',
-                    'custom_pay_1', 'custom_pay_2', 'custom_pay_3', 'custom_pay_4',
+                    'custom_pay_1', 'custom_pay_2', // 3 = Zelle, 4 = Venmo: never on Clover
                     'custom_pay_5', 'custom_pay_6', 'custom_pay_7',
                 ];
                 // Auto-fallback to "all methods" when nothing in the day uses
@@ -2578,13 +2583,17 @@ class SellPosController extends Controller
         // definition of "card" used by the Clover reconciliation report.
         $card_methods = [
             'clover', 'card', 'credit_card', 'credit_sale',
-            'custom_pay_1', 'custom_pay_2', 'custom_pay_3', 'custom_pay_4',
+            'custom_pay_1', 'custom_pay_2', // 3 = Zelle, 4 = Venmo: never on Clover
             'custom_pay_5', 'custom_pay_6', 'custom_pay_7',
         ];
         $labels = [];
         foreach ($transaction->payment_lines()->pluck('method') as $m) {
             if ($m === 'advance') {
                 $labels[] = 'Store Credit';
+            } elseif ($m === 'custom_pay_3') {
+                $labels[] = 'Zelle';
+            } elseif ($m === 'custom_pay_4') {
+                $labels[] = 'Venmo';
             } elseif (in_array($m, $card_methods)) {
                 $labels[] = 'Card';
             } else {
@@ -2856,7 +2865,8 @@ class SellPosController extends Controller
         if (empty($txIds)) return $map;
         try {
             $rows = \App\TransactionPayment::whereIn('transaction_id', $txIds)
-                ->where('method', 'advance')
+                // Zelle (custom_pay_3) and Venmo (custom_pay_4) never hit Clover either.
+                ->whereIn('method', ['advance', 'custom_pay_3', 'custom_pay_4'])
                 ->groupBy('transaction_id')
                 ->selectRaw('transaction_id, SUM(amount) as adv')
                 ->get();
@@ -2889,7 +2899,7 @@ class SellPosController extends Controller
         // Same card-tender list the reconciliation/EOD pages use.
         $card_methods = [
             'clover', 'card', 'credit_card', 'credit_sale',
-            'custom_pay_1', 'custom_pay_2', 'custom_pay_3', 'custom_pay_4',
+            'custom_pay_1', 'custom_pay_2', // 3 = Zelle, 4 = Venmo: never on Clover
             'custom_pay_5', 'custom_pay_6', 'custom_pay_7',
         ];
         try {
@@ -3435,7 +3445,7 @@ class SellPosController extends Controller
         if ($payments->contains(fn($p) => $p->method === 'advance')) {
             return redirect($back)->with('error', '#' . $tx->invoice_no . ' already has a store credit line.');
         }
-        $cardMethods = ['card', 'clover', 'credit_card', 'custom_pay_1', 'custom_pay_2', 'custom_pay_3', 'custom_pay_4', 'custom_pay_5', 'custom_pay_6', 'custom_pay_7'];
+        $cardMethods = ['card', 'clover', 'credit_card', 'custom_pay_1', 'custom_pay_2', 'custom_pay_5', 'custom_pay_6', 'custom_pay_7'];
         $cardLine = $payments->first(fn($p) => in_array(strtolower((string) $p->method), $cardMethods, true));
         if (!$cardLine || (float) $cardLine->amount <= $credit) {
             return redirect($back)->with('error', 'Need one card payment line larger than the store credit amount.');
@@ -3936,7 +3946,7 @@ class SellPosController extends Controller
                     $q->whereExists(function ($sub) {
                         $sub->selectRaw('1')->from('transaction_payments as tp')
                             ->whereColumn('tp.transaction_id', 'transactions.id')
-                            ->where('tp.method', '!=', 'other');
+                            ->whereNotIn('tp.method', ['other', 'custom_pay_3', 'custom_pay_4']);
                     })->orWhereNotExists(function ($sub) {
                         $sub->selectRaw('1')->from('transaction_payments as tp2')
                             ->whereColumn('tp2.transaction_id', 'transactions.id');

@@ -744,6 +744,18 @@
                         </button>
                     </li>
                     @endif
+                    {{-- Zelle / Venmo (2026-12-24): custom_pay_3 / custom_pay_4. Asks
+                         for the sender, the confirmation number and who saw the
+                         money arrive before the sale can finish. --}}
+                    @foreach(['custom_pay_3' => 'Zelle', 'custom_pay_4' => 'Venmo'] as $p2p_key => $p2p_name)
+                    @if(array_key_exists($p2p_key, $payment_types))
+                    <li style="list-style:none;">
+                        <button type="button" class="btn btn-link pos-p2p-pay" data-method="{{ $p2p_key }}" data-name="{{ $p2p_name }}" title="Customer pays with {{ $p2p_name }}">
+                            <i class="fas fa-mobile-alt" style="color:#5B21B6;"></i> <strong>{{ $p2p_name }}</strong>
+                        </button>
+                    </li>
+                    @endif
+                    @endforeach
                     <li style="list-style:none;">
                         <button type="button" class="btn btn-link" id="pos-finalize" title="@lang('lang_v1.tooltip_checkout_multi_pay')">
                             <i class="fas fa-money-check-alt text-primary"></i> Other split (advanced)
@@ -1073,7 +1085,7 @@
                     recalcChange();
                 });
                 // Any other way of paying clears it so it never carries over.
-                $(document).on('click', '#pos-finalize, #pos-split-cash-card, #pos-gift-card, .pos-express-finalize[data-pay_method="card"], .pos-express-finalize[data-pay_method="other"], .pos-express-finalize[data-pay_method="store_credit"], .pos-express-finalize[data-pay_method="credit_sale"]', function () {
+                $(document).on('click', '#pos-finalize, #pos-split-cash-card, #pos-gift-card, .pos-p2p-pay, .pos-express-finalize[data-pay_method="card"], .pos-express-finalize[data-pay_method="other"], .pos-express-finalize[data-pay_method="store_credit"], .pos-express-finalize[data-pay_method="credit_sale"]', function () {
                     $('#kept_change').val('0');
                 });
                 function openCashPrompt(btn) {
@@ -1554,6 +1566,83 @@
                 $(document).on('click', '#gc_finish_cash', function () { gcFinish('cash'); });
                 $(document).on('click', '#gc_finish_card', function () { gcFinish('card'); });
 
+                // ---- Zelle / Venmo (2026-12-24) --------------------------
+                // Whole balance on one payment row; the confirmation number is
+                // saved as its transaction no., the rest in the payment note.
+                var p2pPay = { method: '', name: '' };
+                function p2pVal(id) { return $.trim($(id).val() || ''); }
+                function p2pRecalc() {
+                    $('#p2p_confirm').prop('disabled', !(p2pVal('#p2p_sender') && p2pVal('#p2p_conf') && p2pVal('#p2p_seen_by')));
+                }
+                function p2pSubmit() {
+                    $('#p2p_prompt_modal').modal('hide');
+                    window.pos_submit_in_progress = false;
+                    calculate_balance_due();
+                    pos_form_obj.submit();
+                }
+                function p2pFinish() {
+                    var total = readTotalDue();
+                    var conf = p2pVal('#p2p_conf');
+                    if (!(total > 0) || $('#p2p_confirm').prop('disabled')) { return; }
+                    $('#p2p_confirm').prop('disabled', true);
+                    var n = p2pPay.name + ' ' + fmtMoney(total) + ' from ' + p2pVal('#p2p_sender') + ' | conf ' + conf + ' | seen by ' + p2pVal('#p2p_seen_by');
+                    var sc = parseFloat($('#store_credit_used_amount').val() || 0) || 0;
+                    if (sc > 0) { n += ' | Store credit used: ' + fmtMoney(sc); }
+                    n = n.slice(0, 190);
+                    if ($('#is_credit_sale').length) { $('#is_credit_sale').val(0); }
+                    var num = p2pPay.method.replace('custom_pay_', '');
+
+                    $('#payment_rows_div').find('.payment_row').slice(1).each(function () {
+                        var $wrap = $(this).closest('#payment_rows_div > div');
+                        ($wrap.length ? $wrap : $(this)).remove();
+                    });
+                    var $first = $('#payment_rows_div').find('.payment_row').first();
+                    var $m0 = $first.find('select.payment_types_dropdown').first();
+                    var isAdvance = $first.find('.payment_types_dropdown').filter(function () { return $(this).val() === 'advance'; }).length > 0;
+                    if (!(sc > 0 && isAdvance)) {
+                        $m0.val(p2pPay.method).change();
+                        __write_number($first.find('input.payment-amount').first(), total);
+                        $('#transaction_no_' + num + '_' + $first.find('.payment_row_index').val()).val(conf);
+                        $first.find('textarea[id^="note_"]').first().val(n);
+                        p2pSubmit();
+                        return;
+                    }
+                    splitAddRow(p2pPay.method, total, function (ok) {
+                        if (!ok) {
+                            toastr.error('Could not set up the payment. Try again.');
+                            p2pRecalc();
+                            return;
+                        }
+                        var idx = parseInt($('#payment_row_index').val(), 10) - 1;
+                        $('#transaction_no_' + num + '_' + idx).val(conf);
+                        $('#note_' + idx).val(n);
+                        p2pSubmit();
+                    });
+                }
+                $(document).on('click', '.pos-p2p-pay', function (e) {
+                    e.preventDefault();
+                    if (!hasItemsInCart()) { toastr.warning(LANG.no_products_added); return; }
+                    if ($('#reward_point_enabled').length && typeof isValidatRewardPoint === 'function') {
+                        var rp = isValidatRewardPoint();
+                        if (!rp['is_valid']) { toastr.error(rp['msg']); return; }
+                    }
+                    p2pPay = { method: $(this).data('method'), name: $(this).data('name') };
+                    $('.p2p-name').text(p2pPay.name);
+                    $('#p2p_total').text(fmtMoney(readTotalDue()));
+                    $('#p2p_conf_hint').text(p2pPay.name === 'Venmo'
+                        ? 'Open the payment in Venmo and copy the Transaction ID.'
+                        : 'It is on the payment details in the bank app or the bank\'s Zelle email.');
+                    $('#p2p_sender, #p2p_conf, #p2p_seen_by').val('');
+                    p2pRecalc();
+                    $('#p2p_prompt_modal').modal('show');
+                    setTimeout(function () { $('#p2p_sender').trigger('focus'); }, 250);
+                });
+                $(document).on('input change', '#p2p_sender, #p2p_conf, #p2p_seen_by', p2pRecalc);
+                $(document).on('keydown', '#p2p_sender, #p2p_conf, #p2p_seen_by', function (e) {
+                    if (e.which === 13) { e.preventDefault(); p2pFinish(); }
+                });
+                $(document).on('click', '#p2p_confirm', p2pFinish);
+
                 function bindCashierIntercept() {
                     var els = document.querySelectorAll(
                         '.pos-pay-btn.pos-express-finalize[data-pay_method="cash"],' +
@@ -1719,6 +1808,40 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-link" data-dismiss="modal">Cancel</button>
                         <button type="button" class="btn btn-primary" id="gc_finish_full" style="display:none;">Finish sale</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Zelle / Venmo modal (2026-12-24) --}}
+        <div class="modal fade pos-cashier-modal" id="p2p_prompt_modal" tabindex="-1" role="dialog" aria-labelledby="p2p_prompt_title" aria-hidden="true">
+            <div class="modal-dialog" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                        <h4 class="modal-title" id="p2p_prompt_title"><i class="fas fa-mobile-alt"></i> Pay with <span class="p2p-name">Zelle</span></h4>
+                    </div>
+                    <div class="modal-body cash-prompt-body" style="text-align:left;">
+                        <div class="cash-row">
+                            <span class="cash-label">Customer sends</span>
+                            <span class="cash-amt" id="p2p_total">$0.00</span>
+                        </div>
+                        <div style="background:#FBEDEA;color:#8A3A2E;font-weight:700;border-radius:8px;padding:10px 12px;margin-bottom:14px;">
+                            Wait until the money shows in Nivessa's <span class="p2p-name">Zelle</span> account. The customer's phone or a screenshot is not proof.
+                        </div>
+                        <label for="p2p_sender" class="cash-input-label">1. Name on the payment</label>
+                        <input type="text" id="p2p_sender" class="form-control" autocomplete="off" maxlength="60" style="font-size:16px;height:42px;">
+                        <div style="font-size:13px;color:#6B5E4B;margin:4px 0 12px;">The name the money came from.</div>
+                        <label for="p2p_conf" class="cash-input-label">2. Confirmation number</label>
+                        <input type="text" id="p2p_conf" class="form-control" autocomplete="off" maxlength="60" style="font-size:16px;height:42px;">
+                        <div id="p2p_conf_hint" style="font-size:13px;color:#6B5E4B;margin:4px 0 12px;"></div>
+                        <label for="p2p_seen_by" class="cash-input-label">3. Who saw it in our account?</label>
+                        <input type="text" id="p2p_seen_by" class="form-control" autocomplete="off" maxlength="60" style="font-size:16px;height:42px;">
+                        <div style="font-size:13px;color:#6B5E4B;margin:4px 0 12px;">Your name, or whoever checked for you.</div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-link" data-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary" id="p2p_confirm" disabled>Money received &mdash; finish sale</button>
                     </div>
                 </div>
             </div>

@@ -1303,6 +1303,9 @@
                     if ($m === 'cash') return 'Cash';
                     if ($m === 'card') return 'Card';
                     if ($m === 'advance') return 'Store Credit';
+                    if ($m === 'custom_pay_2') return 'Gift Card';
+                    if ($m === 'custom_pay_3') return 'Zelle';
+                    if ($m === 'custom_pay_4') return 'Venmo';
                     return ucfirst(str_replace('_', ' ', $m));
                 };
                 $tenderClass = 'tender-other';
@@ -1541,7 +1544,11 @@
                                      rung as tender 'other' just to decrement
                                      inventory - paid on the marketplace. --}}
                                 <div class="amt" style="color:#8A7C6A; font-weight:700;">-</div>
-                                @if(($web_paid_reason[$sale->id] ?? 'web') === 'offreg')
+                                @if(($web_paid_reason[$sale->id] ?? 'web') === 'p2p')
+                                    @foreach($sale->payment_lines->whereIn('method', ['custom_pay_3', 'custom_pay_4']) as $p2pLine)
+                                    <div class="sub" style="color:#3B6E47; font-weight:600;">{{ $p2pLine->note ?: 'Zelle / Venmo' }}</div>
+                                    @endforeach
+                                @elseif(($web_paid_reason[$sale->id] ?? 'web') === 'offreg')
                                     <div class="sub" style="color:#3B6E47; font-weight:600;">off-register · paid online</div>
                                 @else
                                     <div class="sub" style="color:#3B6E47; font-weight:600;">website · paid online</div>

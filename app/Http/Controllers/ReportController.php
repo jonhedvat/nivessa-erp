@@ -10822,7 +10822,7 @@ class ReportController extends Controller
 
         $card_methods = [
             'clover', 'card', 'credit_card', 'credit_sale',
-            'custom_pay_1', 'custom_pay_2', 'custom_pay_3', 'custom_pay_4',
+            'custom_pay_1', 'custom_pay_2', // 3 = Zelle, 4 = Venmo: never on Clover
             'custom_pay_5', 'custom_pay_6', 'custom_pay_7',
         ];
 

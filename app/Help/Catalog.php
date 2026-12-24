@@ -121,6 +121,23 @@ HTML,
 HTML,
             ],
             [
+                'slug' => 'zelle-venmo-at-register',
+                'title' => 'Customer Pays with Zelle or Venmo',
+                'section' => 'POS',
+                'sort' => 3,
+                'summary' => 'Take Zelle or Venmo at the register and confirm the money really arrived.',
+                'page_keys' => ['pos.create', 'sell.create', 'pos'],
+                'body_html' => <<<'HTML'
+<ol>
+  <li>Ring up the items, then tap <strong>More</strong> &rarr; <strong>Zelle</strong> or <strong>Venmo</strong>.</li>
+  <li>Have the customer send the exact amount shown.</li>
+  <li>Check that the money shows in Nivessa's Zelle or Venmo account. If you can't see the account, ask Sarah or Jon to check. The customer's phone or a screenshot is not proof.</li>
+  <li>Type the name on the payment, the confirmation number, and who saw it arrive. Then tap <strong>Money received</strong>.</li>
+</ol>
+<p>Don't key anything into Clover. Keep the items at the counter until the money shows.</p>
+HTML,
+            ],
+            [
                 'slug' => 'receive-ams-shipment',
                 'title' => 'How to Receive an AMS Shipment',
                 'section' => 'Purchases',
