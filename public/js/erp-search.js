@@ -132,7 +132,7 @@
         var e = encodeURIComponent(q), k = kind(q), out = [];
         var stock = cfg.can.stock && { icon: 'fa-search', t: 'Do we have “' + q + '”?', s: 'Search stock at both stores', u: '/stock-lookup?q=' + e };
         var cust = cfg.can.customers && { icon: 'fa-user', t: 'Find customer “' + q + '”', s: 'Customers', u: '/contacts?type=customer&search=' + e };
-        var order = cfg.can.orders && { icon: 'fa-globe', t: 'Find website order ' + q, s: 'Website Orders', u: '/website-orders?q=' + encodeURIComponent(q.replace('#', '')) };
+        var order = cfg.can.orders && { icon: 'fa-globe', t: 'Find website order ' + q, s: 'Website Orders', u: '/website-orders/all?q=' + encodeURIComponent(q.replace('#', '')) };
         if (k === 'order') { out = [order, stock]; }
         else if (k === 'phone' || k === 'email') { out = [cust]; }
         else if (k === 'barcode') { out = [stock]; }
