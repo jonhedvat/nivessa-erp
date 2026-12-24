@@ -81,6 +81,32 @@
         @endif
 
         @if ($distributor === 'posterswholesale')
+        <div style="border:1px solid #dcdcdc;border-radius:8px;padding:12px 14px;margin-bottom:16px;background:#fbfbf7;">
+            <strong>PostersWholesale login</strong>
+            <a href="https://www.posterswholesale.com/store/myaccount.aspx" target="_blank" rel="noopener" class="btn btn-xs btn-default" style="margin-left:8px;">Open posterswholesale.com</a>
+            @if ($can_edit_login)
+            <button type="button" class="btn btn-xs btn-default" id="pw_edit">{{ $site_login_email === '' ? 'Add login' : 'Change' }}</button>
+            @endif
+            @if ($site_login_email !== '')
+            <div style="margin-top:8px;">
+                Email: <span id="pw_email">{{ $site_login_email }}</span>
+                <button type="button" class="btn btn-xs btn-default" id="pw_copy_email">Copy</button>
+                <span style="margin-left:18px;">Password: <span id="pw_pass">••••••••</span></span>
+                <button type="button" class="btn btn-xs btn-default" id="pw_show">Show</button>
+                <button type="button" class="btn btn-xs btn-default" id="pw_copy">Copy</button>
+            </div>
+            @else
+            <div style="margin-top:8px;">No login saved yet. An admin can add it.</div>
+            @endif
+            @if ($can_edit_login)
+            <div id="pw_form" style="display:none;margin-top:10px;">
+                <input type="text" id="pw_new_email" class="form-control" placeholder="Email" autocomplete="off" value="{{ $site_login_email }}" style="display:inline-block;width:240px;">
+                <input type="password" id="pw_new_pass" class="form-control" placeholder="Password" autocomplete="new-password" style="display:inline-block;width:200px;">
+                <button type="button" class="btn btn-primary btn-sm" id="pw_save">Save login</button>
+            </div>
+            @endif
+            <div id="pw_msg" style="margin-top:6px;"></div>
+        </div>
         <div class="row">
             <div class="col-sm-5 form-group">
                 <label>Order # (or the order page's link)</label>
@@ -642,6 +668,26 @@ $('inv_apply').addEventListener('click', async () => {
 if (DISTRIBUTOR === 'posterswholesale') {
     if (STORE_LOCATIONS.hollywood) $('inv_location').value = String(STORE_LOCATIONS.hollywood); // where posters sell
     $('inv_read').addEventListener('click', readPaste);
+    // Site login box: the password is fetched only when asked for.
+    const on = (id, f) => $(id) && $(id).addEventListener('click', async () => {
+        try { await f($(id)); } catch (e) { $('pw_msg').textContent = 'That did not work. Reload the page and try again.'; }
+    });
+    const post = async (path, body) => (await fetch(BASE + path, {method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json'}, body: JSON.stringify(body || {})})).json();
+    const getPass = async () => { const d = await post('/login'); if (!d.success) throw new Error('no login'); return d.password; };
+    const copied = b => { const t = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = t; }, 1500); };
+    on('pw_copy_email', async b => { await navigator.clipboard.writeText($('pw_email').textContent); copied(b); });
+    on('pw_copy', async b => { await navigator.clipboard.writeText(await getPass()); copied(b); });
+    on('pw_show', async b => {
+        const hidden = b.textContent === 'Show';
+        $('pw_pass').textContent = hidden ? await getPass() : '••••••••';
+        b.textContent = hidden ? 'Hide' : 'Show';
+    });
+    on('pw_edit', () => { $('pw_form').style.display = $('pw_form').style.display === 'none' ? '' : 'none'; });
+    on('pw_save', async () => {
+        const d = await post('/login/save', {email: $('pw_new_email').value, password: $('pw_new_pass').value});
+        if (d.success) window.location.reload(); else $('pw_msg').textContent = d.msg || d.message || 'Could not save.';
+    });
     // Order # / date typed after reading: look again for this order on a purchase.
     ['inv_order', 'inv_date'].forEach(id => $(id).addEventListener('change', () => { if (parsed && parsed.items.length) { syncOrder(); runPreview(); } }));
 } else {

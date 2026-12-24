@@ -2423,6 +2423,9 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/admin/matador-invoice-import/preview', 'AmsInvoiceImportController@matadorPreview');
     Route::post('/admin/matador-invoice-import/apply', 'AmsInvoiceImportController@matadorApply');
     Route::get('/admin/posterswholesale-invoice-import', 'AmsInvoiceImportController@posterswholesaleIndex');
+    // Supplier site login shown on that page (encrypted on the server; never put it in this public repo).
+    Route::post('/admin/posterswholesale-invoice-import/login', 'AmsInvoiceImportController@posterswholesaleLogin');
+    Route::post('/admin/posterswholesale-invoice-import/login/save', 'AmsInvoiceImportController@posterswholesaleLoginSave')->middleware('admin.only');
     Route::post('/admin/posterswholesale-invoice-import/preview', 'AmsInvoiceImportController@posterswholesalePreview');
     Route::post('/admin/posterswholesale-invoice-import/apply', 'AmsInvoiceImportController@posterswholesaleApply');
     Route::post('/admin/redeye-invoice-import/preview', 'AmsInvoiceImportController@redeyePreview');

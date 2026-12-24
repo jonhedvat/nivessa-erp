@@ -99,6 +99,46 @@ class AmsInvoiceImportController extends Controller
         return $this->showPage('posterswholesale');
     }
 
+    // posterswholesale.com login for the staff who import (Jon 12/23/26). One
+    // encrypted file per business in private storage. The password only leaves
+    // the server when someone presses Show or Copy.
+    private function loginPath()
+    {
+        return 'posterswholesale-imports/site-login-' . (int) request()->session()->get('user.business_id') . '.enc';
+    }
+
+    private function siteLogin()
+    {
+        try {
+            if (!Storage::disk('local')->exists($this->loginPath())) return null;
+            $d = json_decode(\Crypt::decryptString(Storage::disk('local')->get($this->loginPath())), true);
+            return is_array($d) ? $d : null;
+        } catch (\Throwable $e) {
+            \Log::warning('PostersWholesale login unreadable: ' . get_class($e));
+            return null;
+        }
+    }
+
+    public function posterswholesaleLogin()
+    {
+        if (!$this->canAccess()) {
+            return response()->json(['success' => false, 'msg' => 'Unauthorized.'], 403);
+        }
+        $d = $this->siteLogin();
+        return response()->json(['success' => (bool) $d, 'password' => $d['password'] ?? ''])->header('Cache-Control', 'no-store');
+    }
+
+    public function posterswholesaleLoginSave(Request $request)
+    {
+        $email = trim((string) $request->input('email'));
+        $password = (string) $request->input('password');
+        if ($email === '' || $password === '' || mb_strlen($email) > 200 || mb_strlen($password) > 200) {
+            return response()->json(['success' => false, 'msg' => 'Type both the email and the password.'], 422);
+        }
+        Storage::disk('local')->put($this->loginPath(), \Crypt::encryptString(json_encode(['email' => $email, 'password' => $password])));
+        return response()->json(['success' => true]);
+    }
+
     public function posterswholesalePreview(Request $request)
     {
         return $this->runPreview($request, 'posterswholesale');
@@ -246,9 +286,12 @@ class AmsInvoiceImportController extends Controller
             ->whereIn('name', ['pico', 'hollywood'])->pluck('id', 'name')->all();
 
         $genres = $distributor === 'posterswholesale' ? \App\Services\PostersWholesaleOrder::genres($business_id) : [];
+        $site_login_email = $distributor === 'posterswholesale' ? ($this->siteLogin()['email'] ?? '') : '';
+        $u = auth()->user();
+        $can_edit_login = $u->can('superadmin') || $u->hasRole('Admin#' . $u->business_id);
 
         return view('admin.distributor_invoice_import')
-            ->with(compact('locations', 'suppliers', 'default_supplier_id', 'categories', 'distributor', 'cfg', 'base', 'account_locations', 'store_locations', 'genres'));
+            ->with(compact('locations', 'suppliers', 'default_supplier_id', 'categories', 'distributor', 'cfg', 'base', 'account_locations', 'store_locations', 'genres', 'site_login_email', 'can_edit_login'));
     }
 
     private function runPreview(Request $request, $distributor)
