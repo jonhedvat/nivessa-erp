@@ -929,6 +929,15 @@ class BuyFromCustomerController extends Controller
             $median = $ours['price'];
             $source = 'ours';
         }
+        // No sales of our own to go by: over $100, stop at 3x the cheapest copy,
+        // same rule as Mass Add (Sarah 2026-12-24).
+        $capped = null;
+        if (!$ours && $median > 0) {
+            $held = \App\Http\Controllers\ProductController::capDiscogsValue((float) $median, $dg['lowest'], 'Very Good Plus (VG+)');
+            if ($held < $median) {
+                $median = $capped = round((float) $held, 2);
+            }
+        }
         if (!($median > 0)) {
             return response()->json(['ok' => false, 'msg' => 'Discogs has no price for this release. Type the median by hand.']);
         }
@@ -942,6 +951,7 @@ class BuyFromCustomerController extends Controller
             'source' => $source,
             'discogs_price' => $discogsPrice,
             'discogs_lowest' => $discogsLowest,
+            'capped' => $capped,
             'sealed' => $sealed,
             'our_price' => $ours['price'] ?? null,
             'our_sales' => $ours['sales'] ?? 0,
