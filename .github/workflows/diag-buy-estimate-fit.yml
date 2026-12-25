@@ -1,0 +1,71 @@
+# READ-ONLY: past buy lines where staff typed the Discogs median by hand (before
+# the 12/10 auto-fill), with what eBay, the Discogs feed and our own sales say
+# now, to fit the buy form's estimate. Prints no seller details. Saves nothing.
+name: Diag buy estimate fit
+
+on:
+  workflow_dispatch:
+    inputs:
+      offset:
+        description: "Skip this many releases"
+        required: false
+        default: "0"
+      count:
+        description: "Releases to check (2 Discogs calls each, shared 60/min)"
+        required: false
+        default: "25"
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Check (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          FIT_OFFSET: ${{ github.event.inputs.offset }}
+          FIT_COUNT: ${{ github.event.inputs.count }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: FIT_OFFSET,FIT_COUNT
+          command_timeout: 150s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            F=$(mktemp /tmp/bfcfit.XXXXXX)
+            cat > "$F" <<'PHP'
+            <?php
+            require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $biz = 1; $seen = [];
+            foreach (\DB::table('buy_customer_offer_lines')->whereIn('item_type', ['individual_vinyl', 'cd_10_plus'])->where('discogs_median_price', '>', 0)
+              ->where('created_at', '<', '2026-12-10')->where('discogs_link', '!=', '')->whereNotNull('discogs_link')->orderByDesc('id')->limit(1500)
+              ->get(['item_type', 'discogs_link', 'discogs_median_price', 'created_at']) as $l) {
+              if (stripos($l->discogs_link, 'ebay') !== false || !preg_match('~(?:release/|^\D{0,2})(\d+)~', trim($l->discogs_link), $m)) continue;
+              $seen[$m[1]] = $seen[$m[1]] ?? [(int) $m[1], (float) $l->discogs_median_price, $l->item_type, substr($l->created_at, 0, 10)];
+            }
+            echo 'TOTAL ' . count($seen) . "\n";
+            $ctl = app(\App\Http\Controllers\ProductController::class); $svc = new \App\Services\EbayUsedMusicPrice(); $dc = new \App\Services\DiscogsService($biz);
+            $d = (new \App\Utils\BusinessUtil())->getApiSettings($biz)['discogs'] ?? []; $t = urlencode(trim((string) ($d['token'] ?? '')) ?: trim((string) ($d['user_token'] ?? '')));
+            $t0 = time();
+            foreach (array_slice(array_values($seen), (int) getenv('FIT_OFFSET'), (int) getenv('FIT_COUNT')) as [$rid, $typed, $type, $at]) {
+              if (time() - $t0 > 120) { echo "STOPPED on time\n"; break; }
+              $s = microtime(true);
+              $rel = $dc->callApi("https://api.discogs.com/releases/$rid?curr_abbr=USD&token=$t")['data'] ?? null;
+              $sg = $dc->callApi("https://api.discogs.com/marketplace/price_suggestions/$rid?token=$t")['data'] ?? null;
+              if (empty($rel->title)) { echo "MISS $rid\n"; continue; }
+              $artist = (string) ($rel->artists[0]->name ?? ''); $fmt = $type === 'cd_10_plus' ? 'cd' : 'vinyl';
+              try { $eb = $svc->lookup($biz, $artist, $rel->title, $fmt); } catch (\Throwable $e) { $eb = ['err' => substr($e->getMessage(), 0, 120)]; }
+              try { $us = $ctl->usualSalePrice($biz, $rid, $fmt === 'cd' ? 'CD - Used' : 'Vinyl - Used'); } catch (\Throwable $e) { $us = null; }
+              echo 'FIT ' . json_encode(['id' => $rid, 't' => $artist . ' - ' . $rel->title, 'f' => $fmt, 'fmt' => implode(',', (array) ($rel->formats[0]->descriptions ?? [])), 'at' => $at, 'typed' => $typed,
+                'low' => $rel->lowest_price ?? null, 'n' => $rel->num_for_sale ?? null, 'vgp' => $sg->{'Very Good Plus (VG+)'}->value ?? null, 'vg' => $sg->{'Very Good (VG)'}->value ?? null,
+                'gp' => $sg->{'Good Plus (G+)'}->value ?? null, 'have' => $rel->community->have ?? null, 'want' => $rel->community->want ?? null, 'eb' => $eb, 'us' => $us]) . "\n";
+              usleep(max(0, (int) (2200000 - (microtime(true) - $s) * 1000000)));
+            }
+            PHP
+            php "$F"; rm -f "$F"
