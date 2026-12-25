@@ -2415,12 +2415,13 @@ HTML;
             var rid = t.discogs_auto ? bfcReleaseId($row.find('input[name$="[discogs_link]"]').val()) : 0;
             if (!rid) { $out.remove(); return; }
             var grade = $row.find('select.bfc-grade').val() || '';
-            var key = rid + '|' + grade;
+            var sealed = $row.find('.bfc-sealed').prop('checked') ? 1 : 0;
+            var key = rid + '|' + grade + '|' + sealed;
             if (!force && $row.data('dgmKey') === key) return;
             $row.data('dgmKey', key);
             if (!$out.length) { $out = $('<div class="bfc-dgm"></div>'); $m.after($out); }
             $out.html('<small class="text-muted"><i class="fa fa-spinner fa-spin"></i> Getting the price…</small>');
-            $.getJSON(BFC_DGM_URL, { release_id: rid, grade: grade, item_type: $row.find('select[name$="[item_type]"]').val() || '' }).done(function (d) {
+            $.getJSON(BFC_DGM_URL, { release_id: rid, grade: grade, sealed: sealed, item_type: $row.find('select[name$="[item_type]"]').val() || '' }).done(function (d) {
                 if ($row.data('dgmKey') !== key) return; // release / grade changed meanwhile
                 if (!d.ok) {
                     $out.html('<small class="text-warning">' + bfcEsc(d.msg || 'No Discogs price.') + ' <a href="#" class="bfc-dgm-retry">retry</a></small>');
@@ -2430,8 +2431,8 @@ HTML;
                 // The box gets the lower of the two; the one used is bold.
                 var bold = function (on, v) { return on ? '<b>$' + v.toFixed(2) + '</b>' : '$' + v.toFixed(2); };
                 var h = '<small>';
-                if (d.our_price) h += 'We usually sell it for ' + bold(d.source === 'ours', d.our_price) + ' (' + d.our_sales + ' sales)';
-                if (d.discogs_price) h += (d.our_price ? ' · ' : '') + 'Discogs ' + (d.discogs_price === d.lowest ? 'cheapest copy ' : 'suggests ') + bold(d.source !== 'ours', d.discogs_price);
+                if (d.our_price) h += 'We usually sell it ' + (d.sealed ? 'sealed ' : '') + 'for ' + bold(d.source === 'ours', d.our_price) + ' (' + d.our_sales + ' sales)';
+                if (d.discogs_price) h += (d.our_price ? ' · ' : '') + 'Discogs ' + (d.discogs_lowest ? 'cheapest copy ' : 'suggests ') + bold(d.source !== 'ours', d.discogs_price);
                 if (d.grade_price && d.grade) h += ' · ' + bfcEsc(d.grade.replace(/^.*\(|\)$/g, '')) + ' copies ~$' + d.grade_price.toFixed(2);
                 if (d.for_sale !== null && d.for_sale !== undefined) h += ' · ' + d.for_sale + ' for sale' + (d.lowest ? ' from $' + d.lowest.toFixed(2) : '');
                 h += ' <a href="' + bfcEsc(d.url) + '" target="_blank" rel="noopener">↗</a>';
@@ -2446,7 +2447,7 @@ HTML;
             });
         }
         var bfcDgmTimer = {};
-        $(document).on('input change', '#offer_lines_table input[name$="[discogs_link]"], #offer_lines_table select[name$="[item_type]"], #offer_lines_table select.bfc-grade', function () {
+        $(document).on('input change', '#offer_lines_table input[name$="[discogs_link]"], #offer_lines_table select[name$="[item_type]"], #offer_lines_table select.bfc-grade, #offer_lines_table .bfc-sealed', function () {
             var $row = $(this).closest('tr'), idx = $row.index();
             clearTimeout(bfcDgmTimer[idx]);
             bfcDgmTimer[idx] = setTimeout(function () { bfcDiscogsMedian($row, false); }, 500);

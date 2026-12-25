@@ -914,10 +914,13 @@ class BuyFromCustomerController extends Controller
             $source = 'lowest';
         }
         $discogsPrice = $median > 0 ? round((float) $median, 2) : null;
+        $discogsLowest = $source === 'lowest';
+        // Sealed box ticked, or graded Mint (= sealed, as in BuyScanService): our sealed sales, not used.
+        $sealed = $request->input('sealed') === '1' || strtolower(trim((string) $request->input('grade'))) === 'mint';
         $ours = null;
         try {
             $ours = app(\App\Http\Controllers\ProductController::class)->usualSalePrice(
-                $business_id, $releaseId, strpos((string) $request->input('item_type'), 'cd_') === 0 ? 'CD - Used' : 'Vinyl - Used'
+                $business_id, $releaseId, (strpos((string) $request->input('item_type'), 'cd_') === 0 ? 'CD - ' : 'Vinyl - ') . ($sealed ? 'Sealed' : 'Used')
             );
         } catch (\Throwable $e) {
             \Log::warning('buy form usual price ' . $releaseId . ': ' . $e->getMessage());
@@ -938,6 +941,8 @@ class BuyFromCustomerController extends Controller
             'median' => round((float) $median, 2),
             'source' => $source,
             'discogs_price' => $discogsPrice,
+            'discogs_lowest' => $discogsLowest,
+            'sealed' => $sealed,
             'our_price' => $ours['price'] ?? null,
             'our_sales' => $ours['sales'] ?? 0,
             'grade' => $gradeLabel,
