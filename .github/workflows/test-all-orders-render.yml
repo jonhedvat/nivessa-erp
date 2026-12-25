@@ -1,0 +1,90 @@
+# READ-ONLY test: renders the All Orders page (website-orders/all) with real
+# orders and prints the status / fulfillment / tracking cells of every gift
+# card row plus counts. Pass a gzip+base64 all.blade.php to test a version
+# before it is deployed; leave it blank to test the live one. No writes, and
+# no customer names are printed.
+name: Test all orders render
+
+on:
+  workflow_dispatch:
+    inputs:
+      view:
+        description: "gzip+base64 of all.blade.php (blank = live file)"
+        required: false
+        default: ""
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+
+      - name: Render All Orders (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          VIEW_B64: ${{ github.event.inputs.view }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          command_timeout: 180s
+          envs: VIEW_B64
+          script: |
+            set -e
+            cd /www/playlist.nivessa.com/app
+            export VIEW_B64
+            T=$(mktemp -d)
+            trap 'rm -rf "$T"' EXIT
+            export T
+            cat > "$T/t.php" <<'PHP'
+            <?php
+            $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; $_SERVER['HTTP_USER_AGENT'] = 'test-harness';
+            require getcwd() . '/vendor/autoload.php';
+            $app = require getcwd() . '/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $T = getenv('T'); $b = (string) getenv('VIEW_B64');
+            $src = $b !== '' ? gzdecode(base64_decode($b)) : file_get_contents(resource_path('views/website-orders/all.blade.php'));
+            // Page body only, without the site layout
+            $src = str_replace(["@extends('layouts.app')", "@section('title', 'All Orders')", "@section('content')", '@endsection'], '', $src);
+            file_put_contents("$T/c.php", app('blade.compiler')->compileString($src));
+            passthru('php -l ' . escapeshellarg("$T/c.php"), $rc); if ($rc) exit(1);
+            app('session.store')->start(); request()->setLaravelSession(app('session.store'));
+            foreach (App\User::where('business_id', 1)->where('status', 'active')->where('allow_login', 1)->orderBy('id')->get() as $u) { if ($u->can('product.create')) { Auth::setUser($u); break; } }
+            $txt = function ($h) { return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($h)))); };
+            foreach ([['q' => '', 'status' => '', 'per' => 500], ['q' => '', 'status' => 'payment_received', 'per' => 500], ['source' => 'discogs', 'per' => 50]] as $qs) {
+                $d = app(App\Http\Controllers\WebsiteOrdersController::class)->allOrders(Illuminate\Http\Request::create('/website-orders/all', 'GET', $qs))->getData();
+                $html = (function ($__f, $__d) { extract($__d); $__env = app('view'); $errors = new Illuminate\Support\ViewErrorBag; ob_start(); include $__f; return ob_get_clean(); })("$T/c.php", $d);
+                echo '== ' . json_encode($qs) . ' total ' . $d['total'] . ', rows ' . count($d['rows']) . ', error ' . json_encode($d['error']) . ', tracking boxes ' . substr_count($html, 'class="ao-track"') . "\n";
+                preg_match_all('#<tr class="[^"]*">(.*?)</tr>#s', $html, $m);
+                foreach ($d['rows'] as $i => $r) {
+                    $g = array_filter($r['items'] ?? [], function ($x) { return !empty($x['gift']); });
+                    if (!$g) continue;
+                    preg_match_all('#<td[^>]*>(.*?)</td>#s', $m[1][$i], $c);
+                    echo '  #' . $r['number'] . ' ' . count($g) . '/' . count($r['items']) . ' gift, raw ' . $r['status'] . '/' . $r['payment'] . '/' . $r['fulfillment'] . ' => status [' . $txt($c[1][6]) . '] fulfillment [' . $txt($c[1][7]) . '] tracking box ' . (strpos($c[1][9], 'ao-track') !== false ? 'YES' : 'no') . "\n";
+                }
+            }
+            PHP
+            php "$T/t.php"
