@@ -1,0 +1,35 @@
+# READ-ONLY: can our server read the Median on a Discogs release page? Plain
+# requests with our normal app name; prints status, block headers and any median.
+name: Diag Discogs median page
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Check (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          command_timeout: 70s
+          script: |
+            T=$(mktemp -d /tmp/dgmed.XXXXXX)
+            for u in https://www.discogs.com/release/2911293 https://www.discogs.com/release/16305094 https://www.discogs.com/sell/release/2911293 https://www.discogs.com/robots.txt https://api.discogs.com/releases/2911293; do
+              curl -sL -m 12 -A 'NivessaPlaylist/1.0 +https://playlist.nivessa.com' -D "$T/h" -o "$T/b" -w "RES %{http_code} %{size_download}b $u\n" "$u"
+              grep -iE '^(server|cf-mitigated|retry-after):' "$T/h" | tr -d '\r' | sed 's/^/  HDR /'
+              echo "  TITLE $(grep -oiE '<title>[^<]*' "$T/b" | head -1)"
+              echo "  MEDIAN $(sed 's/<[^>]*>/ /g' "$T/b" | grep -oiE 'median.{0,60}' | head -2 | tr '\n' '|')"
+              case "$u" in *robots*) head -c 1500 "$T/b" | sed 's/^/  ROBOTS /';; esac
+              sleep 2
+            done
+            rm -rf "$T"
