@@ -35,7 +35,7 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ steps.flags.outputs.ssh_port }}
           envs: FIT_OFFSET,FIT_COUNT
-          command_timeout: 150s
+          command_timeout: 110s
           script: |
             cd /www/playlist.nivessa.com/app
             F=$(mktemp /tmp/bfcfit.XXXXXX)
@@ -54,12 +54,13 @@ jobs:
             $d = (new \App\Utils\BusinessUtil())->getApiSettings($biz)['discogs'] ?? []; $t = urlencode(trim((string) ($d['token'] ?? '')) ?: trim((string) ($d['user_token'] ?? '')));
             $t0 = time();
             foreach (array_slice(array_values($seen), (int) getenv('FIT_OFFSET'), (int) getenv('FIT_COUNT')) as [$rid, $typed, $type, $at]) {
-              if (time() - $t0 > 120) { echo "STOPPED on time\n"; break; }
+              if (time() - $t0 > 70) { echo "STOPPED on time\n"; break; }
               $s = microtime(true);
               $rel = $dc->callApi("https://api.discogs.com/releases/$rid?curr_abbr=USD&token=$t")['data'] ?? null;
               $sg = $dc->callApi("https://api.discogs.com/marketplace/price_suggestions/$rid?token=$t")['data'] ?? null;
               if (empty($rel->title)) { echo "MISS $rid\n"; continue; }
               $artist = (string) ($rel->artists[0]->name ?? ''); $fmt = $type === 'cd_10_plus' ? 'cd' : 'vinyl';
+              \Cache::put('bfc-release-name:' . $rid, ['title' => (string) $rel->title, 'artist' => $artist], now()->addDays(30)); // saves a third Discogs call
               try { $eb = $svc->lookup($biz, $artist, $rel->title, $fmt); } catch (\Throwable $e) { $eb = ['err' => substr($e->getMessage(), 0, 120)]; }
               try { $us = $ctl->usualSalePrice($biz, $rid, $fmt === 'cd' ? 'CD - Used' : 'Vinyl - Used'); } catch (\Throwable $e) { $us = null; }
               echo 'FIT ' . json_encode(['id' => $rid, 't' => $artist . ' - ' . $rel->title, 'f' => $fmt, 'fmt' => implode(',', (array) ($rel->formats[0]->descriptions ?? [])), 'at' => $at, 'typed' => $typed,
