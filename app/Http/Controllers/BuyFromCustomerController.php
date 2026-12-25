@@ -876,15 +876,10 @@ class BuyFromCustomerController extends Controller
     }
 
     /**
-     * Jon 2026-12-10: music lines (vinyl / CD / cassette) with a Discogs release
-     * fill the median box themselves instead of staff reading it off Discogs.
-     * discogs.com blocks server requests, so this is the Discogs API's
-     * sales-based price (what copies actually sold for): the VG+ figure stands
-     * in for the release page's Median, and the form's grade multiplier does the
-     * condition as it always has. The picked grade's own Discogs price comes
-     * back for the note. Shares Mass Add's 3-day Discogs cache.
-     * Sarah 2026-12-24: that figure runs far over real prices (Thriller $166 vs
-     * our $27), so the box gets the lower of it and what we usually sell it for.
+     * Price estimate shown NEXT TO the median box on vinyl / CD lines with a
+     * Discogs release (Sarah 2026-12-24). The box itself is typed by staff: the
+     * release page's Median isn't in the Discogs API and the page blocks servers.
+     * See estimateMedian() for the formula. Shares Mass Add's 3-day Discogs cache.
      */
     public function discogsMedian(Request $request)
     {
@@ -896,71 +891,63 @@ class BuyFromCustomerController extends Controller
         if ($releaseId <= 0) {
             return response()->json(['ok' => false, 'msg' => 'No Discogs release ID.']);
         }
+        $url = 'https://www.discogs.com/release/' . $releaseId;
+        $products = app(\App\Http\Controllers\ProductController::class);
         \App\Http\Controllers\ProductController::markDiscogsInteractive();
-        $dg = app(\App\Http\Controllers\ProductController::class)->guardDiscogsData($business_id, $releaseId);
+        $dg = $products->guardDiscogsData($business_id, $releaseId);
         if (!$dg) {
-            return response()->json(['ok' => false, 'msg' => 'Discogs did not answer (busy). Try again in a minute or type the median.']);
+            return response()->json(['ok' => false, 'url' => $url, 'msg' => 'No estimate: Discogs is busy.']);
         }
-        $median = $dg['grades']['Very Good Plus (VG+)'] ?? null;
-        if (!($median > 0)) {
-            // Too few sales for a VG+ figure: next best grade, else the cheapest copy listed.
-            foreach (['Near Mint (NM or M-)', 'Very Good (VG)', 'Mint (M)'] as $label) {
-                if (!empty($dg['grades'][$label])) { $median = $dg['grades'][$label]; break; }
-            }
-        }
-        $source = 'sold';
-        if (!($median > 0) && !empty($dg['lowest'])) {
-            $median = $dg['lowest'];
-            $source = 'lowest';
-        }
-        $discogsPrice = $median > 0 ? round((float) $median, 2) : null;
-        $discogsLowest = $source === 'lowest';
+        $format = strpos((string) $request->input('item_type'), 'cd_') === 0 ? 'cd' : 'vinyl';
         // Sealed box ticked, or graded Mint (= sealed, as in BuyScanService): our sealed sales, not used.
         $sealed = $request->input('sealed') === '1' || strtolower(trim((string) $request->input('grade'))) === 'mint';
-        $ours = null;
+        $ours = $ebay = null;
         try {
-            $ours = app(\App\Http\Controllers\ProductController::class)->usualSalePrice(
-                $business_id, $releaseId, (strpos((string) $request->input('item_type'), 'cd_') === 0 ? 'CD - ' : 'Vinyl - ') . ($sealed ? 'Sealed' : 'Used')
-            );
+            $ours = $products->usualSalePrice($business_id, $releaseId, ($format === 'cd' ? 'CD - ' : 'Vinyl - ') . ($sealed ? 'Sealed' : 'Used'));
         } catch (\Throwable $e) {
             \Log::warning('buy form usual price ' . $releaseId . ': ' . $e->getMessage());
         }
-        if ($ours && $ours['price'] > 0 && (!($median > 0) || $ours['price'] < $median)) {
-            $median = $ours['price'];
-            $source = 'ours';
+        try {
+            $rel = $products->releaseName($business_id, $releaseId);
+            $ebay = $rel ? (new \App\Services\EbayUsedMusicPrice())->lookup($business_id, $rel['artist'], $rel['title'], $format) : null;
+        } catch (\Throwable $e) {
+            \Log::warning('buy form eBay price ' . $releaseId . ': ' . $e->getMessage());
         }
-        // No sales of our own to go by: over $100, stop at 3x the cheapest copy,
-        // same rule as Mass Add (Sarah 2026-12-24).
-        $capped = null;
-        if (!$ours && $median > 0) {
-            $held = \App\Http\Controllers\ProductController::capDiscogsValue((float) $median, $dg['lowest'], 'Very Good Plus (VG+)');
-            if ($held < $median) {
-                $median = $capped = round((float) $held, 2);
-            }
-        }
-        if (!($median > 0)) {
-            return response()->json(['ok' => false, 'msg' => 'Discogs has no price for this release. Type the median by hand.']);
-        }
-        $gradeLabel = \App\Http\Controllers\ProductController::buyGradeToMassAdd(
-            (string) $request->input('grade'), (string) $request->input('item_type')
-        );
-        if ($gradeLabel === 'Sealed') $gradeLabel = 'Mint (M)';
+        $suggested = $dg['grades']['Very Good Plus (VG+)'] ?? null;
         return response()->json([
             'ok' => true,
-            'median' => round((float) $median, 2),
-            'source' => $source,
-            'discogs_price' => $discogsPrice,
-            'discogs_lowest' => $discogsLowest,
-            'capped' => $capped,
-            'sealed' => $sealed,
-            'our_price' => $ours['price'] ?? null,
-            'our_sales' => $ours['sales'] ?? 0,
-            'grade' => $gradeLabel,
-            'grade_price' => $gradeLabel && !empty($dg['grades'][$gradeLabel]) ? round((float) $dg['grades'][$gradeLabel], 2) : null,
+            'estimate' => self::estimateMedian($ebay['avg'] ?? null, $dg['lowest'], $suggested),
+            'ebay_avg' => $ebay['avg'] ?? null,
+            'ebay_n' => $ebay['n'] ?? 0,
+            'suggested' => $suggested,
             'for_sale' => $dg['for_sale'],
             'lowest' => $dg['lowest'],
-            'url' => 'https://www.discogs.com/release/' . $releaseId,
+            'our_price' => $ours['price'] ?? null,
+            'our_sales' => $ours['sales'] ?? 0,
+            'sealed' => $sealed,
+            'url' => $url,
         ]);
+    }
+
+    /** Asking price -> what it tends to sell for. */
+    const EST_EBAY = 0.7;
+    const EST_X_LOWEST = 3;
+
+    /**
+     * Estimate of a release's Discogs Median: the lowest of 0.7 x eBay's average
+     * asking price, 3 x the cheapest copy on Discogs, and Discogs' suggested VG+
+     * price. Each one alone runs far too high on some records; the lowest of the
+     * three doesn't. Checked 2026-12-24 on past buys where staff typed the real
+     * median (diag-buy-estimate-fit.yml): 71% within 25%, none over 2x.
+     */
+    public static function estimateMedian($ebayAvg, $lowest, $suggested)
+    {
+        $c = [];
+        if ($ebayAvg > 0) $c[] = $ebayAvg * self::EST_EBAY;
+        if ($suggested > 0) $c[] = (float) $suggested;
+        // Only the cheapest copy to go on: the median runs about 1.4x that.
+        if ($lowest > 0) $c[] = $lowest * ($c ? self::EST_X_LOWEST : 1.4);
+        return $c ? round(min($c), 2) : null;
     }
 
     public function signedEbayValue(Request $request)

@@ -5777,6 +5777,22 @@ class ProductController extends Controller
     }
 
 
+    /** ['title', 'artist'] of a Discogs release, cached 30 days. Null when Discogs doesn't answer. */
+    public function releaseName($business_id, $releaseId)
+    {
+        $key = 'bfc-release-name:' . (int) $releaseId;
+        $rel = \Cache::get($key);
+        if (!$rel) {
+            $d = (new \App\Utils\BusinessUtil())->getApiSettings($business_id)['discogs'] ?? [];
+            $t = urlencode(trim((string) ($d['token'] ?? '')) ?: trim((string) ($d['user_token'] ?? '')));
+            $res = (new \App\Services\DiscogsService($business_id))->callApi('https://api.discogs.com/releases/' . (int) $releaseId . '?token=' . $t);
+            if (!empty($res['error']) || empty($res['data']->title)) return null;
+            $rel = ['title' => (string) $res['data']->title, 'artist' => (string) ($res['data']->artists[0]->name ?? '')];
+            \Cache::put($key, $rel, now()->addDays(30));
+        }
+        return $rel;
+    }
+
     /**
      * Sarah 2026-12-24, buy form: what we usually sell this album for as a VG+
      * copy (3+ sales in 2 years), in the given category ("Vinyl - Used"), or null.
@@ -5801,16 +5817,8 @@ class ProductController extends Controller
             if ($r && (!$best || $r['sales'] > $best['sales'])) $best = $r;
         }
         if (!$best) {
-            $key = 'bfc-release-name:' . $releaseId;
-            $rel = \Cache::get($key);
-            if (!$rel) {
-                $d = (new \App\Utils\BusinessUtil())->getApiSettings($business_id)['discogs'] ?? [];
-                $t = urlencode(trim((string) ($d['token'] ?? '')) ?: trim((string) ($d['user_token'] ?? '')));
-                $res = (new \App\Services\DiscogsService($business_id))->callApi('https://api.discogs.com/releases/' . $releaseId . '?token=' . $t);
-                if (!empty($res['error']) || empty($res['data']->title)) return null;
-                $rel = ['title' => (string) $res['data']->title, 'artist' => (string) ($res['data']->artists[0]->name ?? '')];
-                \Cache::put($key, $rel, now()->addDays(30));
-            }
+            $rel = $this->releaseName($business_id, $releaseId);
+            if (!$rel) return null;
             $best = $check($rel['title'], $rel['artist']);
         }
         return $best ? ['price' => round((float) $best['grade_median'], 2), 'sales' => (int) $best['sales']] : null;

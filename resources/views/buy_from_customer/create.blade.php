@@ -2396,10 +2396,9 @@ HTML;
         $(document).on('input', '#offer_lines_table input[name$="[title]"]', function () {
             $(this).closest('tr').find('.bfc-signed-out').empty();
         });
-        // Jon 2026-12-10: vinyl / CD / cassette lines: a Discogs release ID or link
-        // in the link box fills the median box: the lower of Discogs' VG+ price and our usual sale price
-        // (the grade multiplier still does condition). Never overwrites a number
-        // staff typed; a box it filled itself refreshes when the release changes.
+        // Vinyl / CD lines with a Discogs release: a price estimate next to the box.
+        // Staff type the box themselves from the release page's Median (Sarah
+        // 2026-12-24); "use" puts the estimate in when they choose to.
         var BFC_DGM_URL = @json(route('buy-from-customer.discogs-median'));
         function bfcReleaseId(v) {
             v = $.trim(v || '');
@@ -2417,34 +2416,30 @@ HTML;
             var grade = $row.find('select.bfc-grade').val() || '';
             var sealed = $row.find('.bfc-sealed').prop('checked') ? 1 : 0;
             var key = rid + '|' + grade + '|' + sealed;
+            // The estimate in the box was for another release: take it out.
+            if ($m.data('dgmAuto') && $m.data('dgmAuto') !== rid) $m.val('').data('dgmAuto', 0).trigger('input').trigger('change');
             if (!force && $row.data('dgmKey') === key) return;
             $row.data('dgmKey', key);
             if (!$out.length) { $out = $('<div class="bfc-dgm"></div>'); $m.after($out); }
-            $out.html('<small class="text-muted"><i class="fa fa-spinner fa-spin"></i> Getting the price…</small>');
+            $out.html('<small class="text-muted"><i class="fa fa-spinner fa-spin"></i> Getting an estimate…</small>');
             $.getJSON(BFC_DGM_URL, { release_id: rid, grade: grade, sealed: sealed, item_type: $row.find('select[name$="[item_type]"]').val() || '' }).done(function (d) {
                 if ($row.data('dgmKey') !== key) return; // release / grade changed meanwhile
+                var pageLink = d.url ? '<div><a href="' + bfcEsc(d.url) + '" target="_blank" rel="noopener">Get the median on Discogs ↗</a></div>' : '';
                 if (!d.ok) {
-                    $out.html('<small class="text-warning">' + bfcEsc(d.msg || 'No Discogs price.') + ' <a href="#" class="bfc-dgm-retry">retry</a></small>');
+                    $out.html('<small class="text-warning">' + bfcEsc(d.msg || 'No estimate.') + ' <a href="#" class="bfc-dgm-retry">retry</a>' + pageLink + '</small>');
                     return;
                 }
-                var typed = $.trim($m.val()) !== '' && !$m.data('dgmAuto');
-                // The box gets the lower of the two; the one used is bold.
-                var bold = function (on, v) { return on ? '<b>$' + v.toFixed(2) + '</b>' : '$' + v.toFixed(2); };
-                var h = '<small>';
-                if (d.our_price) h += 'We usually sell it ' + (d.sealed ? 'sealed ' : '') + 'for ' + bold(d.source === 'ours', d.our_price) + ' (' + d.our_sales + ' sales)';
-                if (d.discogs_price) h += (d.our_price ? ' · ' : '') + 'Discogs ' + (d.discogs_lowest ? 'cheapest copy ' : 'suggests ') + bold(d.source !== 'ours' && !d.capped, d.discogs_price);
-                if (d.capped) h += ', held to 3x the cheapest copy: ' + bold(true, d.capped);
-                if (d.grade_price && d.grade) h += ' · ' + bfcEsc(d.grade.replace(/^.*\(|\)$/g, '')) + ' copies ~$' + d.grade_price.toFixed(2);
-                if (d.for_sale !== null && d.for_sale !== undefined) h += ' · ' + d.for_sale + ' for sale' + (d.lowest ? ' from $' + d.lowest.toFixed(2) : '');
-                h += ' <a href="' + bfcEsc(d.url) + '" target="_blank" rel="noopener">↗</a>';
-                if (typed && parseFloat($m.val()) !== d.median) h += ' <a href="#" class="bfc-dgm-use" data-v="' + d.median + '">use</a>';
-                $out.html(h + '</small>');
-                if (!typed) {
-                    $m.val(d.median.toFixed(2)).data('dgmAuto', true).trigger('input').trigger('change');
-                }
+                var usd = function (v) { return '$' + Number(v).toFixed(2); };
+                var h = '<small>' + pageLink;
+                h += d.estimate ? '<div>Estimate <b>' + usd(d.estimate) + '</b> <a href="#" class="bfc-dgm-use" data-v="' + d.estimate + '" data-rid="' + rid + '">use</a></div>' : '<div>No estimate for this one.</div>';
+                var bits = [];
+                if (d.ebay_avg) bits.push('eBay asking avg ' + usd(d.ebay_avg) + ' (' + d.ebay_n + ')');
+                if (d.lowest) bits.push('Discogs cheapest ' + usd(d.lowest) + (d.for_sale ? ' (' + d.for_sale + ' for sale)' : ''));
+                if (d.our_price) bits.push('We usually sell it ' + (d.sealed ? 'sealed ' : '') + 'for ' + usd(d.our_price) + ' (' + d.our_sales + ' sales)');
+                $out.html(h + '<div class="text-muted">' + bits.join(' · ') + '</div></small>');
             }).fail(function () {
                 if ($row.data('dgmKey') !== key) return;
-                $out.html('<small class="text-danger">Discogs lookup failed. <a href="#" class="bfc-dgm-retry">retry</a> or type the median.</small>');
+                $out.html('<small class="text-danger">Estimate failed. <a href="#" class="bfc-dgm-retry">retry</a> or type the median from Discogs.</small>');
             });
         }
         var bfcDgmTimer = {};
@@ -2453,20 +2448,19 @@ HTML;
             clearTimeout(bfcDgmTimer[idx]);
             bfcDgmTimer[idx] = setTimeout(function () { bfcDiscogsMedian($row, false); }, 500);
         });
-        // Staff typing in the median box: it's theirs now, never auto-replaced.
+        // Staff typing in the median box: it's theirs now, never cleared.
         $(document).on('input', '#offer_lines_table input[name$="[discogs_median_price]"]', function (e) {
-            if (!e.isTrigger) $(this).data('dgmAuto', false);
+            if (!e.isTrigger) $(this).data('dgmAuto', 0);
         });
         $(document).on('click', '#offer_lines_table .bfc-dgm-use', function (e) {
             e.preventDefault();
-            $(this).closest('tr').find('input[name$="[discogs_median_price]"]').val(parseFloat($(this).data('v')).toFixed(2)).data('dgmAuto', true).trigger('input').trigger('change');
-            $(this).remove();
+            $(this).closest('tr').find('input[name$="[discogs_median_price]"]').val(parseFloat($(this).data('v')).toFixed(2)).data('dgmAuto', $(this).data('rid')).trigger('input').trigger('change');
         });
         $(document).on('click', '#offer_lines_table .bfc-dgm-retry', function (e) {
             e.preventDefault();
             bfcDiscogsMedian($(this).closest('tr'), true);
         });
-        // Draft reopened with a release already on a line but no median yet: fill it.
+        // Draft reopened with a release already on a line but no median yet: show the estimate.
         $(function () {
             $('#offer_lines_table tbody tr').each(function () {
                 var $r = $(this);
