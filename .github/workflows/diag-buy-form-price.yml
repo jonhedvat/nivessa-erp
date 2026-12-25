@@ -44,6 +44,7 @@ jobs:
             $user = \App\User::where('username', 'admin')->first() ?: \App\User::orderBy('id')->first();
             auth()->setUser($user);
             $sess = app('session')->driver(); $sess->put('user.business_id', (int) $user->business_id);
+            foreach ([['Michael Jackson', 'Thriller', 'vinyl'], ['Various', 'The Goonies Original Motion Picture Soundtrack', 'vinyl'], ['Fleetwood Mac', 'Rumours', 'vinyl'], ['Isaac Hayes', 'Hot Buttered Soul', 'vinyl']] as [$ar, $ti, $fo]) echo "EBAY $ti " . json_encode((new \App\Services\EbayUsedMusicPrice())->lookup(1, $ar, $ti, $fo)) . "\n";
             // Time each query over half a second, and stop any query at 15s.
             \DB::statement('SET SESSION MAX_EXECUTION_TIME=15000');
             foreach (['discogs_release_id', 'name', 'artist', 'sku'] as $col) echo "IDX $col " . json_encode(array_map(function ($r) { return $r->Key_name . '#' . $r->Seq_in_index; }, \DB::select("SHOW INDEX FROM products WHERE Column_name = '$col'"))) . "\n";
