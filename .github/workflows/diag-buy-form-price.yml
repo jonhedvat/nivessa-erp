@@ -1,0 +1,60 @@
+# READ-ONLY: what the buy form fills in for Discogs releases (lower of Discogs'
+# VG+ suggestion and our usual sale price). Saves nothing (only API caches).
+name: Diag buy form price
+
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: "Album names, comma separated (newest used-vinyl/CD product with a Discogs id)"
+        required: false
+        default: "Rumours,Thriller,Abbey Road,Hot Buttered Soul,Greatest Hits"
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Check (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DIAG_NAMES: ${{ github.event.inputs.names }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: DIAG_NAMES
+          command_timeout: 120s
+          script: |
+            cd /www/playlist.nivessa.com/app
+            git log --oneline -1
+            F=$(mktemp /tmp/bfcprice.XXXXXX)
+            cat > "$F" <<'PHP'
+            <?php
+            require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $user = \App\User::where('username', 'admin')->first() ?: \App\User::orderBy('id')->first();
+            auth()->setUser($user);
+            $sess = app('session')->driver(); $sess->put('user.business_id', (int) $user->business_id);
+            foreach (array_filter(array_map('trim', explode(',', (string) getenv('DIAG_NAMES')))) as $name) {
+              $p = \DB::table('products as p')->join('categories as c', 'c.id', '=', 'p.category_id')->where('p.business_id', $user->business_id)
+                ->where('p.name', $name)->where('p.discogs_release_id', '>', 0)->whereIn('c.name', ['Vinyl - Used', 'CD - Used'])
+                ->orderByDesc('p.id')->first(['p.artist', 'p.name', 'p.discogs_release_id as rel', 'c.name as cat']);
+              if (!$p) { echo "ROW $name: no product\n"; continue; }
+              $req = Illuminate\Http\Request::create('/buy-from-customer/discogs-median', 'GET', ['release_id' => $p->rel, 'grade' => 'VG+', 'item_type' => $p->cat === 'CD - Used' ? 'cd_10_plus' : 'individual_vinyl']);
+              $req->setLaravelSession($sess); app()->instance('request', $req);
+              $t = microtime(true);
+              try { $out = app(\App\Http\Controllers\BuyFromCustomerController::class)->discogsMedian($req)->getContent(); } catch (\Throwable $e) { $out = 'ERR ' . $e->getMessage(); }
+              echo "ROW {$p->artist} - {$p->name} [{$p->cat}] rel {$p->rel} " . round(microtime(true) - $t, 1) . "s $out\n";
+            }
+            PHP
+            php "$F"
+            rm -f "$F"

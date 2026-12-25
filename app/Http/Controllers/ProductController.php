@@ -5665,6 +5665,8 @@ class ProductController extends Controller
         $artist = trim((string) ($item['artist'] ?? ''));
         $entered = (float) preg_replace('/[^0-9.]/', '', (string) ($item['price'] ?? ''));
         $releaseId = (int) ($item['discogs_release_id'] ?? 0);
+        // Buy form: "Greatest Hits" with no artist on file isn't proof of this artist's sales.
+        $strictArtist = !empty($item['strict_artist']);
 
         if (mb_strlen($name) < 3 && mb_strlen($sku) < 3 && $releaseId <= 0) {
             return null;
@@ -5685,7 +5687,7 @@ class ProductController extends Controller
             ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
             ->leftJoin('categories as sc', 'sc.id', '=', 'p.sub_category_id')
             ->where('p.business_id', $business_id)
-            ->where(function ($w) use ($sku, $name, $artist, $releaseId, $rowCat) {
+            ->where(function ($w) use ($sku, $name, $artist, $releaseId, $rowCat, $strictArtist) {
                 if (mb_strlen($sku) >= 3) {
                     $w->orWhere('p.sku', $sku);
                 }
@@ -5699,7 +5701,9 @@ class ProductController extends Controller
                         if ($rowCat !== '') {
                             $n->where('c.name', $rowCat);
                         }
-                        if ($artist !== '') {
+                        if ($artist !== '' && $strictArtist) {
+                            $n->where('p.artist', $artist);
+                        } elseif ($artist !== '') {
                             $n->where(function ($a) use ($artist) {
                                 $a->whereNull('p.artist')->orWhere('p.artist', '')->orWhere('p.artist', $artist);
                             });
@@ -5772,6 +5776,45 @@ class ProductController extends Controller
         return $out;
     }
 
+
+    /**
+     * Sarah 2026-12-24, buy form: what we usually sell this album for as a VG+
+     * copy (3+ sales in 2 years), in the given category ("Vinyl - Used"), or null.
+     * Matches the Discogs release, plus the same title + artist on any pressing.
+     */
+    public function usualSalePrice($business_id, $releaseId, $category)
+    {
+        $releaseId = (int) $releaseId;
+        $check = function ($name, $artist) use ($business_id, $releaseId, $category) {
+            $artist = trim(preg_replace('/\s*\(\d+\)$/', '', (string) $artist)); // Discogs "Nirvana (2)"
+            return $this->bulkEntryStorePriceCheck($business_id, [
+                'name' => $artist !== '' ? $name : '', 'artist' => $artist, 'strict_artist' => true,
+                'discogs_release_id' => $releaseId, 'category' => $category, 'condition' => 'Very Good Plus (VG+)',
+            ]);
+        };
+        // Names we already have this release under; no Discogs call needed.
+        $best = null;
+        $known = DB::table('products')->where('business_id', $business_id)->where('discogs_release_id', $releaseId)
+            ->select('name', 'artist')->distinct()->limit(3)->get();
+        foreach ($known as $k) {
+            $r = $check($k->name, $k->artist);
+            if ($r && (!$best || $r['sales'] > $best['sales'])) $best = $r;
+        }
+        if (!$best) {
+            $key = 'bfc-release-name:' . $releaseId;
+            $rel = \Cache::get($key);
+            if (!$rel) {
+                $d = (new \App\Utils\BusinessUtil())->getApiSettings($business_id)['discogs'] ?? [];
+                $t = urlencode(trim((string) ($d['token'] ?? '')) ?: trim((string) ($d['user_token'] ?? '')));
+                $res = (new \App\Services\DiscogsService($business_id))->callApi('https://api.discogs.com/releases/' . $releaseId . '?token=' . $t);
+                if (!empty($res['error']) || empty($res['data']->title)) return null;
+                $rel = ['title' => (string) $res['data']->title, 'artist' => (string) ($res['data']->artists[0]->name ?? '')];
+                \Cache::put($key, $rel, now()->addDays(30));
+            }
+            $best = $check($rel['title'], $rel['artist']);
+        }
+        return $best ? ['price' => round((float) $best['grade_median'], 2), 'sales' => (int) $best['sales']] : null;
+    }
 
     /**
      * Sarah 2026-11-17: underpricing guard for every Mass Add save.

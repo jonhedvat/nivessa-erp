@@ -2397,8 +2397,8 @@ HTML;
             $(this).closest('tr').find('.bfc-signed-out').empty();
         });
         // Jon 2026-12-10: vinyl / CD / cassette lines: a Discogs release ID or link
-        // in the link box fills the median box from Discogs (sales-based VG+ price;
-        // the grade multiplier still does condition). Never overwrites a number
+        // in the link box fills the median box: the lower of Discogs' VG+ price and our usual sale price
+        // (the grade multiplier still does condition). Never overwrites a number
         // staff typed; a box it filled itself refreshes when the release changes.
         var BFC_DGM_URL = @json(route('buy-from-customer.discogs-median'));
         function bfcReleaseId(v) {
@@ -2419,7 +2419,7 @@ HTML;
             if (!force && $row.data('dgmKey') === key) return;
             $row.data('dgmKey', key);
             if (!$out.length) { $out = $('<div class="bfc-dgm"></div>'); $m.after($out); }
-            $out.html('<small class="text-muted"><i class="fa fa-spinner fa-spin"></i> Getting the Discogs median…</small>');
+            $out.html('<small class="text-muted"><i class="fa fa-spinner fa-spin"></i> Getting the price…</small>');
             $.getJSON(BFC_DGM_URL, { release_id: rid, grade: grade, item_type: $row.find('select[name$="[item_type]"]').val() || '' }).done(function (d) {
                 if ($row.data('dgmKey') !== key) return; // release / grade changed meanwhile
                 if (!d.ok) {
@@ -2427,7 +2427,11 @@ HTML;
                     return;
                 }
                 var typed = $.trim($m.val()) !== '' && !$m.data('dgmAuto');
-                var h = '<small>Discogs ' + (d.source === 'lowest' ? 'cheapest copy' : 'median') + ' <b>$' + d.median.toFixed(2) + '</b>';
+                // The box gets the lower of the two; the one used is bold.
+                var bold = function (on, v) { return on ? '<b>$' + v.toFixed(2) + '</b>' : '$' + v.toFixed(2); };
+                var h = '<small>';
+                if (d.our_price) h += 'We usually sell it for ' + bold(d.source === 'ours', d.our_price) + ' (' + d.our_sales + ' sales)';
+                if (d.discogs_price) h += (d.our_price ? ' · ' : '') + 'Discogs ' + (d.discogs_price === d.lowest ? 'cheapest copy ' : 'suggests ') + bold(d.source !== 'ours', d.discogs_price);
                 if (d.grade_price && d.grade) h += ' · ' + bfcEsc(d.grade.replace(/^.*\(|\)$/g, '')) + ' copies ~$' + d.grade_price.toFixed(2);
                 if (d.for_sale !== null && d.for_sale !== undefined) h += ' · ' + d.for_sale + ' for sale' + (d.lowest ? ' from $' + d.lowest.toFixed(2) : '');
                 h += ' <a href="' + bfcEsc(d.url) + '" target="_blank" rel="noopener">↗</a>';

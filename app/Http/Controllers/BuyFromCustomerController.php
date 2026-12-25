@@ -883,6 +883,8 @@ class BuyFromCustomerController extends Controller
      * in for the release page's Median, and the form's grade multiplier does the
      * condition as it always has. The picked grade's own Discogs price comes
      * back for the note. Shares Mass Add's 3-day Discogs cache.
+     * Sarah 2026-12-24: that figure runs far over real prices (Thriller $166 vs
+     * our $27), so the box gets the lower of it and what we usually sell it for.
      */
     public function discogsMedian(Request $request)
     {
@@ -911,6 +913,19 @@ class BuyFromCustomerController extends Controller
             $median = $dg['lowest'];
             $source = 'lowest';
         }
+        $discogsPrice = $median > 0 ? round((float) $median, 2) : null;
+        $ours = null;
+        try {
+            $ours = app(\App\Http\Controllers\ProductController::class)->usualSalePrice(
+                $business_id, $releaseId, strpos((string) $request->input('item_type'), 'cd_') === 0 ? 'CD - Used' : 'Vinyl - Used'
+            );
+        } catch (\Throwable $e) {
+            \Log::warning('buy form usual price ' . $releaseId . ': ' . $e->getMessage());
+        }
+        if ($ours && $ours['price'] > 0 && (!($median > 0) || $ours['price'] < $median)) {
+            $median = $ours['price'];
+            $source = 'ours';
+        }
         if (!($median > 0)) {
             return response()->json(['ok' => false, 'msg' => 'Discogs has no price for this release. Type the median by hand.']);
         }
@@ -922,6 +937,9 @@ class BuyFromCustomerController extends Controller
             'ok' => true,
             'median' => round((float) $median, 2),
             'source' => $source,
+            'discogs_price' => $discogsPrice,
+            'our_price' => $ours['price'] ?? null,
+            'our_sales' => $ours['sales'] ?? 0,
             'grade' => $gradeLabel,
             'grade_price' => $gradeLabel && !empty($dg['grades'][$gradeLabel]) ? round((float) $dg['grades'][$gradeLabel], 2) : null,
             'for_sale' => $dg['for_sale'],
