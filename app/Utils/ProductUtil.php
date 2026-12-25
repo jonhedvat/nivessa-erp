@@ -1500,6 +1500,10 @@ class ProductUtil extends Util
 
             if (!empty($data['secondary_unit_quantity'])) {
                 $purchase_line->secondary_unit_quantity = $this->num_uf($data['secondary_unit_quantity']);
+            } elseif (isset($data['purchase_line_id']) && !isset($data['secondary_unit_quantity']) && $new_quantity != $old_qty) {
+                // Second box is no longer shown when it's the same unit; once the
+                // quantity is corrected, a leftover count there must not win on labels.
+                $purchase_line->secondary_unit_quantity = 0;
             }
         
             $updated_purchase_lines[] = $purchase_line;

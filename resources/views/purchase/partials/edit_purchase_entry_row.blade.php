@@ -107,7 +107,7 @@
 
                 <input type="hidden" class="base_unit_selling_price" value="{{$purchase_line->variations->sell_price_inc_tax}}">
 
-                @if(!empty($purchase_line->product->second_unit))
+                @if($purchase_line->product->hasDistinctSecondUnit())
                     <br><br>
                     <span style="white-space: nowrap;">
                     @lang('lang_v1.quantity_in_second_unit', ['unit' => $purchase_line->product->second_unit->short_name])*:</span><br>

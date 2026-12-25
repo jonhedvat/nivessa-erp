@@ -1,0 +1,51 @@
+# Read-only: purchase lines whose real count was typed in the second "Pc(s)"
+# box, so stock only went up by the first box. Counts only, no names or prices.
+name: Diag second quantity box
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3; do
+            if ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>&1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 0
+
+      - name: Count affected purchase lines
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 60s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            foreach (DB::select("select date_format(t.transaction_date,'%Y-%m') m, count(distinct t.id) purchases, count(*) line_count, sum(pl.secondary_unit_quantity - pl.quantity) short_units from purchase_lines pl join transactions t on t.id=pl.transaction_id join products p on p.id=pl.product_id join units u on u.id=p.unit_id join units su on su.id=p.secondary_unit_id where t.business_id=1 and t.type='purchase' and t.status='received' and pl.sub_unit_id is null and lower(trim(u.short_name))=lower(trim(su.short_name)) and pl.secondary_unit_quantity > pl.quantity group by m order by m") as $r) { echo "AFFECTED | {$r->m} | purchases={$r->purchases} lines={$r->line_count} units_short={$r->short_units}\n"; }
+            PHP

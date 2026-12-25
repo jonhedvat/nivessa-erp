@@ -75,7 +75,7 @@
                 <span style="font-size: 12px !important; white-space: nowrap !important; display: inline-block !important; margin-left: 3px !important;">{{ $product->unit->short_name }}</span>
             @endif
 
-            @if(!empty($product->second_unit))
+            @if($product->hasDistinctSecondUnit())
                 @php
                     // Default to 1 (matches primary qty default) so Save & Send
                     // to Add Purchase lands with both qty fields populated.

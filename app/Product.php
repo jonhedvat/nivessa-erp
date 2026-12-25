@@ -100,6 +100,21 @@ class Product extends Model
     }
 
     /**
+     * True only when the second unit differs from the main one. Most products
+     * have Pc(s) for both, which put two identical quantity boxes on the
+     * purchase form; counts typed in the second never reached stock or labels.
+     */
+    public function hasDistinctSecondUnit()
+    {
+        if (empty($this->second_unit)) {
+            return false;
+        }
+
+        return empty($this->unit)
+            || strcasecmp(trim($this->second_unit->short_name), trim($this->unit->short_name)) !== 0;
+    }
+
+    /**
      * Get category associated with the product.
      */
     public function category()

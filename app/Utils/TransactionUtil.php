@@ -2426,10 +2426,16 @@ class TransactionUtil extends Util
                             ->leftjoin('variations as v', 'pl.variation_id', '=', 'v.id')
                             ->leftJoin('categories as cat', 'p.category_id', '=', 'cat.id')
                             ->leftJoin('categories as sub_cat', 'p.sub_category_id', '=', 'sub_cat.id')
+                            ->leftJoin('units as u', 'p.unit_id', '=', 'u.id')
+                            ->leftJoin('units as su', 'p.secondary_unit_id', '=', 'su.id')
                             ->where('transactions.business_id', $business_id)
                             ->where('transactions.id', $transaction_id)
                             ->where('transactions.type', 'purchase')
-                            ->select('p.id as product_id', 'p.name as product_name', 'v.id as variation_id', 'v.name as variation_name', 'v.sell_price_inc_tax as price', 'v.sub_sku as sub_sku', 'cat.name as catname', 'sub_cat.name as subcatname', 'pl.quantity as quantity', 'pl.exp_date', 'pl.lot_number')
+                            ->select('p.id as product_id', 'p.name as product_name', 'v.id as variation_id', 'v.name as variation_name', 'v.sell_price_inc_tax as price', 'v.sub_sku as sub_sku', 'cat.name as catname', 'sub_cat.name as subcatname',
+                                // Older purchases had two Pc(s) boxes and the real count was
+                                // sometimes typed in the second: print that many labels.
+                                DB::raw('(CASE WHEN pl.sub_unit_id IS NULL AND LOWER(TRIM(u.short_name)) = LOWER(TRIM(su.short_name)) THEN GREATEST(pl.quantity, COALESCE(pl.secondary_unit_quantity, 0)) ELSE pl.quantity END) + 0 as quantity'),
+                                'pl.exp_date', 'pl.lot_number')
                             // Keep labels in the order the items were listed on the
                             // purchase. Without this MySQL picked its own order, so
                             // price-corrected rows printed out of sequence (Sarah 2026-11-22).
