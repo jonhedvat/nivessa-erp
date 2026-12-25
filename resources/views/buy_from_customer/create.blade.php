@@ -578,12 +578,12 @@ HTML;
                         <span class="bfc-budget-more">details</span>
                     </summary>
                     <div class="bfc-used-budget-head">
-                        <span class="bfc-used-budget-title">Used buying budget by store — week {{ $purchaseBudget['week_no'] }} of 13 <small class="text-muted">({{ \Carbon\Carbon::parse($purchaseBudget['start'])->format('M j') }} – {{ \Carbon\Carbon::parse($purchaseBudget['end'])->format('M j') }}) · 35% cap</small></span>
+                        <span class="bfc-used-budget-title">Used buying budget by store — week {{ $purchaseBudget['week_no'] }} of 13 <small class="text-muted">({{ \Carbon\Carbon::parse($purchaseBudget['start'])->format('M j') }} – {{ \Carbon\Carbon::parse($purchaseBudget['end'])->format('M j') }})</small></span>
                         <span class="bfc-used-budget-figures">Weekly total <strong>${{ number_format($purchaseBudget['budget'], 0) }}</strong></span>
                     </div>
                     @foreach($perStore as $st)
                         @php
-                            $bfcCaption = rtrim(rtrim(number_format($st['pct_of_total'] * 100, 1), '0'), '.') . '% of week · 35% cap';
+                            $bfcCaption = rtrim(rtrim(number_format($st['pct_of_total'] * 100, 1), '0'), '.') . '% of week';
                         @endphp
                         {!! $bfcBar($st['label'], $bfcCaption, $st['used']) !!}
                     @endforeach

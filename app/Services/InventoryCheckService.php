@@ -379,7 +379,11 @@ class InventoryCheckService
         }
 
         $spent = $spentFromTransactions + $spentFromManual;
-        $budget = (float) $week['budget'];
+        // Base = the week's plan, split 35% Used / 65% New. used_multiplier raises
+        // only the Used part, so the New budget never changes with it.
+        $baseBudget = (float) $week['budget'];
+        $usedMultiplier = (float) ($week['used_multiplier'] ?? 1);
+        $budget = round($baseBudget + $baseBudget * 0.35 * ($usedMultiplier - 1), 2);
         $remaining = $budget - $spent;
         $pct = $budget > 0 ? min(100, ($spent / $budget) * 100) : 0;
 
@@ -465,7 +469,7 @@ class InventoryCheckService
         unset($tx);
 
         // Used/New sub-budgets (35/65 mid-range of the 30-40 / 60-70 plan).
-        $usedBudget = round($budget * 0.35, 2);
+        $usedBudget = round($baseBudget * 0.35 * $usedMultiplier, 2);
         $newBudget = round($budget - $usedBudget, 2); // exact complement
         $usedSpent = $spentTxnUsed + $spentManualUsed;
         $newSpent = $spentTxnNew + $spentManualNew;
@@ -508,7 +512,7 @@ class InventoryCheckService
                 }
                 if (!$allowed) { continue; }
             }
-            $storeBudget = round($budget * $split['pct'], 2);
+            $storeBudget = round($baseBudget * $split['pct'], 2);
             // Per-week override (Sarah 2026-06-23): a single week can pin a
             // store's New (or Used) dollar amount, with the other side taking
             // the remainder of that store's pot. Falls back to the standing
@@ -524,6 +528,7 @@ class InventoryCheckService
                 $storeUsedBudget = round($storeBudget * 0.35, 2);
                 $storeNewBudget = round($storeBudget - $storeUsedBudget, 2);
             }
+            $storeUsedBudget = round($storeUsedBudget * $usedMultiplier, 2);
             $uSpent = 0.0;
             $nSpent = 0.0;
             foreach ($perLocation as $loc) {
@@ -538,7 +543,7 @@ class InventoryCheckService
             $perStore[] = [
                 'label' => $split['label'],
                 'pct_of_total' => $split['pct'],
-                'budget' => $storeBudget,
+                'budget' => round($storeUsedBudget + $storeNewBudget, 2),
                 'used' => $subBucket($storeUsedBudget, $uSpent),
                 'new' => $subBucket($storeNewBudget, $nSpent),
             ];
@@ -782,9 +787,10 @@ class InventoryCheckService
             ['week_no' => 8,  'start' => '2026-11-30', 'end' => '2026-12-06', 'budget' => 10700],
             ['week_no' => 9,  'start' => '2026-12-07', 'end' => '2026-12-13', 'budget' => 10700],
             ['week_no' => 10,  'start' => '2026-12-14', 'end' => '2026-12-20', 'budget' => 10700],
-            ['week_no' => 11,  'start' => '2026-12-21', 'end' => '2026-12-27', 'budget' => 10700],
-            ['week_no' => 12,  'start' => '2026-12-28', 'end' => '2027-01-03', 'budget' => 10700],
-            ['week_no' => 13,  'start' => '2027-01-04', 'end' => '2027-01-10', 'budget' => 10700],
+            // Sarah 2026-12-24: Used buying budget doubled through Jan 10; New unchanged.
+            ['week_no' => 11,  'start' => '2026-12-21', 'end' => '2026-12-27', 'budget' => 10700, 'used_multiplier' => 2],
+            ['week_no' => 12,  'start' => '2026-12-28', 'end' => '2027-01-03', 'budget' => 10700, 'used_multiplier' => 2],
+            ['week_no' => 13,  'start' => '2027-01-04', 'end' => '2027-01-10', 'budget' => 10700, 'used_multiplier' => 2],
         ];
     }
 

@@ -161,7 +161,7 @@ HTML;
                 $stPct = rtrim(rtrim(number_format($st['pct_of_total'] * 100, 1), '0'), '.');
             @endphp
             @php
-                $usedCaption = $stPct . '% of week · 35% cap';
+                $usedCaption = $stPct . '% of week';
             @endphp
             <div class="ica-budget-store-total" style="margin:12px 0 4px;font-weight:700;font-size:15px;">{{ $st['label'] }} — ${{ number_format($st['budget'], 0) }}</div>
             {!! $renderSplitRow($st['label'] . ' · Used', $usedCaption, $st['used'], $stUsedClass, $stUsedColor, 'ica-bar-used') !!}
@@ -260,10 +260,10 @@ HTML;
             @endforeach
         </div>
         @endif
-        @if($pb['over_budget'])
+        @if($pb['over_budget'] || !empty($newBar['over_budget']))
         <div class="ica-budget-warn">Over budget this week — confirm with Jon before placing more orders.</div>
         @elseif(!empty($usedBar) && $usedBar['over_budget'])
-        <div class="ica-budget-warn">Used over its 35% cap — frozen-inventory risk. Slow used buys.</div>
+        <div class="ica-budget-warn">Used over its budget — frozen-inventory risk. Slow used buys.</div>
         @endif
     </div>
     {{-- Inline form for + Log a buy (hidden until clicked) --}}
