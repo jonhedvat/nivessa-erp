@@ -81,6 +81,26 @@ class ProductController extends Controller
         return in_array(self::gradeCode($grade), ['VG+', 'NM', 'M'], true);
     }
 
+    /** Discogs grade estimates above this are always capped at 3x the cheapest copy listed. */
+    const DISCOGS_CAP_ALL_GRADES_OVER = 100;
+
+    /**
+     * Discogs' estimate for a grade, held to 3x the cheapest copy listed.
+     * VG+ / NM / Mint copies skip the cap up to $100 (Hot Buttered Soul VG+
+     * $30.99, not $5.97). Over $100 every grade is capped (Sarah 2026-12-24:
+     * The Goonies NM came out at $361 with 15 for sale from $49.99).
+     */
+    public static function capDiscogsValue($val, $lowest, $grade)
+    {
+        if ($val === null || !($lowest > 0)) {
+            return $val;
+        }
+        if (self::gradeSkipsLowestCap($grade) && $val <= self::DISCOGS_CAP_ALL_GRADES_OVER) {
+            return $val;
+        }
+        return min($val, round($lowest * 3, 2));
+    }
+
     /** Price multiplier for a copy's media + sleeve grade vs a VG+ copy (1.0 = no change). */
     public static function gradePriceFactor($media, $sleeve = null)
     {
@@ -5893,10 +5913,8 @@ class ProductController extends Controller
         $val = $dg['grades'][$label] ?? null;
         // Sarah 2026-12-02: the cheapest copy listed is usually a beat-up one, so the
         // 3x-cheapest cap only applies to VG and below / ungraded. A graded VG+/NM/M
-        // copy keeps Discogs' value for its grade (Hot Buttered Soul VG+ $30.99, not $5.97).
-        if ($val !== null && !empty($dg['lowest']) && !self::gradeSkipsLowestCap($cond)) {
-            $val = min($val, round($dg['lowest'] * 3, 2));
-        }
+        // copy keeps Discogs' value for its grade up to $100 (see capDiscogsValue).
+        $val = self::capDiscogsValue($val, $dg['lowest'] ?? null, $cond);
         $note = $val !== null ? 'Discogs ' . ($cond === 'Sealed' ? 'sealed (Mint)' : $label) . ' ~$' . number_format($val, 2) : null;
         $scarce = self::scarcePrice($dg['for_sale'], $dg['want'] ?? null, $label, $dg['lowest'] ?? null);
         if ($scarce && $scarce > (float) $val) {
@@ -5956,10 +5974,8 @@ class ProductController extends Controller
             if ($dg) {
                 $label = $sealed ? 'Mint (M)' : ($cond !== '' && $cond !== 'Sealed' ? $cond : 'Very Good Plus (VG+)');
                 $val = $dg['grades'][$label] ?? null;
-                // Graded VG+/NM/M: no 3x-cheapest-copy cap (see massCreateBuyPriceEstimate).
-                if ($val !== null && !empty($dg['lowest']) && !self::gradeSkipsLowestCap($cond)) {
-                    $val = min($val, round($dg['lowest'] * 3, 2));
-                }
+                // Graded VG+/NM/M: 3x-cheapest-copy cap only over $100 (see capDiscogsValue).
+                $val = self::capDiscogsValue($val, $dg['lowest'] ?? null, $cond);
                 $discogsOut = [
                     'release_id' => $releaseId,
                     'grade' => $label,
