@@ -120,6 +120,9 @@
                 $aoFm = strtolower($r['fulfillment'] ?? '');
                 $aoPickupStatus = in_array($aoStatus, ['ready_for_pickup', 'picked_up'], true);
                 if ($aoPickupStatus) $aoFm = 'pickup';
+                // Only gift cards left on the order: they go out by email, so they just say Shipped, no tracking (Sarah, 2026-12-25)
+                $aoLive = collect($aoItems)->filter(function ($i) { return empty($i['cancelled']); });
+                $aoGift = $aoLive->isNotEmpty() && $aoLive->every(function ($i) { return !empty($i['gift']); });
                 $aoDead = \Illuminate\Support\Str::contains($aoStatus, ['cancel', 'refund']) || in_array($aoStatus, ['new order', 'payment pending', 'invoice sent'], true) || in_array($r['payment'] ?? '', ['failed', 'pending'], true);
               @endphp
               <td>@if($aoCancelled)<span class="ao-pill cancelled" style="margin-top:0;">{{ \Illuminate\Support\Str::contains($aoStatus, 'cancel') ? ucwords(str_replace('_', ' ', $r['status'])) : 'Cancelled' }}</span>@elseif($aoStatus === 'ready_for_pickup')<span class="ao-pill pickup" style="margin-top:0;">Ready for Pickup</span>
@@ -132,11 +135,11 @@
                     <button type="submit">Picked up</button>
                   </form>
                 @endif
-                @elseif($aoStatus === 'picked_up')<span class="ao-pill pickedup" style="margin-top:0;">Picked Up</span>@else{{ ucwords(str_replace('_', ' ', $r['status'] ?? '')) }}@endif</td>
-              <td>{{-- Ready for Pickup = sitting in the pickup bin (Sarah, 2026-11-29) --}}{{ $aoStatus === 'ready_for_pickup' && !$aoCancelled ? 'In bin - awaiting customer' : ($aoPickupStatus && strtolower($r['fulfillment'] ?? '') !== 'pickup' ? 'Pickup' : ucfirst($r['fulfillment'] ?? '')) }}
+                @elseif($aoStatus === 'picked_up')<span class="ao-pill pickedup" style="margin-top:0;">Picked Up</span>@elseif($aoGift && !$aoDead)Shipped @else{{ ucwords(str_replace('_', ' ', $r['status'] ?? '')) }}@endif</td>
+              <td>{{-- Ready for Pickup = sitting in the pickup bin (Sarah, 2026-11-29) --}}{{ $aoGift ? 'Gift card' : ($aoStatus === 'ready_for_pickup' && !$aoCancelled ? 'In bin - awaiting customer' : ($aoPickupStatus && strtolower($r['fulfillment'] ?? '') !== 'pickup' ? 'Pickup' : ucfirst($r['fulfillment'] ?? ''))) }}
                 @if($aoCancelled)<div><span class="ao-pill cancelled">Cancelled</span></div>
-                @elseif($aoFm === 'shipping')
-                  @if($aoShipped)<div><span class="ao-pill shipped">Shipped</span></div>
+                @elseif($aoFm === 'shipping' || $aoGift)
+                  @if($aoShipped || ($aoGift && !$aoDead))<div><span class="ao-pill shipped">Shipped</span></div>
                   @elseif(!$aoDead)<div><span class="ao-pill paid">Payment Received</span></div>
                   @endif
                 @endif
@@ -144,7 +147,7 @@
               <td style="white-space:nowrap;">{{ !empty($r['shipped_at']) ? \Carbon\Carbon::parse($r['shipped_at'])->setTimezone('America/Los_Angeles')->format('m/d/y') : '' }}</td>
               <td style="font-size:12px;word-break:break-all;">
                 @if(!empty($r['tracking'])){{ $r['tracking'] }}
-                @elseif($aoFm === 'shipping' && !$aoCancelled && !$aoDead)
+                @elseif($aoFm === 'shipping' && !$aoGift && !$aoCancelled && !$aoDead)
                   {{-- Add tracking right here (Sarah, 2026-12-08): marks it shipped and the buyer gets the number --}}
                   <form method="POST" class="ao-track" action="{{ $source === 'discogs' ? route('website-orders.shipDiscogs', ['id' => $r['id']]) : route('website-orders.updateStatus', $r['id']) }}"
                         onsubmit="var b=this.querySelector('button'); b.disabled=true; b.textContent='Saving...';">
