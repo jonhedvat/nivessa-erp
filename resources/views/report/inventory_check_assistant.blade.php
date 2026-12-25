@@ -116,7 +116,7 @@
 
         {{-- ── Used / New split rows ────────────────────────────────── --}}
         @php
-            $renderSplitRow = function ($label, $caption, $bucket, $barClass, $accentColor, $kindClass, $capFull = null, $eaten = null) {
+            $renderSplitRow = function ($label, $caption, $bucket, $barClass, $accentColor, $kindClass) {
                 if (empty($bucket)) return '';
                 $spent = number_format($bucket['spent'], 0);
                 $budget = number_format($bucket['budget'], 0);
@@ -126,20 +126,10 @@
                 if ($over) {
                     $remainLine = '<span class="ica-bar-remaining-over">over by $' . number_format(abs($remaining), 0) . '</span>';
                 } elseif ($remaining <= 0) {
-                    // Depleted (e.g. Used eaten to $0 by New's overspend) — flag it red, not calm blue.
+                    // Depleted: flag it red, not calm blue.
                     $remainLine = '<span class="ica-bar-remaining-over">$0 left</span>';
                 } else {
                     $remainLine = '<span class="ica-bar-remaining">$' . number_format($remaining, 0) . ' left</span>';
-                }
-                // Slice of the cap that New's overspend ate, drawn gray right after
-                // the spent fill so the bar reads: spent | eaten-by-New | left.
-                $grayEl = '';
-                $eaten = (float) ($eaten ?? 0);
-                $capFull = (float) ($capFull ?? $bucket['budget']);
-                if ($eaten > 0 && $capFull > 0) {
-                    $grayPct = min(100, ($eaten / $capFull) * 100);
-                    $grayTitle = 'Held by New overspend: $' . number_format($eaten, 0);
-                    $grayEl = '<div class="ica-bar-eaten" style="left: ' . $pct . '%; width: ' . $grayPct . '%;" title="' . $grayTitle . '"></div>';
                 }
                 return <<<HTML
         <div class="ica-bar-row {$kindClass}">
@@ -150,7 +140,6 @@
             <div class="ica-bar-track-wrap">
                 <div class="ica-bar-track">
                     <div class="ica-bar-fill {$barClass}" style="width: {$pct}%;"></div>
-                    {$grayEl}
                     <div class="ica-bar-track-label">\${$spent} <span class="ica-bar-track-of">of</span> \${$budget}</div>
                 </div>
             </div>
@@ -173,20 +162,10 @@ HTML;
             @endphp
             @php
                 $usedCaption = $stPct . '% of week · 35% cap';
-                if (!empty($st['used_eaten'])) {
-                    $usedCaption .= ' · $' . number_format($st['used_eaten'], 0) . ' held by New overspend';
-                }
             @endphp
             <div class="ica-budget-store-total" style="margin:12px 0 4px;font-weight:700;font-size:15px;">{{ $st['label'] }} — ${{ number_format($st['budget'], 0) }}</div>
-            {!! $renderSplitRow($st['label'] . ' · Used', $usedCaption, $st['used'], $stUsedClass, $stUsedColor, 'ica-bar-used', $st['used_cap_full'] ?? null, $st['used_eaten'] ?? null) !!}
+            {!! $renderSplitRow($st['label'] . ' · Used', $usedCaption, $st['used'], $stUsedClass, $stUsedColor, 'ica-bar-used') !!}
             {!! $renderSplitRow($st['label'] . ' · New',  $stPct . '% of week · the rest',  $st['new'],  $stNewClass,  $stNewColor,  'ica-bar-new') !!}
-            @if(!empty($st['used_eaten']) && ($st['used']['remaining'] ?? 0) <= 0)
-                @php $newOver = abs($st['new']['remaining'] ?? 0); @endphp
-                <div class="ica-used-blocked">
-                    <strong>No used budget left for {{ $st['label'] }} this week.</strong>
-                    New went ${{ number_format($newOver, 0) }} over and used up {{ $st['label'] }}'s whole pot — so there's nothing left to buy collections against. Don't buy more used here until next week, or clear it with Jon first.
-                </div>
-            @endif
         @endforeach
         @endif
 

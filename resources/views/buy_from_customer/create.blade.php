@@ -533,7 +533,7 @@
             @php $perStore = ($purchaseBudget ?? null)['per_store'] ?? null; @endphp
             @if(!empty($perStore))
                 @php
-                    $bfcBar = function ($label, $caption, $bucket, $capFull = null, $eaten = null) {
+                    $bfcBar = function ($label, $caption, $bucket) {
                         if ($bucket['over_budget']) { $band = 'progress-bar-danger'; $accent = '#a94442'; }
                         elseif ($bucket['pct_spent'] >= 80) { $band = 'progress-bar-warning'; $accent = '#8a6d3b'; }
                         else { $band = 'progress-bar-success'; $accent = '#2c699a'; }
@@ -544,16 +544,6 @@
                         $remainLine = $bucket['over_budget']
                             ? '<span class="ica-bar-remaining-over">over by $' . number_format(abs($remaining), 0) . '</span>'
                             : '<span class="ica-bar-remaining">$' . number_format($remaining, 0) . ' left</span>';
-                        // Slice of the cap that New's overspend ate, drawn gray right
-                        // after the spent fill so the bar reads: spent | eaten | left.
-                        $grayEl = '';
-                        $eaten = (float) ($eaten ?? 0);
-                        $capFull = (float) ($capFull ?? $bucket['budget']);
-                        if ($eaten > 0 && $capFull > 0) {
-                            $grayPct = min(100, ($eaten / $capFull) * 100);
-                            $grayTitle = 'Held by New overspend: $' . number_format($eaten, 0);
-                            $grayEl = '<div class="ica-bar-eaten" style="left: ' . $pct . '%; width: ' . $grayPct . '%;" title="' . $grayTitle . '"></div>';
-                        }
                         return <<<HTML
                     <div class="ica-bar-row ica-bar-used">
                         <div class="ica-bar-left">
@@ -563,7 +553,6 @@
                         <div class="ica-bar-track-wrap">
                             <div class="ica-bar-track">
                                 <div class="ica-bar-fill {$band}" style="width: {$pct}%;"></div>
-                                {$grayEl}
                                 <div class="ica-bar-track-label">\${$spent} <span class="ica-bar-track-of">of</span> \${$budget}</div>
                             </div>
                         </div>
@@ -595,28 +584,11 @@ HTML;
                     @foreach($perStore as $st)
                         @php
                             $bfcCaption = rtrim(rtrim(number_format($st['pct_of_total'] * 100, 1), '0'), '.') . '% of week · 35% cap';
-                            if (!empty($st['used_eaten'])) {
-                                $bfcCaption .= ' · $' . number_format($st['used_eaten'], 0) . ' held by New overspend';
-                            }
                         @endphp
-                        {!! $bfcBar($st['label'], $bfcCaption, $st['used'], $st['used_cap_full'] ?? null, $st['used_eaten'] ?? null) !!}
+                        {!! $bfcBar($st['label'], $bfcCaption, $st['used']) !!}
                     @endforeach
                 </details>
                 <div class="bfc-budget-alerts">
-                    @php
-                        // Stores where New's overspend ate the whole shared pot, so
-                        // there's no used budget left to buy collections against.
-                        $blocked = collect($perStore)->filter(function ($s) {
-                            return !empty($s['used_eaten']) && ($s['used']['remaining'] ?? 0) <= 0;
-                        });
-                    @endphp
-                    @foreach($blocked as $s)
-                        @php $newOver = abs($s['new']['remaining'] ?? 0); @endphp
-                        <div class="bfc-used-budget-warn">
-                            <strong>{{ $s['label'] }}: no used buying budget left this week.</strong>
-                            New purchases ran ${{ number_format($newOver, 0) }} over and used up {{ $s['label'] }}'s whole weekly pot — so there's nothing left to buy collections against. Hold off on buying more used here, or get Jon's OK first.
-                        </div>
-                    @endforeach
                     @php
                         // Over the used cap on any permitted store — advisory coaching
                         // note (not a hard stop). Verbatim wording per Sarah 2026-07-26.
