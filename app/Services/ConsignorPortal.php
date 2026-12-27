@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * Their goods = every purchase line on a purchase from their supplier contact
  * dated on/after `since`. Payout per unit sold comes from price tiers keyed on
  * the item's sticker price (e.g. $35 -> $20, $45 -> $30), regardless of any
- * register discount. Owed = earned - payouts recorded by staff.
+ * register discount. Owed = earned - deductions - payouts recorded by staff.
  *
  * Accounts + payouts live in a JSON file in storage/ (no migration), like the
  * record consignment ledger. These logins are NOT ERP users: they can only
@@ -25,7 +25,10 @@ use Illuminate\Support\Facades\DB;
  *   { "accounts": { "simon": {
  *       "username", "password_hash", "name", "business_id", "contact_id",
  *       "since": "2026-11-26", "tiers": [{"price":35,"payout":20}, ...],
- *       "payouts": [{"date","amount","note","by"}], "created_at" } } }
+ *       "payouts": [{"date","amount","note","by"}],
+ *       "deductions": [{"date","amount","note"}],   // e.g. postage, comes off what we owe
+ *       "excluded_products": [170478],              // items removed from their page
+ *       "created_at" } } }
  */
 class ConsignorPortal
 {
@@ -135,6 +138,7 @@ class ConsignorPortal
             ->where('t.type', 'purchase')
             ->where('t.contact_id', (int) $acct['contact_id'])
             ->where('t.transaction_date', '>=', $since)
+            ->whereNotIn('pl.product_id', array_map('intval', $acct['excluded_products'] ?? []))
             ->orderBy('pl.id')
             ->get(['pl.product_id', 'pl.variation_id', 'pl.quantity', 'p.name', 'p.sku',
                 'v.sell_price_inc_tax', 't.transaction_date', 'bl.name as store']);
@@ -206,6 +210,7 @@ class ConsignorPortal
 
         $earned = round(array_sum(array_column($sales, 'payout')), 2);
         $paid = round(array_sum(array_map(function ($p) { return (float) $p['amount']; }, $acct['payouts'] ?? [])), 2);
+        $deducted = round(array_sum(array_map(function ($p) { return (float) $p['amount']; }, $acct['deductions'] ?? [])), 2);
 
         return [
             'items'      => array_values($items),
@@ -216,7 +221,8 @@ class ConsignorPortal
             'sales_total'=> round(array_sum(array_map(function ($s) { return $s['sticker'] * $s['qty']; }, $sales)), 2),
             'earned'     => $earned,
             'paid'       => $paid,
-            'owed'       => round($earned - $paid, 2),
+            'deducted'   => $deducted,
+            'owed'       => round($earned - $deducted - $paid, 2),
         ];
     }
 }

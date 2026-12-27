@@ -1,0 +1,77 @@
+# ONE-TIME (Sarah 2026-12-27): consignor Simon Guindi (login "simon"):
+# remove HECHO DESMADRE (product 170478) from his /consignor page, set its
+# stock to 0, and take $7 postage off what we owe him. Snapshots first; safe
+# to re-run (each step is skipped if already done).
+name: Fix Simon Hecho Desmadre + postage (one-time)
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Fix
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/fix_simon.php <<'PHP'
+            <?php
+            use App\Services\ConsignorPortal as CP;
+            $pid = 170478;
+            $show = function ($label) use ($pid) {
+                $a = CP::account('simon');
+                $r = CP::report($a);
+                $names = array_column($r['items'], 'name', 'product_id');
+                unset($r['items'], $r['sales']);
+                echo "$label " . json_encode($r) . ' | hecho listed: ' . (isset($names[$pid]) ? 'yes' : 'no')
+                    . ' | payouts ' . json_encode($a['payouts'] ?? []) . ' | deductions ' . json_encode($a['deductions'] ?? [])
+                    . ' | stock ' . json_encode(DB::table('variation_location_details')->where('product_id', $pid)->get(['id', 'location_id', 'qty_available'])) . "\n";
+            };
+            $p = DB::table('products')->where('id', $pid)->first();
+            $data = CP::load();
+            if (!$p || trim($p->name) !== 'HECHO DESMADRE' || !isset($data['accounts']['simon'])) { echo "STOP: product or account mismatch\n"; return; }
+            $show('BEFORE');
+            $a = &$data['accounts']['simon'];
+            $dirty = false;
+            if (!in_array($pid, $a['excluded_products'] ?? [])) { $a['excluded_products'][] = $pid; $dirty = true; }
+            if (!in_array('Postage', array_column($a['deductions'] ?? [], 'note'))) {
+                $a['deductions'][] = ['date' => date('Y-m-d H:i'), 'amount' => 7.0, 'note' => 'Postage'];
+                $dirty = true;
+            }
+            unset($a);
+            if ($dirty) { CP::save($data); }
+            $rows = DB::table('variation_location_details')->where('product_id', $pid)->where('qty_available', '!=', 0)->get(['id', 'qty_available']);
+            if (count($rows)) {
+                Storage::disk('local')->put('admin-snapshots/simon-hecho-desmadre-' . now()->format('Y-m-d_His') . '.json', json_encode(['action' => 'simon-hecho-desmadre', 'rows' => $rows]));
+                DB::table('variation_location_details')->whereIn('id', $rows->pluck('id'))->update(['qty_available' => 0, 'updated_at' => now()]);
+                try { (new \App\Services\NivessaStockNotifier())->push([$pid], true); echo "pushed to website\n"; } catch (\Throwable $e) { echo 'website push failed: ' . $e->getMessage() . "\n"; }
+            }
+            $show('AFTER');
+            $acct = CP::account('simon');
+            $html = view('consignor_portal.dashboard', ['acct' => $acct, 'r' => CP::report($acct)])->render();
+            echo 'PAGE ' . mb_substr(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<style.*?</style>#s', '', $html))), 0, 1500) . "\n";
+            echo 'PAGE mentions desmadre: ' . (stripos($html, 'desmadre') !== false ? 'yes' : 'no') . "\n";
+            PHP
+            php -l /tmp/fix_simon.php && echo "require '/tmp/fix_simon.php';" | php artisan tinker --no-ansi
+            rm -f /tmp/fix_simon.php
+            chown --reference=storage/app storage/app/consignor-portal.json 2>/dev/null || true
+            chmod 666 storage/app/consignor-portal.json 2>/dev/null || true
+            echo "=== done ==="

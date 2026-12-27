@@ -28,7 +28,7 @@
     <div class="stat"><div class="k">Still in store</div><div class="v">{{ $r['in_store'] }}</div></div>
     <div class="stat"><div class="k">Paid so far</div><div class="v">{{ $money($r['paid']) }}</div></div>
   </div>
-  <p class="muted" style="margin:-6px 2px 18px;">Earned {{ $money($r['earned']) }} total{{ $r['paid'] > 0 ? ', minus ' . $money($r['paid']) . ' already paid' : '' }}. Updates live as items sell.</p>
+  <p class="muted" style="margin:-6px 2px 18px;">Earned {{ $money($r['earned']) }} total{{ $r['deducted'] > 0 ? ', minus ' . $money($r['deducted']) . ' in deductions' : '' }}{{ $r['paid'] > 0 ? ', minus ' . $money($r['paid']) . ' already paid' : '' }}. Updates live as items sell.</p>
 
   <div class="card">
     <h2>Sold ({{ $r['sold_units'] }})</h2>
@@ -50,6 +50,19 @@
     </table>
     @endif
   </div>
+
+  @if(!empty($acct['deductions']))
+  <div class="card">
+    <h2>Deductions</h2>
+    <table>
+      <tbody>
+      @foreach(array_reverse($acct['deductions']) as $p)
+        <tr><td>{{ $d($p['date']) }}</td><td class="muted">{{ $p['note'] }}</td><td class="num"><strong>-{{ $money($p['amount']) }}</strong></td></tr>
+      @endforeach
+      </tbody>
+    </table>
+  </div>
+  @endif
 
   @if(!empty($acct['payouts']))
   <div class="card">

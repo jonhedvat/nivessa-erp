@@ -22,7 +22,7 @@
           <strong style="color:#2b6a2b;font-size:20px;">Owe {{ $money($r['owed']) }}</strong>
           &nbsp;·&nbsp; sold {{ $r['sold_units'] }} of {{ $r['taken_in'] }} ({{ $money($r['sales_total']) }} in sales)
           &nbsp;·&nbsp; {{ $r['in_store'] }} still in store
-          &nbsp;·&nbsp; earned {{ $money($r['earned']) }}, paid {{ $money($r['paid']) }}
+          &nbsp;·&nbsp; earned {{ $money($r['earned']) }}{{ $r['deducted'] > 0 ? ', deducted ' . $money($r['deducted']) . ' (' . implode(', ', array_column($a['deductions'], 'note')) . ')' : '' }}, paid {{ $money($r['paid']) }}
         </p>
         <form method="POST" action="{{ url('/consignment/suppliers/payout') }}" class="form-inline">
           {{ csrf_field() }}
