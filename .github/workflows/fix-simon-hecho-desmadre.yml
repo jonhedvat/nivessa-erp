@@ -64,6 +64,12 @@ jobs:
                 DB::table('variation_location_details')->whereIn('id', $rows->pluck('id'))->update(['qty_available' => 0, 'updated_at' => now()]);
                 try { (new \App\Services\NivessaStockNotifier())->push([$pid], true); echo "pushed to website\n"; } catch (\Throwable $e) { echo 'website push failed: ' . $e->getMessage() . "\n"; }
             }
+            // Sarah: not in our inventory anymore. Same as Products > Deactivate (is_inactive), undo by activating it.
+            DB::table('products')->where('id', $pid)->update(['is_inactive' => 1, 'updated_at' => now()]);
+            DB::table('product_stock_cache')->where('product_id', $pid)->update(['is_inactive' => 1, 'stock' => 0, 'stock_price' => 0]);
+            try { (new \App\Services\NivessaStockNotifier())->push([$pid], true); } catch (\Throwable $e) { echo 'website push failed: ' . $e->getMessage() . "\n"; }
+            echo 'PRODUCT ' . json_encode(DB::table('products')->where('id', $pid)->first(['id', 'name', 'is_inactive'])) . ' cache ' . json_encode(DB::table('product_stock_cache')->where('product_id', $pid)->get(['location_id', 'stock', 'is_inactive'])) . "\n";
+            echo 'PURCHASE ' . json_encode(DB::table('transactions as t')->join('purchase_lines as l', 'l.transaction_id', '=', 't.id')->where('l.product_id', $pid)->get(['t.id', 't.ref_no', 't.status', 't.payment_status', 't.final_total', 'l.quantity', 'l.purchase_price_inc_tax'])) . "\n";
             $show('AFTER');
             $acct = CP::account('simon');
             $html = view('consignor_portal.dashboard', ['acct' => $acct, 'r' => CP::report($acct)])->render();
