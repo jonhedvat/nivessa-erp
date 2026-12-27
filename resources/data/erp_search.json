@@ -8,6 +8,7 @@
 "/eos": "rocks, scorecard, l10, leadership meeting, quarterly goals, issues list",
 "/nivessa-intelligence": "insights, ai, dead capital, money signals, missed sales",
 "/website-orders": "online orders, web orders, ship orders, fulfill, nivessa.com orders, to ship, tracking, cancel order, order number, refund online order, shipping, unfulfilled, pull orders",
+"/website-orders/messages": "message customer, order messages, inbox, customer reply, email customer, web order question",
 "/in-store-orders": "special order, order for a customer, walk in order, customer paid, notify when ready, preorder",
 "/customer-pickups": "hold, on hold, put aside, will call, pick up, ready for pickup, reserve, layaway, preorder",
 "/website-admin/warehouse/packer": "pack orders, packing, picker, pull, box up, ship",

@@ -387,6 +387,7 @@
     </div>
     <div style="display:flex;align-items:center;gap:16px;margin-left:auto;">
       <a href="{{ route('website-orders.all') }}" style="color:#000;font-weight:700;">All Orders</a>
+      @include('website-orders.partials.messages-link')
       <a href="{{ route('website-orders.pickRoute', ['store' => in_array($locationFilter, ['hollywood', 'pico', 'warehouse'], true) ? $locationFilter : ($locationFilter === 'hw' ? 'hollywood' : 'hollywood')]) }}" class="wo-route-btn">Pick Route &rarr;</a>
     </div>
   </div>
@@ -1050,6 +1051,9 @@
                         <button type="submit" class="wo-btn" title="Email the customer again that their order is ready">Send pickup reminder</button>
                       </form>
                       @if(!empty($o['pickup_ready_notified_at']))<div style="font-size:12px;color:#000;margin-top:3px;">Last emailed {{ date('m/d/y', strtotime($o['pickup_ready_notified_at'])) }}</div>@endif
+                    @endif
+                    @if(!empty($o['user_id']['email']))
+                      <a href="{{ route('website-orders.messages.show', $o['_id']) }}" class="wo-btn">Message customer</a>
                     @endif
                     <div class="wo-more">
                       <button type="button" class="wo-btn wo-more-btn" title="More actions" aria-label="More actions" onclick="woToggleMore(this, event)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>

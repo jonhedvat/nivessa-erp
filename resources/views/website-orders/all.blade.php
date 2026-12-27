@@ -42,6 +42,7 @@
 </style>
 <div class="ao-wrap">
   <a href="{{ route('website-orders.index') }}" style="color:#000;font-weight:600;">&larr; Back to Orders</a>
+  <span style="margin-left:18px;">@include('website-orders.partials.messages-link')</span>
   <h1 style="margin-top:8px;">All Orders</h1>
   <p class="lead">Every order ever placed, newest first: paid or not, shipped, cancelled, refunded, archived, duplicates too. Nothing is hidden here. Type a tracking number on a shipping order to mark it shipped; the buyer gets the number.</p>
   @if(is_string(session('status')))<div class="ao-msg">{{ session('status') }}</div>@endif
@@ -94,6 +95,7 @@
               <td style="white-space:nowrap;">
                 @if($source === 'website')
                   <a href="{{ route('website-orders.index', ['order' => $r['id']]) }}" style="color:#1e40af;font-weight:700;">#{{ $r['number'] ?? substr($r['id'], -6) }}</a>
+                  @if(!empty($r['email']))<div><a href="{{ route('website-orders.messages.show', $r['id']) }}" style="color:#1e40af;font-size:13px;font-weight:600;">Message</a></div>@endif
                 @else
                   <a href="{{ $r['url'] }}" target="_blank" rel="noopener" style="color:#1e40af;font-weight:700;">{{ $r['number'] }}</a>
                 @endif

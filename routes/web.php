@@ -1186,6 +1186,11 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/website-orders/pick-route', 'WebsiteOrdersController@pickRoute')->name('website-orders.pickRoute');
     Route::get('/website-orders/next', 'WebsiteOrdersController@nextOrder')->name('website-orders.next');
     Route::get('/website-orders/all', 'WebsiteOrdersController@allOrders')->name('website-orders.all');
+    Route::get('/website-orders/messages', 'OrderMessagesController@index')->name('website-orders.messages');
+    Route::get('/website-orders/messages/count', 'OrderMessagesController@count')->name('website-orders.messages.count');
+    Route::get('/website-orders/messages/{id}', 'OrderMessagesController@show')->name('website-orders.messages.show')->where('id', '[a-fA-F0-9]{24}');
+    Route::post('/website-orders/messages/{id}', 'OrderMessagesController@send')->name('website-orders.messages.send')->where('id', '[a-fA-F0-9]{24}')->middleware('throttle:40,1');
+    Route::post('/website-orders/messages/{id}/done', 'OrderMessagesController@done')->name('website-orders.messages.done')->where('id', '[a-fA-F0-9]{24}')->middleware('throttle:40,1');
     Route::get('/website-orders/bin-check', 'WebsiteOrdersController@binCheck')->name('website-orders.binCheck');
     Route::post('/website-orders/bin-check/apply', 'WebsiteOrdersController@binCheckApply')->name('website-orders.binCheckApply');
     Route::post('/website-orders/bin-check/unknown-fix', 'WebsiteOrdersController@binUnknownFix')->name('website-orders.binUnknownFix');
