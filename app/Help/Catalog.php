@@ -176,6 +176,44 @@ HTML,
 HTML,
             ],
             [
+                'slug' => 'inventory-counts-and-ordering',
+                'title' => 'How to Count Inventory and Build the Weekly Order',
+                'section' => 'Purchases',
+                'sort' => 2,
+                'summary' => 'Weekly shelf counts, the reorder list and who checks out.',
+                'page_keys' => ['reports/shelf-count', 'reports/reorder'],
+                'body_html' => <<<'HTML'
+<p>Count first, then order. For pictures and practice questions, take the <a href="/training/inventory-and-ordering" target="_blank">inventory training</a>.</p>
+
+<h3>Weekly rhythm</h3>
+<ul>
+  <li><strong>Every week:</strong> count and order sealed vinyl early in the week, and sealed CDs later in the week. Count used sections in between.</li>
+  <li><strong>About once a month:</strong> sealed cassettes, comics and magazines, posters and apparel.</li>
+</ul>
+
+<h3>Count a section</h3>
+<ol>
+  <li>Open <a href="/reports/shelf-count" target="_blank">Shelf Count</a>, pick the type, and start with any red High priority section.</li>
+  <li>Check the bins, the walls, the shelves above and the window.</li>
+  <li><strong>Sealed:</strong> scan every copy. Each scan saves by itself. Tap <strong>Save, finish later</strong> for a break. Tap <strong>Finished: remove unscanned</strong> only when the whole section is scanned, because everything not scanned comes out of stock.</li>
+  <li><strong>Used:</strong> go down the list and tap All here, tap None or type how many. Tap <strong>Done</strong> to save.</li>
+  <li>Fix a wrong section with the <strong>Genre</strong> button. The <a href="/genre-bible" target="_blank">Genre Bible</a> lists where each artist goes.</li>
+</ol>
+
+<h3>Build the order</h3>
+<ol>
+  <li>Open <a href="/reports/reorder" target="_blank">Weekly Reorder</a> and choose the store and format.</li>
+  <li>Go through the list. Type what is in the bin under <strong>Counted</strong> when the number looks wrong.</li>
+  <li>Check the budget line under the list.</li>
+  <li>Copy each distributor's list into its site. Each album is already on the cheapest one.</li>
+  <li>Tell Jon the cart is ready. Jon reviews it and checks out.</li>
+</ol>
+
+<h3>When it arrives</h3>
+<p>Check the box against the order in <a href="/purchases" target="_blank">Purchases</a>, then mark it Received. See <a href="/help/receive-ams-shipment" target="_blank">Receiving an AMS Shipment</a>.</p>
+HTML,
+            ],
+            [
                 'slug' => 'buy-collection-from-customer',
                 'title' => 'How to Buy a Collection from a Customer',
                 'section' => 'Buying',
@@ -1840,6 +1878,7 @@ HTML,
             <li><a href="/help/buy-collection-from-customer" target="_blank">Buying a Collection</a></li>
             <li><a href="/help/consignment" target="_blank">Consignment</a></li>
             <li><a href="/help/receive-ams-shipment" target="_blank">Receiving an AMS Shipment</a></li>
+            <li><a href="/help/inventory-counts-and-ordering" target="_blank">Counting Inventory and Ordering</a></li>
         </ul>
     </div>
     <div class="help-guide-group">
