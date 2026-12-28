@@ -273,7 +273,7 @@ class Modules
                     ['type' => 'sort', 'q' => 'ShipStation or PirateShip?', 'buckets' => ['ShipStation', 'PirateShip'], 'items' => [['Los Angeles', 0], ['Brazil', 1], ['New York', 0], ['Germany', 1]], 'why' => 'US orders use ShipStation and international orders use PirateShip.'],
                     ['type' => 'choice', 'q' => 'You are making a label for a customer in Chile. What else do you need?', 'options' => ['Nothing', 'Their tax ID (RUT)', 'A photo of their passport'], 'answer' => 1, 'why' => 'Without the tax ID, customs will stop the package.'],
                     ['type' => 'choice', 'q' => 'You are packing Whatnot orders and one record has no username sticker. What do you do?', 'options' => ['Guess from the packing slips', 'Do not ship it. Ask the host first', 'Send it to the last buyer'], 'answer' => 1, 'why' => 'Sending a record to the wrong person is very hard to undo.'],
-                    ['type' => 'choice', 'q' => 'A Discogs customer says the record is more worn than we said and wants $35 back. What do you do?', 'options' => ['Send the $35', 'Ask for photos, then check with Jon', 'Ignore it'], 'answer' => 1, 'why' => 'Ask for photos first. Any refund over $20 needs Jon.'],
+                    ['type' => 'choice', 'q' => 'A Discogs customer says the record is more worn than we said and wants $35 back. What do you do?', 'options' => ['Send the $35', 'Ask for photos, then check with your manager', 'Ignore it'], 'answer' => 1, 'why' => 'Ask for photos first. Any refund over $20 needs your manager.'],
                 ],
             ],
             // ---------------------------------------------------- lead

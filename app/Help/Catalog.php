@@ -526,7 +526,7 @@ HTML,
 <h3>Refunds</h3>
 <ul>
     <li>If you couldn't find an item: send a partial refund through the order page (<em>More &rarr; Send Refund &rarr; Send Partial Refund</em>) and message the customer.</li>
-    <li><strong>Any refund over $20: ask Jon first.</strong></li>
+    <li><strong>Any refund over $20: ask your store manager first.</strong></li>
 </ul>
 HTML,
             ],
@@ -1006,14 +1006,14 @@ HTML,
 </ol>
 
 <div class="help-warn">
-    <strong>Refunds over $20 — ask Jon first.</strong> Always.
+    <strong>Refunds over $20: ask your store manager first.</strong> Always.
 </div>
 
 <h4>"Can I see photos of this record before I buy?"</h4>
 <p>Our seller terms: we don't provide pre-purchase photos for items under <strong>$40</strong>. For items at or above $40, take photos and send to the email they provide.</p>
 
 <h4>"Can you take less for it?"</h4>
-<p>Contact Jon — ask how much he'd go down. Don't negotiate on your own.</p>
+<p>Ask your store manager how low we can go. Don't negotiate on your own.</p>
 
 <h3>Discogs Returns</h3>
 <ol>
