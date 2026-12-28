@@ -207,7 +207,7 @@ HTML,
                 'summary' => 'Weekly shelf counts, the reorder list and who checks out.',
                 'page_keys' => ['reports/shelf-count', 'reports/reorder'],
                 'body_html' => <<<'HTML'
-<p>Count first, then order. For pictures and practice questions, take the <a href="/training/inventory-and-ordering" target="_blank">inventory training</a>.</p>
+<p>Count first, then order. For practice questions, take the <a href="/training/inventory-and-ordering" target="_blank">inventory training</a>.</p>
 
 <h3>Weekly rhythm</h3>
 <ul>
@@ -223,6 +223,13 @@ HTML,
   <li><strong>Used:</strong> go down the list and tap All here, tap None or type how many. Tap <strong>Done</strong> to save.</li>
   <li>Fix a wrong section with the <strong>Genre</strong> button. The <a href="/genre-bible" target="_blank">Genre Bible</a> lists where each artist goes.</li>
 </ol>
+<p><img src="/img/training/inv-home.webp" alt="Shelf Count page" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> Your store. <strong>2</strong> What to count first. <strong>3</strong> The type of item.</p>
+<p><img src="/img/training/inv-shelves.webp" alt="Sections to count" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> Starts the most important section. <strong>2</strong> High priority, because an online order depends on it.</p>
+<p><img src="/img/training/inv-where.webp" alt="Our store" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br>Look in <strong>1</strong> the bins, <strong>2</strong> the walls and <strong>3</strong> the display up high.</p>
+<p><img src="/img/training/inv-scan.webp" alt="Counting a sealed section" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> Scan every copy here. <strong>2</strong> All here or None. <strong>3</strong> Type how many. <strong>4</strong> Fix the genre. <strong>5</strong> Report a wrong photo.</p>
+<p><img src="/img/training/inv-finish.webp" alt="Save, finish later and Finished buttons" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> For a break. <strong>2</strong> Only when the whole sealed section is scanned.</p>
+<p><img src="/img/training/inv-used.webp" alt="Counting a used bin" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br>Used bins: <strong>1</strong> All here or None. <strong>2</strong> Type how many.</p>
+<p><img src="/img/training/inv-genre.webp" alt="Genre Bible" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br>Genre Bible: <strong>1</strong> Search the artist. <strong>2</strong> The section. <strong>3</strong> The divider to file it under.</p>
 
 <h3>Build the order</h3>
 <ol>
@@ -232,9 +239,16 @@ HTML,
   <li>Copy each distributor's list into its site. Each album is already on the cheapest one.</li>
   <li>Tell Jon the cart is ready. Jon reviews it and checks out.</li>
 </ol>
+<p><img src="/img/training/inv-order-top.webp" alt="Weekly Reorder page" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> The Order tab. <strong>2</strong> Choose the store and format.</p>
+<p><img src="/img/training/inv-order-row.webp" alt="Order list" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> How many are in the bin. <strong>2</strong> How many to order. <strong>3</strong> Why it is on the list.</p>
+<p><img src="/img/training/inv-order-data.webp" alt="More order columns" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> Days a copy takes to sell. <strong>2</strong> Already on the way. <strong>3</strong> The cheapest distributor.</p>
+<p><img src="/img/training/inv-budget.webp" alt="Budget line" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br>Green means the order fits the budget. Red means it is over.</p>
+<p><img src="/img/training/inv-lists.webp" alt="Order lists" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> Copy each list. <strong>2</strong> Mark as ordered only if the order was placed and the ERP did not record it.</p>
+<p><img src="/img/training/inv-comics.webp" alt="Comics order" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br>Comics: <strong>1</strong> Type the total for each series. <strong>2</strong> How many to order.</p>
 
 <h3>When it arrives</h3>
 <p>Check the box against the order in <a href="/purchases" target="_blank">Purchases</a>, then mark it Received. See <a href="/help/receive-ams-shipment" target="_blank">Receiving an AMS Shipment</a>.</p>
+<p><img src="/img/training/inv-incoming.webp" alt="Purchases list" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> Ordered means it is on the way. <strong>2</strong> Received means it is here and in our stock.</p>
 HTML,
             ],
             [
