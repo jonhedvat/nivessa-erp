@@ -269,8 +269,8 @@
             <h3 style="margin-top:0">Refund or cancel an order <span class="prio high">Most important</span></h3>
             <div class="qa">
                 <p class="q">Reply</p>
-                <p class="note">Don't reply until Jon has decided. Ask Jon, then send one reply with his answer (see &ldquo;Something on their order sold out&rdquo; and &ldquo;Where's my refund?&rdquo; below).</p>
-                <p class="note">All refunds and cancellations must be approved by Jon. Never tell the customer yes or no until Jon approves. Saying yes and then no really upsets customers. Once Jon answers, text the customer the same day.</p>
+                <p class="note">Don't reply until Jon or your store manager has decided. Ask them, then send one reply with the answer (see &ldquo;Something on their order sold out&rdquo; and &ldquo;Where's my refund?&rdquo; below).</p>
+                <p class="note">All refunds and cancellations must be approved by Jon or your store manager. Never tell the customer yes or no until one of them approves. Saying yes and then no can upset customers. Once they answer, text the customer the same day.</p>
             </div>
         </div>
         <div class="card" id="upset" style="margin-top:14px">
@@ -431,11 +431,11 @@
             <h3 style="margin-top:0">Something on their order sold out <span class="prio high">Most important</span></h3>
             <div class="qa">
                 <p class="q">Before you reply</p>
-                <p class="note">Ask Jon first (refund or swap), then send one reply with the answer.</p>
-                <p class="note">Ask Jon the same day: refund or substitute. Don't say &ldquo;refunded&rdquo; until Jon approves.</p>
+                <p class="note">Ask Jon or your store manager first (refund or swap), then send one reply with the answer.</p>
+                <p class="note">Ask Jon or your store manager the same day: refund or substitute. Don't say &ldquo;refunded&rdquo; until one of them approves.</p>
             </div>
             <div class="qa">
-                <p class="q">After Jon approves a refund</p>
+                <p class="q">After a refund is approved</p>
                 <span class="say">So sorry, that one sold out. We refunded you for [title], and it should show up in 5 to 10 business days. Can I look for something similar for you?</span>
             </div>
             <div class="qa">
@@ -447,7 +447,7 @@
             <h3 style="margin-top:0">&ldquo;Where's my refund?&rdquo; <span class="prio low">Quick</span></h3>
             <div class="qa">
                 <p class="q">Before you reply</p>
-                <p class="note">Find the refund in the ERP or ask Jon first, then send one reply with the date and amount.</p>
+                <p class="note">Find the refund in the ERP, or ask Jon or your store manager first, then send one reply with the date and amount.</p>
             </div>
             <div class="qa">
                 <p class="q">With the answer</p>
@@ -460,7 +460,7 @@
             <div class="qa">
                 <p class="q">Reply</p>
                 <span class="say">I'm so sorry about that, [name]! Can you send a photo of what you received (and the box, if it's damaged) so we can take care of it for you?</span>
-                <p class="note">Send the photo to Jon the same day. He decides the fix (send the right one, return label, refund). Never ask the customer which employee they talked to.</p>
+                <p class="note">Send the photo to Jon or your store manager the same day. They decide the fix (send the right one, return label, refund). Never ask the customer which employee they talked to.</p>
             </div>
         </div>
         <div class="card" id="cancel" style="margin-top:14px">
@@ -468,7 +468,7 @@
             <div class="qa">
                 <p class="q">Reply</p>
                 <span class="say">Got it, thank you, [name]! I've passed this to Jon, who handles order changes, and he'll get back to you.</span>
-                <p class="note">Jon approves every cancel. Once he answers, text them the same day.</p>
+                <p class="note">Jon or your store manager approves every cancel. Once they answer, text them the same day.</p>
             </div>
         </div>
         <div class="card" id="return" style="margin-top:14px">
@@ -582,7 +582,7 @@
         <div class="card" id="never" style="margin-top:14px">
             <h3 style="margin-top:0">Never do this <span class="prio high">Most important</span></h3>
             <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.6">
-                <li>Tell a customer &ldquo;refunded&rdquo; or &ldquo;cancelled&rdquo; before Jon approves.</li>
+                <li>Tell a customer &ldquo;refunded&rdquo; or &ldquo;cancelled&rdquo; before Jon or your store manager approves.</li>
                 <li>Price records, collections or memorabilia by text.</li>
                 <li>Say a record was worth more, or blame a coworker, in a text.</li>
                 <li>Send a flat &ldquo;Sorry, we don't have it&rdquo; with no next step.</li>

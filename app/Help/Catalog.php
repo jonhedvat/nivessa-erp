@@ -310,7 +310,7 @@ HTML,
     <li>Hand over the receipt, done.</li>
 </ol>
 <div class="help-critical">
-    <strong>Refunds need Jon's approval — he's the only one who can process one.</strong> Don't promise or process a refund yourself; check with Jon first.
+    <strong>Only Jon or a store manager can approve a refund.</strong> Don't promise or process a refund yourself; check with one of them first.
 </div>
 
 <h3>Make SURE the Sale Hits the Clover Device</h3>
@@ -401,7 +401,7 @@ HTML,
 
 <h3>Phone and Text Rules</h3>
 <ul>
-    <li><strong>Refunds and cancellations must be approved by Jon.</strong> Never tell a customer yes or no on a refund until Jon approves it. Saying yes and then no makes us look like we don't know what we're doing, and it upsets the customer.</li>
+    <li><strong>Refunds and cancellations must be approved by Jon or your store manager.</strong> Never tell a customer yes or no on a refund until one of them approves it. Saying yes and then no makes us look like we don't know what we're doing, and it upsets the customer.</li>
     <li><strong>No house calls for small collections, and no long back-and-forth texting to price them.</strong> Reply once: "Thanks for reaching out! Please bring them to either store and we'll give you a quote."</li>
     <li><strong>Events and business inquiries get a warm, personal reply, then go to Sarah.</strong> Don't just send a link. Example: "Hi [name], we'd love to host your event! We have turntables so people can listen before they pick their records, and you can come early to set up. I'll connect you with Sarah over email, she's in charge of our bigger events. You can also see our venues here: nivessa.com/venues"</li>
     <li><strong>Write so customers understand.</strong> Never use shorthand like "ref."</li>
@@ -1482,7 +1482,7 @@ HTML,
 </ol>
 
 <div class="help-critical">
-    <strong>Discounts and refunds are not the cashier's call.</strong> The only standing discounts are <strong>10% off orders of $300 or more</strong>, approved by Jon, and a <strong>7% military discount</strong>. No cash discounts, ever. <strong>Refunds go through Jon only</strong>, receipts required, and used products have no returns.
+    <strong>Discounts and refunds are not the cashier's call.</strong> The only standing discounts are <strong>10% off orders of $300 or more</strong>, approved by Jon, and a <strong>7% military discount</strong>. No cash discounts, ever. <strong>Only Jon or a store manager can approve a refund</strong>, receipts required, and used products have no returns.
 </div>
 
 <div class="help-warn">
@@ -1564,7 +1564,7 @@ HTML,
 
 <h3>Onboarding order</h3>
 <ol>
-    <li><strong>Register</strong> - the sale flow above. ERP + Clover, tax never zeroed, no cashier discounts, refunds Jon only.</li>
+    <li><strong>Register</strong> - the sale flow above. ERP + Clover, tax never zeroed, no cashier discounts, and only Jon or a store manager approves refunds.</li>
     <li><strong>Buys</strong> - contact info first, negotiate before typing, use the buy calculator, no off-the-books deals.</li>
     <li><strong>Theft awareness</strong> - what to watch for on the floor and with sellers, and that their safety comes first (see section 8).</li>
     <li><strong>The floor</strong> - how a section should look, and how items get priced and barcoded (sections 6 and 7).</li>
@@ -1808,7 +1808,7 @@ HTML,
 
 <h2>Key contacts</h2>
 <ul>
-    <li><strong>Jon</strong> - owner, your direct report. Sales targets, big buys, discounts, refunds, anything you are unsure about.</li>
+    <li><strong>Jon</strong> - owner, your direct report. Sales targets, big buys, discounts, how to approve refunds, anything you are unsure about.</li>
     <li><strong>Sarah</strong> - website, ERP, and Clover/ERP mismatches.</li>
     <li><strong>Fatteen</strong> - scheduling in Sling.</li>
     <li><strong>Muhammad (tech support)</strong> - WhatsApp +880 1723-948653, computer and printer issues.</li>
