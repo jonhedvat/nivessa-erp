@@ -84,6 +84,7 @@
 "/pos/create": "register, reg, cash register, ring up, checkout, open register, sell something, cashier, open the store, new sale, take payment, gift card",
 "/sell-return": "refund, return, returns, customer return, exchange, money back",
 "/reports": "stats, numbers, analytics, all reports",
+"/training": "training manual, training modules, learn, lessons, quiz, new hire, onboarding, how to do my job, course",
 "/help": "handbook, how to, guide, rules, policy, training, manual, instructions, questions, faq",
 "/supply-requests": "order supplies, need bags, need tape, paper, receipt paper, labels ran out, toilet paper, cleaning, out of bags, request supplies, sleeves",
 "/admin/supply-requests": "supply orders, approve supplies",

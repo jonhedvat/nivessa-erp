@@ -866,6 +866,8 @@ class AdminSidebarMenu
             // Inventory Check (budget + distributor prices) is now a tab inside
             // the one Inventory link above, not its own sidebar item.
 
+            $menu->url(url('/training'), 'Training', ['icon' => 'fa fas fa-graduation-cap', 'active' => request()->segment(1) == 'training'])->order(20);
+
             $menu->url(
                 action('HelpController@index'),
                 'Help & Handbook',

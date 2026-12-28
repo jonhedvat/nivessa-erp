@@ -310,6 +310,13 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/preorders/customer/{contact_id}', 'PreorderController@getCustomerPreorders');
     Route::post('/preorders/{id}/fulfill', 'PreorderController@fulfill');
 
+    // Training: interactive modules plus every written guide, all signed-in staff.
+    // Content in App\Training\Modules; results in storage training-progress/ (no DB).
+    Route::get('/training', 'TrainingController@index')->name('training.index');
+    Route::get('/training/team', 'TrainingController@team')->name('training.team');
+    Route::get('/training/{slug}', 'TrainingController@show')->name('training.show')->where('slug', '[a-z0-9\\-]+');
+    Route::post('/training/{slug}/complete', 'TrainingController@complete')->name('training.complete')->where('slug', '[a-z0-9\\-]+');
+
     // Help / Handbook (catalog-based, no DB)
     Route::get('/help', 'HelpController@index')->name('help.index');
     Route::get('/help/{slug}', 'HelpController@show')->name('help.show')->where('slug', '[a-z0-9\\-]+');

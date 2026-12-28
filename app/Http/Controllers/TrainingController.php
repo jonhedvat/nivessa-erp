@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Help\Catalog;
+use App\Training\Modules;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Training: every training guide in one place, as short interactive modules
+ * (lessons + questions, content in App\Training\Modules), with the written
+ * guides listed underneath. Open to all signed-in staff.
+ *
+ * No migration: each person's results are one JSON file,
+ * storage training-progress/{business}-{user}.json, so two people finishing at
+ * the same time can't overwrite each other.
+ */
+class TrainingController extends Controller
+{
+    private static function path($userId)
+    {
+        return 'training-progress/' . (int) session('user.business_id') . '-' . (int) $userId . '.json';
+    }
+
+    public static function progressFor($userId)
+    {
+        try {
+            $path = self::path($userId);
+            $data = Storage::exists($path) ? json_decode(Storage::get($path), true) : [];
+
+            return is_array($data) ? $data : [];
+        } catch (\Throwable $e) {
+            \Log::warning('training progress read failed: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    /** Owners, store managers and Fatteen see how the team is doing. */
+    public static function canSeeTeam()
+    {
+        $u = auth()->user();
+
+        return $u && ($u->hasRole('Admin#' . session('business.id'))
+            || ManagerChecklistController::currentManagerKey()
+            || EmployeeChecklistController::isFatteen());
+    }
+
+    private static function shortDate($value)
+    {
+        return $value ? Carbon::parse($value)->format('m/d/y') : '';
+    }
+
+    public function index()
+    {
+        $progress = self::progressFor(auth()->id());
+        $tracks = [];
+        $done = 0;
+        $total = 0;
+        $next = null;
+        foreach (Modules::TRACKS as $key => $label) {
+            $tracks[$key] = ['title' => $label[0], 'note' => $label[1], 'modules' => [], 'done' => 0];
+        }
+        foreach (Modules::all() as $m) {
+            $p = $progress[$m['slug']] ?? null;
+            $total++;
+            if ($p) {
+                $done++;
+                $tracks[$m['track']]['done']++;
+            } elseif (!$next) {
+                $next = $m;
+            }
+            $tracks[$m['track']]['modules'][] = $m + ['result' => $p, 'finished' => self::shortDate($p['completed_at'] ?? null)];
+        }
+
+        return view('training.index', [
+            'tracks'  => $tracks,
+            'done'    => $done,
+            'total'   => $total,
+            'next'    => $next,
+            'guides'  => Catalog::bySection(),
+            'canTeam' => self::canSeeTeam(),
+        ]);
+    }
+
+    public function show($slug)
+    {
+        $module = Modules::find($slug);
+        abort_if(!$module, 404);
+
+        $guides = [];
+        foreach ($module['guides'] as $g) {
+            $a = Catalog::find($g);
+            if ($a) {
+                $guides[] = [html_entity_decode($a['title'], ENT_QUOTES), route('help.show', $g)];
+            }
+        }
+        foreach ($module['extra'] ?? [] as $x) {
+            $guides[] = [$x[0], url($x[1])];
+        }
+
+        $progress = self::progressFor(auth()->id());
+        $next = null;
+        foreach (Modules::all() as $m) {
+            if ($m['slug'] !== $slug && !isset($progress[$m['slug']])) {
+                $next = $m;
+                break;
+            }
+        }
+
+        return view('training.show', [
+            'module' => $module,
+            'guides' => $guides,
+            'next'   => $next,
+            'result' => $progress[$slug] ?? null,
+        ]);
+    }
+
+    /** Save a finished module. Scored here from the first answer to each question. */
+    public function complete(Request $request, $slug)
+    {
+        $module = Modules::find($slug);
+        abort_if(!$module, 404);
+
+        $answers = $request->input('answers');
+        $questions = Modules::questions($module);
+        if (!is_array($answers) || array_diff_key($questions, $answers)) {
+            return response()->json(['ok' => false, 'msg' => 'Please answer every question first.'], 422);
+        }
+
+        $score = 0;
+        $missed = [];
+        foreach ($questions as $i => $step) {
+            if (Modules::isCorrect($step, $answers[$i])) {
+                $score++;
+            } else {
+                $missed[] = $i;
+            }
+        }
+
+        $userId = auth()->id();
+        $progress = self::progressFor($userId);
+        $old = $progress[$slug] ?? [];
+        $now = now()->toDateTimeString();
+        $progress[$slug] = [
+            'first_score'  => $old['first_score'] ?? $score,
+            'score'        => $score,
+            'total'        => count($questions),
+            'missed'       => $missed,
+            'times'        => ($old['times'] ?? 0) + 1,
+            'completed_at' => $old['completed_at'] ?? $now,
+            'last_at'      => $now,
+        ];
+        Storage::put(self::path($userId), json_encode($progress, JSON_PRETTY_PRINT));
+
+        return response()->json(['ok' => true, 'score' => $score, 'total' => count($questions)]);
+    }
+
+    public function team()
+    {
+        abort_unless(self::canSeeTeam(), 403, 'Unauthorized action.');
+
+        $modules = Modules::all();
+        $users = DB::table('users')
+            ->where('business_id', session('user.business_id'))
+            ->where('allow_login', 1)
+            ->whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', 'active');
+            })
+            ->orderBy('first_name')
+            ->get(['id', 'first_name', 'last_name']);
+
+        $rows = [];
+        foreach ($users as $u) {
+            $p = self::progressFor($u->id);
+            $byTrack = [];
+            $last = null;
+            $first = 0;
+            $asked = 0;
+            foreach (Modules::TRACKS as $key => $label) {
+                $byTrack[$key] = ['done' => 0, 'total' => 0, 'left' => []];
+            }
+            foreach ($modules as $m) {
+                $byTrack[$m['track']]['total']++;
+                if (isset($p[$m['slug']])) {
+                    $r = $p[$m['slug']];
+                    $byTrack[$m['track']]['done']++;
+                    $first += $r['first_score'];
+                    $asked += $r['total'];
+                    $last = max($last, $r['last_at']);
+                } else {
+                    $byTrack[$m['track']]['left'][] = $m['title'];
+                }
+            }
+            $rows[] = [
+                'name'   => trim($u->first_name . ' ' . $u->last_name),
+                'tracks' => $byTrack,
+                'done'   => array_sum(array_column($byTrack, 'done')),
+                'right'  => $asked ? round(100 * $first / $asked) . '%' : '',
+                'last'   => self::shortDate($last),
+            ];
+        }
+
+        return view('training.team', ['rows' => $rows, 'total' => count($modules)]);
+    }
+}

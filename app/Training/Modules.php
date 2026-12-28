@@ -1,0 +1,299 @@
+<?php
+
+namespace App\Training;
+
+/**
+ * Interactive staff training (/training). Each module is a list of short steps:
+ *   lesson - text to read ('title', 'html')
+ *   choice - pick one ('q', 'options', 'answer' = index of the right one, 'why')
+ *   order  - tap the steps in order ('q', 'items' written in the RIGHT order, 'why')
+ *   sort   - put each item in one of two groups ('q', 'buckets', 'items' = [text, bucket], 'why')
+ *
+ * To change a lesson or question, edit it here. Keep the slug the same, because
+ * finished modules are saved by slug. Facts come from App\Help\Catalog; if a
+ * rule changes there, change it here too.
+ */
+class Modules
+{
+    const TRACKS = [
+        'everyone' => ['Start here', 'Everyone does these first.'],
+        'register' => ['Running the register', 'For anyone who rings up customers.'],
+        'product'  => ['Buying, pricing and listing', 'For anyone who buys, prices or puts out product.'],
+        'orders'   => ['Phones and shipping', 'For anyone who answers customers or packs orders.'],
+        'lead'     => ['Store leads', 'For store leads and managers.'],
+    ];
+
+    public static function find($slug)
+    {
+        foreach (self::all() as $m) {
+            if ($m['slug'] === $slug) {
+                return $m;
+            }
+        }
+
+        return null;
+    }
+
+    /** Position of every question in a module: [step index => step]. */
+    public static function questions(array $module)
+    {
+        return array_filter($module['steps'], function ($s) {
+            return $s['type'] !== 'lesson';
+        });
+    }
+
+    /** Was this answer right? */
+    public static function isCorrect(array $step, $given)
+    {
+        if ($step['type'] === 'choice') {
+            return is_numeric($given) && (int) $given === $step['answer'];
+        }
+        if (!is_array($given)) {
+            return false;
+        }
+        $given = array_map('intval', array_values($given));
+        if ($step['type'] === 'order') {
+            return $given === range(0, count($step['items']) - 1);
+        }
+
+        return $given === array_column($step['items'], 1);
+    }
+
+    public static function all()
+    {
+        return [
+            // ---------------------------------------------------- everyone
+            [
+                'slug' => 'welcome', 'track' => 'everyone', 'minutes' => 4,
+                'title' => 'Welcome to Nivessa',
+                'summary' => 'Who we are, how we treat people, and who to ask for help.',
+                'guides' => ['getting-started', 'sales-training'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'What we are here to do', 'html' => '<p>Nivessa brings people together through music. The stores are a place to dig, listen, talk about records and feel at home.</p><p>We are <strong>not record snobs</strong>. We welcome everyone, from lifelong collectors to someone buying their first record.</p><p class="tr-key">Be knowledgeable. Be helpful. Be kind.</p>'],
+                    ['type' => 'choice', 'q' => 'Someone says, "Sorry, this is probably a dumb question. I just got my first turntable and I don\'t know what to buy." What is the best reply?', 'options' => ['"Welcome! What music do you love? Let\'s find you a great first record."', '"You should probably learn about pressings first."', '"The beginner stuff is over there."'], 'answer' => 0, 'why' => 'Nobody needs to know anything about records to shop with us. Ask what they love and help them find it.'],
+                    ['type' => 'lesson', 'title' => 'How we work together', 'html' => '<ul><li><strong>Speed.</strong> When someone asks for something, get right to it.</li><li><strong>Calm.</strong> The stores get busy and plans change. Keep your cool.</li><li><strong>Respect.</strong> No egos, no gossip and no politics at work.</li><li><strong>Ideas.</strong> If you see a better way to do something, tell us.</li></ul>'],
+                    ['type' => 'choice', 'q' => 'You are frustrated with how a coworker leaves the front desk. What should you do?', 'options' => ['Tell the other cashiers about it', 'Take it directly to your manager', 'Post about it in Slack'], 'answer' => 1, 'why' => 'Bring problems straight to your manager. Gossip hurts the team and does not fix anything.'],
+                    ['type' => 'lesson', 'title' => 'Who to ask', 'html' => '<ul><li><strong>Your store manager</strong>: anything on your shift.</li><li><strong>Jon</strong>: refunds, discounts and big collection buys.</li><li><strong>Sarah</strong>: the website, the ERP, and a sale that does not match between Clover and the ERP.</li><li><strong>Fatteen</strong>: the schedule in Sling.</li><li><strong>Muhammad</strong>: computer and label printer problems, on WhatsApp at +880 1723-948653.</li></ul>'],
+                    ['type' => 'sort', 'q' => 'Who handles each of these?', 'buckets' => ['Jon', 'Fatteen'], 'items' => [['A customer wants a refund', 0], ['A question about next month\'s schedule', 1], ['Someone is selling a huge collection', 0], ['You need a few days off', 1]], 'why' => 'Jon approves refunds and big buys. Fatteen runs the schedule. For time off, tell your store manager too.'],
+                ],
+            ],
+            [
+                'slug' => 'conduct-and-schedule', 'track' => 'everyone', 'minutes' => 5,
+                'title' => 'Conduct, hours and time off',
+                'summary' => 'The rules we are serious about, clocking in, and how scheduling works.',
+                'guides' => ['code-of-conduct', 'shifts-and-sling', 'sick-leave-and-benefits', 'earning-at-nivessa'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'What we are serious about', 'html' => '<p>Trust is how Nivessa runs. These can end your job:</p><ul><li>Taking cash or merchandise, or pricing items low for yourself.</li><li>Lying about a collection: what was bought or what was paid.</li><li>Buying from a customer privately, outside the store.</li><li>Clocking in for someone else, or recording hours that are not true.</li></ul><p>If you see any of this, tell a manager. Reports are confidential.</p>'],
+                    ['type' => 'choice', 'q' => 'A customer offers to sell you a rare record after your shift, in the parking lot. What do you do?', 'options' => ['Buy it, since you are off the clock', 'Ask them to bring it into the store so it goes through our normal buying process', 'Give them a coworker\'s number'], 'answer' => 1, 'why' => 'Everything we buy goes through the store. Private deals with customers are not allowed.'],
+                    ['type' => 'choice', 'q' => 'Your coworker is running five minutes late and texts you to clock them in. What do you do?', 'options' => ['Clock them in, it is only five minutes', 'Do not clock them in. Everyone clocks in for themselves', 'Clock them in and tell them later'], 'answer' => 1, 'why' => 'Each person clocks themselves in and out, with no exceptions.'],
+                    ['type' => 'lesson', 'title' => 'Clocking in and out', 'html' => '<p>On your phone, open <a href="/clock" target="_blank">playlist.nivessa.com/clock</a> and tap <strong>Clock in</strong>. On the store computer, click <strong>Clock in</strong> at the top of the ERP and type your PIN.</p><p>Clock out for your lunch break and at the end of your shift.</p>'],
+                    ['type' => 'lesson', 'title' => 'Your schedule', 'html' => '<ul><li>The schedule is in Sling. Check your shifts as soon as it goes out and speak up about any problem.</li><li>For a few days off, tell Fatteen <strong>and</strong> your store manager at least <strong>2 weeks</strong> ahead.</li><li>For 1 week or more, your store manager has to approve it first.</li><li>Trade shifts inside Sling. A manager has to approve the trade.</li><li>40 hours a week is the cap. Overtime needs approval first.</li></ul>'],
+                    ['type' => 'choice', 'q' => 'You want three days off next month. What is the right way to ask?', 'options' => ['Tell Fatteen and your store manager at least 2 weeks ahead', 'Text a coworker to cover and leave it at that', 'Tell your manager the day before'], 'answer' => 0, 'why' => 'Two weeks gives us time to find cover. In an emergency, call your store manager as soon as you know.'],
+                    ['type' => 'lesson', 'title' => 'Sick leave', 'html' => '<p>You earn 1 hour of paid sick leave for every 30 hours you work, starting on day one. You can start using it after 90 days. If you are sick, tell your manager as soon as you know, especially if you open or close.</p>'],
+                    ['type' => 'choice', 'q' => 'When do you start earning sick leave?', 'options' => ['After 90 days', 'On your first day', 'After one year'], 'answer' => 1, 'why' => 'You earn it from day one and can start using it after 90 days.'],
+                ],
+            ],
+            [
+                'slug' => 'selling-on-the-floor', 'track' => 'everyone', 'minutes' => 6,
+                'title' => 'Helping customers and selling',
+                'summary' => 'How to greet people, start a conversation and recommend a second record.',
+                'guides' => ['sales-training', 'customer-service-basics', 'floor-sales-lead'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Greet everyone', 'html' => '<p>Say hello to every person who walks in. "Hi, welcome in" or a nod is enough. If you are helping someone else, still look up so the new person knows you saw them.</p><p>A greeting makes people feel welcome, and it also puts off shoplifters.</p>'],
+                    ['type' => 'lesson', 'title' => 'Start a conversation', 'html' => '<p>Many people are looking for something specific and do not know if we have it. Try one of these:</p><ul><li>"Looking for anything specific today?"</li><li>"I\'m here if you need anything."</li><li>"Did you ever hear of this one?" when they stop on a record.</li></ul><p>If they want to be left alone, respect that and stay nearby.</p>'],
+                    ['type' => 'choice', 'q' => 'Someone has been digging in the jazz bins for ten minutes and has not looked up. What is the best move?', 'options' => ['Leave them alone until they come to the register', 'Stand next to them and list every jazz record we have', 'Stay nearby and ask, "Looking for anything specific today?"'], 'answer' => 2, 'why' => 'One easy question opens the door without crowding them.'],
+                    ['type' => 'lesson', 'title' => 'Look ready to help', 'html' => '<ul><li>Keep your phone away while you are on shift.</li><li>Stay near customers without hovering.</li><li>Dress well, and avoid hoodies or anything that covers your face.</li><li>A customer always comes before pricing, listing or organizing.</li></ul>'],
+                    ['type' => 'sort', 'q' => 'Would this make a customer feel welcome?', 'buckets' => ['Yes', 'No'], 'items' => [['Complimenting their band shirt', 0], ['Scrolling on your phone at the desk', 1], ['Telling them about a new release by an artist they are buying', 0], ['Chatting with a coworker while they wait', 1], ['Walking them to the right bin', 0]], 'why' => 'Small, genuine moments bring people back.'],
+                    ['type' => 'lesson', 'title' => 'Recommend something', 'html' => '<p>Look for a natural way to add to what they already love:</p><ul><li>A similar album or a new release by the same artist.</li><li>A current sale or markdown.</li><li>Something that protects their records, like a cleaning kit.</li><li>A few minutes at the listening station.</li></ul><p>Jon posts what to focus on each week in Slack.</p>'],
+                    ['type' => 'choice', 'q' => 'A customer is buying three used records. Which suggestion fits best?', 'options' => ['"You need to spend more to get a discount."', '"Do you have a cleaning kit at home? It really helps used records sound their best."', 'Say nothing and ring them up'], 'answer' => 1, 'why' => 'It is useful, it fits what they are buying, and it is not pushy.'],
+                    ['type' => 'choice', 'q' => 'Someone says, "Jon said I can pick this up, it\'s already paid for." What do you do?', 'options' => ['Hand it over', 'Check with Jon first', 'Ask them to come back tomorrow'], 'answer' => 1, 'why' => 'People do try this. Always check with Jon before anything leaves the store.'],
+                ],
+            ],
+            [
+                'slug' => 'safety-and-theft', 'track' => 'everyone', 'minutes' => 5,
+                'title' => 'Safety and theft',
+                'summary' => 'What to do when something feels wrong, and how to watch the floor.',
+                'guides' => ['safety-and-suspicious-customers', 'filming-food-trucks-restroom'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Your safety comes first', 'html' => '<p>Money and records can be replaced. If someone is aggressive or yelling:</p><ol><li>Do not argue or engage. Move somewhere safe.</li><li>In Hollywood, call or text the Hollywood Partnership at <strong>567-459-9663</strong>. They come faster than the police.</li><li>Tell Sarah or Jon right away.</li><li>Write down what happened once it is safe.</li></ol><p class="tr-key">Save 567-459-9663 in your phone now.</p>'],
+                    ['type' => 'choice', 'q' => 'A man walks into the Hollywood store yelling at customers. What do you do first?', 'options' => ['Tell him to leave or you will call the police', 'Move somewhere safe and contact the Hollywood Partnership', 'Try to calm him down by talking to him'], 'answer' => 1, 'why' => 'Do not engage. Get safe, call the Partnership, then tell Sarah or Jon.'],
+                    ['type' => 'lesson', 'title' => 'Signs of theft', 'html' => '<ul><li>Moving items under clothing.</li><li>Avoiding eye contact while holding merchandise.</li><li>Moving quickly between sections without browsing.</li><li>Carrying a big stack with no sign of buying.</li></ul><p>Say hello. Being seen stops a lot of theft. <strong>Never confront someone alone.</strong> Quietly get a coworker or manager.</p>'],
+                    ['type' => 'choice', 'q' => 'You think you saw someone slide a CD into their jacket. What do you do?', 'options' => ['Block the door', 'Say hello, stay attentive, and quietly get a coworker or manager', 'Accuse them so they put it back'], 'answer' => 1, 'why' => 'Let them know they have been seen and get help. Do not confront them.'],
+                    ['type' => 'lesson', 'title' => 'Store rules people will ask about', 'html' => '<ul><li><strong>Restroom:</strong> employees only, even during events.</li><li><strong>Filming:</strong> it must be booked and paid for first, through Giggster or nivessa.com/venues.</li><li><strong>Food trucks:</strong> they cannot park in front of the store. Ask them to move, and call parking enforcement if they refuse.</li><li><strong>Basement and warehouse:</strong> locked whenever no one is in there.</li></ul>'],
+                    ['type' => 'sort', 'q' => 'Is this okay?', 'buckets' => ['Okay', 'Not okay'], 'items' => [['A regular asks to use our restroom', 1], ['A crew that booked through nivessa.com/venues starts filming', 0], ['Someone without a booking sets up a tripod for a shoot', 1], ['A food truck parks out front', 1]], 'why' => 'The restroom is for employees only, filming needs a booking, and food trucks have to move.'],
+                    ['type' => 'choice', 'q' => 'You arrive to open and the lock looks broken. What do you do?', 'options' => ['Go in and check what is missing', 'Do not go in. Call Jon first', 'Wait inside for the next person'], 'answer' => 1, 'why' => 'Someone could still be inside. Stay out and call Jon.'],
+                ],
+            ],
+            // ---------------------------------------------------- register
+            [
+                'slug' => 'ring-up-a-sale', 'track' => 'register', 'minutes' => 7,
+                'title' => 'Ringing up a sale',
+                'summary' => 'The full sale, in the ERP and on Clover, every time.',
+                'guides' => ['pos-ringing-up-a-customer'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'The most important rule', 'html' => '<p class="tr-key">Every sale goes in the ERP <strong>and</strong> on Clover. That means cash and card.</p><p>If a cash sale never touches Clover, it looks like money is missing at close. If a sale skips the ERP, our stock is wrong.</p>'],
+                    ['type' => 'lesson', 'title' => 'The sale, step by step', 'html' => '<ol><li>Open <a href="/pos/create" target="_blank">the POS</a>.</li><li>Ask if they have an account. If not, offer our free rewards program. Name and phone is enough.</li><li>Scan each item. If there is no barcode, search the title or use Manual Entry.</li><li>Check that the price matches the sticker.</li><li>Take payment and finish the sale in the ERP.</li><li>Enter the total on Clover and check that it went through.</li><li>Offer a receipt by phone or email.</li></ol>'],
+                    ['type' => 'order', 'q' => 'Put the sale in order. Tap the first step, then the next.', 'items' => ['Find or add the customer', 'Scan the items', 'Check prices match the stickers', 'Finish the sale in the ERP', 'Enter the total on Clover and check it went through'], 'why' => 'Customer, items, prices, ERP, Clover. It is the same every time.'],
+                    ['type' => 'choice', 'q' => 'A customer pays $22 in cash. Do you still use Clover?', 'options' => ['No, Clover is only for cards', 'Yes, cash sales go on Clover too', 'Only if they want a receipt'], 'answer' => 1, 'why' => 'Every sale goes on Clover, cash included, so the day balances.'],
+                    ['type' => 'lesson', 'title' => 'Prices, discounts and refunds', 'html' => '<ul><li>The sticker price is the price. If it is missing or looks wrong, ask a manager before you ring it.</li><li>Cashiers do not give discounts. The only standing discount is <strong>10% off $300 or more, approved by Jon</strong>.</li><li>There are no cash discounts.</li><li>Only Jon approves refunds. A receipt is required, and used items cannot be returned.</li></ul>'],
+                    ['type' => 'choice', 'q' => 'A customer asks, "Can you take 15% off if I pay cash?" What do you say?', 'options' => ['"Sure, for cash I can."', '"I can do 10%."', '"We don\'t do cash discounts, but I\'m happy to help you find something in your budget."'], 'answer' => 2, 'why' => 'There are no cash discounts. The only one is 10% off $300 or more, and Jon approves it.'],
+                    ['type' => 'choice', 'q' => 'Someone wants to return a used record they bought yesterday. What do you do?', 'options' => ['Refund it, since it was only yesterday', 'Kindly explain that used items cannot be returned, and check with Jon if they push back', 'Promise a refund for tomorrow'], 'answer' => 1, 'why' => 'Used items have no returns. Never promise a refund, because only Jon can approve one.'],
+                    ['type' => 'choice', 'q' => 'The ERP says $41.50 but Clover shows $14.50. What now?', 'options' => ['Fix it before the next customer. If you cannot, message Sarah', 'Leave it for whoever closes', 'Take the difference out of the drawer'], 'answer' => 0, 'why' => 'The two must always match. Fix it right away while you remember the sale.'],
+                    ['type' => 'choice', 'q' => 'A customer pulled a record from the Kallax under the bins and wants to buy it. What do you do?', 'options' => ['Ring it up like anything else', 'Check with a manager first, because it may be sold on Discogs', 'Say it is not for sale'], 'answer' => 1, 'why' => 'Kallax records are listed online. If a manager says yes and it sells, delete the Discogs listing right away.'],
+                ],
+            ],
+            [
+                'slug' => 'other-payments', 'track' => 'register', 'minutes' => 4,
+                'title' => 'Store credit, gift cards, Zelle and Venmo',
+                'summary' => 'The payments that work a little differently.',
+                'guides' => ['store-credit', 'gift-cards', 'zelle-venmo-at-register'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Store credit', 'html' => '<p>Store credit is on the customer\'s record in the ERP. Add the customer to the sale and choose <strong>Store Credit</strong> as the payment. If it does not cover everything, take the rest by cash or card.</p><p>If they say they have credit and you cannot find it, ask Jon or Sarah.</p>'],
+                    ['type' => 'choice', 'q' => 'Where do you look up a customer\'s store credit?', 'options' => ['On their customer record in the ERP', 'In the old Google Sheet', 'On Clover'], 'answer' => 0, 'why' => 'The ERP is the only place to check. The old spreadsheet is not used anymore.'],
+                    ['type' => 'lesson', 'title' => 'Gift cards', 'html' => '<p><strong>To sell one:</strong> tap <strong>Sell a Gift Card</strong> on the register and type the amount. Write the code and amount on the card, then ring it up like any sale. Sell one card per sale.</p><p><strong>To take one:</strong> ring up the items, tap <strong>More</strong>, then <strong>Other split (advanced)</strong>. Choose Gift Card and type the code.</p>'],
+                    ['type' => 'choice', 'q' => 'A customer wants to buy two gift cards. How do you do it?', 'options' => ['Add both to one sale', 'Finish one sale, then start a second one', 'Put the full amount on one card'], 'answer' => 1, 'why' => 'It is one gift card per sale.'],
+                    ['type' => 'lesson', 'title' => 'Zelle and Venmo', 'html' => '<p>Tap <strong>More</strong>, then <strong>Zelle or Venmo</strong>. The customer sends the exact amount on the screen.</p><p>The money has to show in <strong>Nivessa\'s</strong> account before they leave. If you cannot see the account, ask Sarah or Jon to check. Do not enter these on Clover.</p>'],
+                    ['type' => 'choice', 'q' => 'A customer shows you a screenshot that says "Payment sent." What do you do?', 'options' => ['Hand over the records', 'Keep the items at the counter until the money shows in our account', 'Take a photo of the screenshot and let them go'], 'answer' => 1, 'why' => 'A screenshot or the customer\'s phone is not proof.'],
+                ],
+            ],
+            [
+                'slug' => 'opening-and-closing', 'track' => 'register', 'minutes' => 6,
+                'title' => 'Opening, closing and cash',
+                'summary' => 'Getting the store ready, closing your register and safe drops.',
+                'guides' => ['opening-checklist', 'closing-checklist', 'shift-notes'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Opening', 'html' => '<p>Arrive at least <strong>15 minutes</strong> before we open. Clock in, then follow the <a href="/opening-checklist" target="_blank">Opening Checklist</a> for your store and check off each step.</p><p>The goal is simple: lights and music on, floor clean, bins full, A-frame out, register counted.</p>'],
+                    ['type' => 'choice', 'q' => 'We open at 11. When should you be at the store?', 'options' => ['11:00', '10:55', '10:45 or earlier'], 'answer' => 2, 'why' => 'Setup takes time, and customers come right when we open.'],
+                    ['type' => 'lesson', 'title' => 'Safe drops', 'html' => '<p>When there is too much cash in the drawer, the extra goes in the safe, in $100 amounts. The ERP tells you how much.</p><ul><li><strong>Hollywood</strong> keeps about $500 in the drawer.</li><li><strong>Pico</strong> keeps about $300.</li></ul><p>Put your <strong>initials and the amount</strong> on every bundle. Then enter the amount you put in the safe.</p>'],
+                    ['type' => 'choice', 'q' => 'You are in Hollywood and the drawer has $820. How much goes in the safe?', 'options' => ['$820', '$300', '$320'], 'answer' => 1, 'why' => 'Hollywood keeps $500, and drops are in $100 amounts. That makes it $300, with $520 left in the drawer.'],
+                    ['type' => 'choice', 'q' => 'What goes on the bundle before it goes in the safe?', 'options' => ['Your initials and the amount', 'Nothing, the ERP knows', 'Only the date'], 'answer' => 0, 'why' => 'It lets us match every bundle to the right person and shift.'],
+                    ['type' => 'lesson', 'title' => 'Closing your register', 'html' => '<p>Every cashier closes their own register. Count the drawer when the ERP asks and enter what is really there. If it is off, say so. We will find it together.</p><p>Closing your register also posts your shift notes to Slack, so tell the next person what got done, what is left, and anything broken or running low.</p>'],
+                    ['type' => 'choice', 'q' => 'Your shift ends and the next cashier is waiting. Can you leave your register open for them?', 'options' => ['Yes, if they are in a hurry', 'No, close your own register first', 'Yes, if the cash looks right'], 'answer' => 1, 'why' => 'Closing your own drawer is required, so the count is always yours.'],
+                    ['type' => 'lesson', 'title' => 'Closing the store', 'html' => '<p>Follow the <a href="/closing-checklist" target="_blank">Closing Checklist</a> for your store. Make sure every customer is out, the lights and signs are off, the A-frame is inside, and the doors and gate are locked. Then check the locks again.</p>'],
+                    ['type' => 'sort', 'q' => 'Is this a good shift note?', 'buckets' => ['Helpful', 'Not enough'], 'items' => [['Shipped 5 packages, 20 more to go', 0], ['All good', 1], ['Almost out of plastic bags', 0], ['Quiet day', 1], ['Rock sign is broken, needs a reprint', 0]], 'why' => 'The next person should know exactly what is done and what they need to do.'],
+                ],
+            ],
+            // ---------------------------------------------------- product
+            [
+                'slug' => 'buying-collections', 'track' => 'product', 'minutes' => 7,
+                'title' => 'Buying a collection',
+                'summary' => 'From the first hello to a fair offer, and what we never buy.',
+                'guides' => ['buy-collection-from-customer', 'consignment'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Contact info comes first', 'html' => '<p class="tr-key">Get their phone or email before anything else.</p><p>Even if we do not make a deal today, we can reach them again. Be warm, and treat their collection like it matters, because it does to them.</p>'],
+                    ['type' => 'lesson', 'title' => 'How a buy goes', 'html' => '<ol><li>Get their phone or email.</li><li>Ask what they are hoping to get. Do not say a number first.</li><li>Ask if they want cash or store credit. We pay more in store credit.</li><li>Check the condition of each item.</li><li>Use the <a href="/buy-from-customer" target="_blank">Buy from Customer</a> form to work out the offer.</li><li>Agree on a price, finish the buy in the ERP and pay them.</li></ol>'],
+                    ['type' => 'order', 'q' => 'Put the buy in order.', 'items' => ['Get their phone or email', 'Ask what they are hoping to get', 'Check the condition', 'Work out the offer in the buy form', 'Finish the buy in the ERP and pay them'], 'why' => 'Contact info always comes first, and we let them name a number before we do.'],
+                    ['type' => 'choice', 'q' => 'A seller asks, "How much will you give me for this box?" What do you say first?', 'options' => ['"$50."', '"What were you hoping to get for it?"', '"We don\'t pay much for these."'], 'answer' => 1, 'why' => 'Their number is often lower than what you would have offered.'],
+                    ['type' => 'choice', 'q' => 'A seller cannot decide between cash and store credit. What is true?', 'options' => ['They get more in store credit', 'They get more in cash', 'It is always the same'], 'answer' => 0, 'why' => 'Store credit pays more, so mention it every time.'],
+                    ['type' => 'lesson', 'title' => 'What we do not buy', 'html' => '<ul><li><strong>Stolen items.</strong> Be careful with sealed items that have Target, Barnes &amp; Noble or Walmart stickers, when the seller is vague about where they came from. Say, "We aren\'t interested today." If you are not sure, call Jon.</li><li><strong>Weapons.</strong> Never.</li><li><strong>Poor condition.</strong> Mold, deep scratches and cracked records do not sell.</li></ul>'],
+                    ['type' => 'sort', 'q' => 'What would you do with each one?', 'buckets' => ['Look at it', 'Pass'], 'items' => [['A crate of clean 70s rock records', 0], ['Ten sealed LPs with Target stickers, and the seller will not say where they are from', 1], ['A box of moldy records', 1], ['A record label employee with extra sealed copies', 0]], 'why' => 'Label employees do sell us extra stock, and that is fine. Pass on anything that looks stolen or is in bad shape.'],
+                    ['type' => 'choice', 'q' => 'Someone calls with 2,000 records to sell. What do you do?', 'options' => ['Give them a price over the phone', 'Get their name, number, a few photos and a rough count, then tell Jon the same day', 'Tell them it is too many'], 'answer' => 1, 'why' => 'Never quote a price on a big collection yourself. Jon decides.'],
+                    ['type' => 'lesson', 'title' => 'Consignment', 'html' => '<p>Sometimes we sell an item for someone and pay them <strong>60%</strong> after it sells. Take their full info, log it with a consignment note, and put a <strong>"C" sticker</strong> on every item. Without the sticker, we will not know to pay them.</p>'],
+                ],
+            ],
+            [
+                'slug' => 'grading-and-pricing', 'track' => 'product', 'minutes' => 7,
+                'title' => 'Grading and pricing',
+                'summary' => 'How to judge condition and find the right price.',
+                'guides' => ['pricing-in-store'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'The Goldmine grades', 'html' => '<p>From best to worst:</p><ul class="tr-grades"><li><strong>M</strong> Mint</li><li><strong>NM</strong> Near Mint</li><li><strong>VG+</strong> Very Good Plus</li><li><strong>VG</strong> Very Good</li><li><strong>G+</strong> Good Plus</li><li><strong>G</strong> Good</li><li><strong>F</strong> Fair</li><li><strong>P</strong> Poor</li></ul><p>"Good" is not a good grade. We mostly want Mint to VG. G+ and below sells slowly.</p>'],
+                    ['type' => 'order', 'q' => 'Tap the grades from best to worst.', 'items' => ['Near Mint (NM)', 'Very Good Plus (VG+)', 'Very Good (VG)', 'Good Plus (G+)', 'Poor (P)'], 'why' => 'NM, VG+, VG, G+, P. Grade honestly, because a customer will notice.'],
+                    ['type' => 'lesson', 'title' => 'Find the exact version', 'html' => '<p>Scan the barcode on Discogs. If you get more than one match, compare the label, cover, country, vinyl color and notes. One pressing can be worth hundreds more than another.</p>'],
+                    ['type' => 'lesson', 'title' => 'Work out the price', 'html' => '<p class="tr-key">Discogs price for that condition + half of the lowest shipping cost</p><p>If the Discogs price is $20 and the lowest shipping is $5, add $2.50. If the cover is worse than the record, take off 5 to 10%.</p><p>For everything that is not on Discogs, look at <strong>Sold</strong> listings on eBay, not asking prices.</p>'],
+                    ['type' => 'choice', 'q' => 'A record goes for $30 on Discogs and the lowest shipping is $6. What is the store price?', 'options' => ['$30', '$33', '$36'], 'answer' => 1, 'why' => 'Half of $6 is $3, and $30 plus $3 is $33.'],
+                    ['type' => 'choice', 'q' => 'The record is Near Mint but the cover is worn. What do you do?', 'options' => ['Price it as if the record were worn too', 'Take 5 to 10% off the Near Mint price', 'Charge the full Near Mint price'], 'answer' => 1, 'why' => 'The record matters most. The cover only brings the price down a little.'],
+                    ['type' => 'choice', 'q' => 'You are pricing a vintage band shirt. Where do you look?', 'options' => ['eBay, filtered to Sold', 'eBay asking prices', 'Discogs'], 'answer' => 0, 'why' => 'Sold prices show what people really paid.'],
+                    ['type' => 'lesson', 'title' => 'Store floor or Discogs?', 'html' => '<p>If an item is worth <strong>more than $70</strong> and is not by one of our top 150 selling artists, it goes on Discogs. Rare and collector items go on Discogs too. Put them in the Discogs bin.</p>'],
+                    ['type' => 'choice', 'q' => 'You find a $120 record by an artist we rarely sell. Where does it go?', 'options' => ['On the wall', 'In the Discogs bin', 'In the regular bins'], 'answer' => 1, 'why' => 'It is over $70 and not a top artist, so it has a better chance online.'],
+                ],
+            ],
+            [
+                'slug' => 'listing-and-new-stock', 'track' => 'product', 'minutes' => 7,
+                'title' => 'Barcodes, new stock and listing',
+                'summary' => 'Getting product into the ERP, onto the floor and onto Discogs.',
+                'guides' => ['receive-ams-shipment', 'cataloging-older-inventory', 'list-on-discogs', 'photo-upload-fl-bins', 'floor-lead-checklist'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Everything gets a barcode', 'html' => '<p>Every item on the floor needs an ERP record and a barcode. It makes checkout fast and keeps our stock right.</p><ol><li>Search the title in Products first, because it may already be there.</li><li>If it is not, add it with the title, artist, format and condition.</li><li>Set the price.</li><li>Print the label and stick it on the top right of the cover.</li></ol><p>A quiet shift is the best time to do this. You also earn 2% when an item you listed sells in the store.</p>'],
+                    ['type' => 'choice', 'q' => 'You are about to add a CD to the ERP. What do you do first?', 'options' => ['Search to see if it is already there', 'Create a new product right away', 'Write the price on it by hand'], 'answer' => 0, 'why' => 'Searching first avoids duplicates.'],
+                    ['type' => 'lesson', 'title' => 'When an AMS shipment arrives', 'html' => '<p>New sealed stock comes from AMS in brown UPS boxes. Getting it on the floor comes before everything else you are pricing.</p><ol><li>Find the order in Purchases.</li><li>Check that the items match what is in the box.</li><li>Change the status to <strong>Received</strong>.</li><li>Print the labels and sticker each item, without covering the hype sticker.</li><li>Put them in the New Reissue bins.</li></ol>'],
+                    ['type' => 'order', 'q' => 'Put the AMS steps in order.', 'items' => ['Find the order in Purchases', 'Check the items against the box', 'Mark it Received', 'Print and stick the labels', 'Put them in the New Reissue bins'], 'why' => 'Check before you mark it Received, because that is what changes our stock.'],
+                    ['type' => 'choice', 'q' => 'An AMS box and a used collection both need to go out. Which is first?', 'options' => ['The collection', 'The AMS box', 'Whichever is smaller'], 'answer' => 1, 'why' => 'AMS is the top priority and collections are second.'],
+                    ['type' => 'lesson', 'title' => 'Listing on Discogs', 'html' => '<ul><li>Match the <strong>exact</strong> version: label, cover, credits, stereo or mono, vinyl color.</li><li>Grade the record and the sleeve honestly.</li><li>The lowest price we list is $5.</li><li>Always set the <strong>location</strong>, and put the record in that same spot.</li></ul><p class="tr-key">We have lost hundreds of records to a wrong or missing location.</p>'],
+                    ['type' => 'choice', 'q' => 'You listed a record and its location says A3, but A3 is full. What do you do?', 'options' => ['Put it in A4 and leave the listing', 'Put it somewhere with room and change the location in the listing to match', 'Leave it on the desk'], 'answer' => 1, 'why' => 'The listing and the shelf must always match, or no one will find it when it sells.'],
+                    ['type' => 'lesson', 'title' => 'Keep the floor looking great', 'html' => '<ul><li>Records stand upright, with no leaning piles.</li><li>End caps, walls and windows are full.</li><li>No boxes where customers can see them.</li><li>Section signs are up and in the right place.</li><li>Never throw merchandise away without asking Jon. Old things can be worth money.</li></ul>'],
+                    ['type' => 'choice', 'q' => 'You find a cracked, dusty box set in the back. What do you do?', 'options' => ['Throw it away', 'Ask Jon first', 'Put it out for $1'], 'answer' => 1, 'why' => 'It may still have value, so always ask before tossing anything.'],
+                ],
+            ],
+            // ---------------------------------------------------- orders
+            [
+                'slug' => 'phones-and-texts', 'track' => 'orders', 'minutes' => 6,
+                'title' => 'Phones and texts',
+                'summary' => 'How to answer customers so they come in or buy.',
+                'guides' => ['customer-service-basics'],
+                'extra' => [['Phone Playbook', '/phone-playbook']],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Three things every time', 'html' => '<ol><li><strong>Be fast and warm.</strong> "Thanks for calling Nivessa Records! How can I help you?"</li><li><strong>Give a real answer the same day.</strong> Find out first, then send one reply.</li><li><strong>Invite them in.</strong> "Want us to hold it for you?"</li></ol><p>The words for almost every situation are in the <a href="/phone-playbook" target="_blank">Phone Playbook</a>. Keep it open while you work.</p>'],
+                    ['type' => 'choice', 'q' => 'Someone texts, "Do you have Rumours on vinyl?" What do you do first?', 'options' => ['Reply, "Let me check!"', 'Check the ERP and have someone confirm it is on the shelf, then reply', 'Reply, "Please check our website."'], 'answer' => 1, 'why' => 'Send one reply with the real answer. Check both stores before you say no.'],
+                    ['type' => 'choice', 'q' => 'Neither store has the record they want. What is the best reply?', 'options' => ['"No, sorry."', '"We don\'t have it right now, but I can special order it or text you when one comes in. Which would you like?"', '"Try another store."'], 'answer' => 1, 'why' => 'Never send a flat no. Always give them a next step.'],
+                    ['type' => 'lesson', 'title' => 'Refunds and cancellations', 'html' => '<p class="tr-key">Never say yes or no to a refund until Jon has decided.</p><p>Ask Jon first, then send the customer one reply with his answer the same day. Saying yes and then no really upsets people.</p>'],
+                    ['type' => 'choice', 'q' => 'A customer texts, "I want my money back." What do you do?', 'options' => ['Say you will refund it today', 'Say we do not do refunds', 'Ask Jon, then reply the same day with his answer'], 'answer' => 2, 'why' => 'Only Jon can approve it, and the customer should hear one clear answer.'],
+                    ['type' => 'lesson', 'title' => 'When someone is upset', 'html' => '<p>Start with, "So sorry about the hassle, I\'m here to help. Can you tell me what happened?" Do not argue or explain whose fault it was. If you cannot fix it, message Sarah the same day.</p>'],
+                    ['type' => 'sort', 'q' => 'Who gets this one?', 'buckets' => ['Jon', 'Sarah'], 'items' => [['Someone wants to cancel an order', 0], ['A company wants to host an event with us', 1], ['Someone has 15 boxes of records to sell', 0], ['A label wants to partner with us', 1]], 'why' => 'Jon handles refunds, cancellations and big collections. Sarah handles events and partnerships.'],
+                    ['type' => 'choice', 'q' => 'Someone has about 12 records to sell and wants a price by text. What do you say?', 'options' => ['Ask for photos of every record', 'Invite them to bring the records to either store for a quote', 'Offer to come to their house'], 'answer' => 1, 'why' => 'For small collections, reply once and invite them in. We do not price by text or make house calls for a few records.'],
+                ],
+            ],
+            [
+                'slug' => 'shipping-orders', 'track' => 'orders', 'minutes' => 7,
+                'title' => 'Packing and shipping orders',
+                'summary' => 'Pull the right item, pack it well and send the tracking.',
+                'guides' => ['ship-discogs-order', 'whatnot-orders', 'discogs-messages-and-returns'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Pull the order', 'html' => '<p>On Discogs, only pull orders marked <strong>Payment Received</strong>. "Invoice Received" means they have not paid yet.</p><p>Use the location on the order to find the item. If it starts with <strong>HW</strong>, it is in Hollywood, so post it in #shipping on Slack.</p><p>If you cannot find something after about 5 minutes, leave a note on the order, move on and come back to it.</p>'],
+                    ['type' => 'choice', 'q' => 'An order says "Invoice Received." Do you pull it?', 'options' => ['Yes, right away', 'No, they have not paid yet', 'Only if it is a small order'], 'answer' => 1, 'why' => 'Wait for Payment Received.'],
+                    ['type' => 'choice', 'q' => 'The location on an order is HW25. What does that mean?', 'options' => ['It is in Hollywood, so post in #shipping', 'It is on shelf 25 at Pico', 'It is a heavy item'], 'answer' => 0, 'why' => 'HW means Hollywood.'],
+                    ['type' => 'lesson', 'title' => 'Check it before you pack it', 'html' => '<p>Make sure it is the right item and the right version, that the condition matches the listing, and that a 2LP has both records. Read the customer\'s messages too, because they may have asked for a different address.</p>'],
+                    ['type' => 'lesson', 'title' => 'Label and pack', 'html' => '<ul><li>In the US: ShipStation. International: PirateShip.</li><li>Use Media Mail unless the customer paid for faster shipping.</li><li>Brazil and Chile need the customer\'s tax ID (CPF or RUT).</li><li>A record mailer holds 1 to 6 records. CDs and cassettes go in bubble mailers.</li><li>Tape in both directions, and keep the barcode flat with no tape over it.</li><li>Over $50, add extra cardboard and a plastic bag.</li></ul>'],
+                    ['type' => 'sort', 'q' => 'ShipStation or PirateShip?', 'buckets' => ['ShipStation', 'PirateShip'], 'items' => [['Los Angeles', 0], ['Brazil', 1], ['New York', 0], ['Germany', 1]], 'why' => 'US orders use ShipStation and international orders use PirateShip.'],
+                    ['type' => 'choice', 'q' => 'You are making a label for a customer in Chile. What else do you need?', 'options' => ['Nothing', 'Their tax ID (RUT)', 'A photo of their passport'], 'answer' => 1, 'why' => 'Without the tax ID, customs will stop the package.'],
+                    ['type' => 'choice', 'q' => 'You are packing Whatnot orders and one record has no username sticker. What do you do?', 'options' => ['Guess from the packing slips', 'Do not ship it. Ask the host first', 'Send it to the last buyer'], 'answer' => 1, 'why' => 'Sending a record to the wrong person is very hard to undo.'],
+                    ['type' => 'choice', 'q' => 'A Discogs customer says the record is more worn than we said and wants $35 back. What do you do?', 'options' => ['Send the $35', 'Ask for photos, then check with Jon', 'Ignore it'], 'answer' => 1, 'why' => 'Ask for photos first. Any refund over $20 needs Jon.'],
+                ],
+            ],
+            // ---------------------------------------------------- lead
+            [
+                'slug' => 'leading-the-team', 'track' => 'lead', 'minutes' => 6,
+                'title' => 'Leading the team',
+                'summary' => 'Setting the tone, giving feedback and training people well.',
+                'guides' => ['store-manager-handbook'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Think like an owner', 'html' => '<p>Not everything has a written rule. When you are not sure, ask yourself what is best for the customer, the team and the business.</p><p class="tr-key">See it. Own it. Solve it.</p><p>Never assume someone else will handle it, or that Jon and Sarah already know.</p>'],
+                    ['type' => 'lesson', 'title' => 'You set the tone', 'html' => '<p>People copy what they see. If you are on the floor, positive and working, they will be too. Sell well yourself, and turn the people around you into better sellers.</p>'],
+                    ['type' => 'choice', 'q' => 'It is Saturday afternoon and the store is packed. Where should you be?', 'options' => ['In the back, listing records', 'On the floor, greeting people and closing sales', 'Behind the desk watching the cashier'], 'answer' => 1, 'why' => 'Weekends are when the month is won. Lead from the floor.'],
+                    ['type' => 'lesson', 'title' => 'Giving feedback', 'html' => '<p>Do it the same shift, in private and calmly:</p><ol><li>Say what you saw.</li><li>Say why it matters.</li><li>Say what you need from now on.</li></ol><p>Point out what people do well, too. Hold everyone to the same standard, with no favorites.</p>'],
+                    ['type' => 'choice', 'q' => 'A cashier keeps checking their phone while customers wait. What is the best thing to say?', 'options' => ['"You\'re always on your phone."', 'Nothing, and mention it at the end of the month', '"Can you please put your phone away and help me on the floor? Customers won\'t ask for help if we look busy."'], 'answer' => 2, 'why' => 'It is said right away, it is respectful, and it explains why.'],
+                    ['type' => 'lesson', 'title' => 'Training a new hire', 'html' => '<ul><li><strong>Day 1 and 2:</strong> they watch you, then ring with you next to them.</li><li><strong>Day 3 and 4:</strong> they run the register with you nearby. Start on buying and pricing.</li><li><strong>Day 5 on:</strong> they handle the floor and register while you check in. Cover opening and closing.</li></ul><p>No one works alone until you have <strong>watched</strong> them do each job correctly without help. Finishing these modules is not enough by itself.</p>'],
+                    ['type' => 'choice', 'q' => 'A new cashier finished every module with a perfect score. Can they close alone tonight?', 'options' => ['Yes, they passed', 'Not until you have watched them close correctly without help', 'Yes, if they feel ready'], 'answer' => 1, 'why' => 'The modules teach the rules. You sign off on the real thing.'],
+                    ['type' => 'choice', 'q' => 'Someone makes the same mistake for the third time. What is it most likely?', 'options' => ['A training gap, so teach it again', 'Bad luck', 'Something to ignore'], 'answer' => 0, 'why' => 'Show them again. If it is about cash or honesty, bring in Jon and Sarah right away.'],
+                ],
+            ],
+            [
+                'slug' => 'running-the-store', 'track' => 'lead', 'minutes' => 6,
+                'title' => 'Running the store',
+                'summary' => 'Cash, coverage, the floor, and what to tell Jon and Sarah.',
+                'guides' => ['store-manager-handbook', 'weekly-manager-report', 'hosting-events', 'floor-lead-checklist', 'computer-or-printer-issues'],
+                'steps' => [
+                    ['type' => 'lesson', 'title' => 'Check every shift', 'html' => '<ul><li>Every sale is in the ERP and on Clover, and the amounts match.</li><li>No discounts that Jon did not approve.</li><li>Every buy has the seller\'s contact info and used the buy form.</li><li>Every register is closed and balances. If it does not, find out why the same day.</li><li>The floor is clean, full and in order.</li></ul>'],
+                    ['type' => 'choice', 'q' => 'The drawer is $40 short at close. When do you look into it?', 'options' => ['Tomorrow morning', 'The same day', 'At the end of the week'], 'answer' => 1, 'why' => 'It is much easier to find while people still remember the shift.'],
+                    ['type' => 'lesson', 'title' => 'Change runs', 'html' => '<p>When the drawer is low on small bills, take <strong>$100 from the drawer</strong> to the bank. On the POS menu, open <strong>Change run</strong> and tap both buttons: once when you take the money, and once when the change is back in the drawer.</p><p>Never take the $100 from the safe.</p>'],
+                    ['type' => 'choice', 'q' => 'You came back with change but forgot the second button. What happens?', 'options' => ['Nothing', 'The drawer looks $100 short until it is logged', 'The register locks'], 'answer' => 1, 'why' => 'Always tap both buttons so the money going out and coming back is recorded.'],
+                    ['type' => 'lesson', 'title' => 'Schedule and time off', 'html' => '<p>Fatteen builds the schedule. You approve trades in Sling, and you approve any time off of <strong>1 week or more</strong>. In a last-minute emergency, help Fatteen find someone. Overtime always needs approval first.</p>'],
+                    ['type' => 'choice', 'q' => 'An employee asks for 10 days off. Who approves it?', 'options' => ['Fatteen', 'You, the store manager', 'No one, they just mark it in Sling'], 'answer' => 1, 'why' => 'Anything of 1 week or more needs your approval first. Let them know their usual shifts may change if they are away more than a week.'],
+                    ['type' => 'lesson', 'title' => 'What to bring to Jon and Sarah', 'html' => '<p>They should never be surprised by something you already knew. Tell them right away about safety problems, theft, missing cash, serious complaints, legal questions or a problem with an employee.</p><p>Each week, send the <a href="/help/weekly-manager-report" target="_blank">manager report</a>. Tell Jon what is selling, what is not, and what people keep asking for.</p>'],
+                    ['type' => 'sort', 'q' => 'Handle it yourself, or tell Jon and Sarah right away?', 'buckets' => ['Handle it', 'Tell them now'], 'items' => [['Messy bins in the rock section', 0], ['You think someone is taking cash', 1], ['A cashier forgot to greet people', 0], ['A customer got hurt in the store', 1], ['A customer threatens to sue', 1]], 'why' => 'Fix the everyday things. Safety, money and legal problems go to them right away.'],
+                    ['type' => 'choice', 'q' => 'The whole ERP goes down in the middle of a rush. What do you do?', 'options' => ['Keep ringing on Clover only', 'Call Jon right away', 'Close the store without telling anyone'], 'answer' => 1, 'why' => 'Sales that only go on Clover break our stock and reports. Get Jon immediately.'],
+                ],
+            ],
+        ];
+    }
+}
