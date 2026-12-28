@@ -76,7 +76,7 @@ HTML,
 <ol>
   <li>Tap <strong>Add shipping</strong> on the register and enter the $7 or $15.</li>
   <li>Put the items in a brown paper bag with the customer's address and their phone or email on it.</li>
-  <li>In Hollywood, leave it for Nick on the steps in the back room going upstairs.</li>
+  <li>In Hollywood, leave it for Nick on the steps in the back room going upstairs. At Pico, ask your store manager where to leave it.</li>
   <li>Text the customer when you get their tracking number.</li>
 </ol>
 
