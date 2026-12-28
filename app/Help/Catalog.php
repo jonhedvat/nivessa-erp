@@ -829,7 +829,7 @@ HTML,
 <p>Stay near the computer while he's connected in case he needs you to physically check a cable, swap a label roll, or power-cycle the printer.</p>
 
 <h3>If the Whole System Is Down</h3>
-<p>If you can't ring sales because the ERP itself is down, get a manager <strong>immediately</strong> — don't keep ringing on Clover only. Lost ERP transactions break inventory and reporting.</p>
+<p>If you can't ring sales because the ERP itself is down, alert <strong>Jon and Sarah immediately</strong>. Sarah can fix it fast. Don't keep ringing on Clover only. Lost ERP transactions break inventory and reporting.</p>
 HTML,
             ],
             [
@@ -1715,7 +1715,7 @@ HTML,
 </ul>
 
 <h3>When the computer or printer breaks</h3>
-<p>Message <strong>Muhammad on WhatsApp at +880 1723-948653</strong> for any computer or label-printer issue; he fixes most things remotely via AnyDesk. First try the basics: check the printer sensor for stuck labels, power-cycle, check paper/ribbon and the USB cable. If the whole ERP is down and you cannot ring sales, get Jon immediately - do not keep ringing on Clover only.</p>
+<p>Message <strong>Muhammad on WhatsApp at +880 1723-948653</strong> for any computer or label-printer issue; he fixes most things remotely via AnyDesk. First try the basics: check the printer sensor for stuck labels, power-cycle, check paper/ribbon and the USB cable. If the whole ERP is down and you cannot ring sales, alert Jon and Sarah immediately. Sarah can fix it fast. Do not keep ringing on Clover only.</p>
 
 <h3>Coverage</h3>
 <p>Fatteen handles the bulk of scheduling in Sling. On a last-minute emergency you may need to help him find coverage. Approve shift claims and trades in Sling; the 40-hour week is the cap and overtime needs approval in advance.</p>
