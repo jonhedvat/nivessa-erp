@@ -3,7 +3,8 @@
 
 @section('content')
 @include('training._styles')
-<div class="tr tr-one">
+<div class="tr">
+  <div class="tr-top"><div class="tr-in">
     <a class="tr-back tr-link" href="{{ route('training.index') }}">Back to Training</a>
     <h1>{{ $module['title'] }}</h1>
 
@@ -11,6 +12,8 @@
         <div class="tr-bar"><i id="tr-fill" style="width:0"></i></div>
         <span id="tr-count"></span>
     </div>
+  </div></div>
+  <div class="tr-in tr-one">
 
     <div class="tr-card" id="tr-card"></div>
 
@@ -27,6 +30,7 @@
             @endforeach
         </div>
     @endif
+  </div>
 </div>
 
 <script>
@@ -228,9 +232,10 @@
         document.getElementById('tr-count').textContent = 'Done';
         card.innerHTML = '';
         var end = el('div', 'tr-end');
+        var rec = el('img'); rec.src = {!! json_encode(asset('img/training/record.webp')) !!}; rec.alt = ''; end.appendChild(rec);
         end.appendChild(el('h2', '', d.score === d.total ? 'Perfect, you got them all' : 'Module finished'));
-        end.appendChild(el('div', 'big', d.score + ' of ' + d.total));
-        end.appendChild(el('p', '', d.score === d.total ? 'Nice work. This is saved to your training.' : 'right on the first try. This is saved, and you can go again any time.'));
+        end.appendChild(el('div', 'big tr-mark', d.score + ' of ' + d.total));
+        end.appendChild(el('p', '', d.score === d.total ? 'Nice work. This is saved to your training.' : 'Right on the first try. This is saved, and you can go again any time.'));
         var btns = el('div', 'tr-end-btns');
         if (NEXT) {
             var a = el('a', 'tr-btn', 'Next: ' + NEXT.title); a.href = NEXT.url; btns.appendChild(a);

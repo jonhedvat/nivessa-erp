@@ -4,9 +4,12 @@
 @section('content')
 @include('training._styles')
 <div class="tr">
+  <div class="tr-top"><div class="tr-in" style="max-width: 1120px">
     <a class="tr-back tr-link" href="{{ route('training.index') }}">Back to Training</a>
     <h1>Team training</h1>
-    <p>Who has finished what. Tap a count to see what is left. "Right the first time" is their score on the first try.</p>
+    <span>Who has finished what. Tap a count to see what is left. "Right the first time" is their score on the first try.</span>
+  </div></div>
+  <div class="tr-in" style="padding-top: 26px">
 
     <div class="tr-scroll">
         <table class="tr-table">
@@ -47,5 +50,6 @@
             </tbody>
         </table>
     </div>
+  </div>
 </div>
 @endsection
