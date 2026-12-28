@@ -87,11 +87,7 @@
         var box = el('div', 'tr-say ' + (ok ? 'good' : 'bad'));
         box.setAttribute('role', 'status');
         box.appendChild(el('strong', '', ok ? 'That\'s right.' : 'Not quite.'));
-        if (!ok && s.type === 'order') {
-            var ol = el('ol');
-            s.items.forEach(function (t) { ol.appendChild(el('li', '', t)); });
-            box.appendChild(ol);
-        }
+        if (!ok && s.type === 'order') { box.appendChild(el('p', '', 'The right order is shown above.')); }
         box.appendChild(el('p', '', s.why));
         linkUp(box);
         card.appendChild(box);
@@ -208,7 +204,18 @@
                 });
             }
             function finish() {
-                order.forEach(function (i) { btns[i].disabled = true; });
+                // Line the steps up in the right order, and say what they tapped where it was off.
+                var hint = card.querySelector('.tr-hint');
+                if (hint) { hint.remove(); }
+                s.items.forEach(function (t, i) {
+                    var b = btns[i], at = picked.indexOf(i);
+                    b.disabled = true;
+                    b.classList.remove('on');
+                    b.classList.add(at === i ? 'right' : 'wrong');
+                    b.firstChild.textContent = i + 1;
+                    if (at !== i) { (window.innerWidth <= 600 ? b.lastChild : b).appendChild(el('span', 'tr-was', 'You tapped this ' + ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'][at])); }
+                    card.appendChild(b);
+                });
                 answered(s, picked.slice());
             }
             order.forEach(function (i) {
@@ -278,7 +285,7 @@
         prev.style.visibility = state.at ? 'visible' : 'hidden';
         next.textContent = state.at === STEPS.length - 1 ? 'Finish' : 'Next';
         next.disabled = s.type !== 'lesson';
-        if (s.type !== 'lesson' && !(state.at in state.first)) { card.appendChild(el('p', 'tr-hint', 'Your first tap is your answer.')); }
+        if (s.type !== 'lesson' && !(state.at in state.first)) { card.appendChild(el('p', 'tr-hint', s.type === 'order' ? 'Tap what comes first, then second, and keep going until every one has a number.' : 'Your first tap is your answer.')); }
         document.getElementById('tr-count').textContent = (state.at + 1) + ' of ' + STEPS.length;
         document.getElementById('tr-fill').style.width = (100 * state.at / STEPS.length) + '%';
         if (moveFocus) { h.focus({ preventScroll: true }); window.scrollTo(0, 0); }

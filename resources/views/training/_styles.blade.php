@@ -90,6 +90,7 @@ body .tr .tr-card h2 { font-size: 25px; margin-bottom: 16px; }
 .tr-dos strong { display: block; margin-bottom: 4px; font-size: 20px; color: #2D6A4F; }
 .tr-dos .no strong { color: #A32020; }
 @media (max-width: 600px) { .tr-dos { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .tr-opt .tr-was { display: block; margin: 2px 0 0; } }
 .tr-meme { display: grid; grid-template-columns: 1fr 1fr; max-width: 520px; margin: 22px auto 4px; border: 3px solid #161616; background: #fff; }
 .tr-meme img { display: block; width: 100%; height: auto; }
 .tr-card .tr-body .tr-meme p { display: flex; align-items: center; justify-content: center; margin: 0; padding: 14px; text-align: center; font-size: 23px; font-weight: 700; line-height: 1.25; }
@@ -108,6 +109,8 @@ body .tr .tr-card h2 { font-size: 25px; margin-bottom: 16px; }
 .tr .tr-opt.right { background: #E6F2EA; border-color: var(--green); color: #1d4a36; font-weight: 600; }
 .tr .tr-opt.wrong { background: #F8E9E6; border-color: var(--red); color: var(--red); }
 .tr-num { flex: 0 0 30px; height: 30px; border-radius: 50%; border: 2px solid var(--tan); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
+.tr-was { margin-left: auto; flex: none; font-size: 14px; font-weight: 600; }
+.tr .tr-opt.right .tr-num, .tr .tr-opt.wrong .tr-num { background: #fff; border-color: currentColor; }
 .tr-opt.on .tr-num { background: #fff; border-color: var(--brown); }
 .tr-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--tan); }
 .tr-row > div { display: flex; gap: 8px; flex: 0 0 auto; }
