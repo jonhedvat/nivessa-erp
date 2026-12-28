@@ -84,12 +84,12 @@ body .tr .tr-card h2 { font-size: 25px; margin-bottom: 16px; }
 .tr-shot { display: block; width: 100%; max-width: 640px; height: auto; margin: 6px auto 18px; border: 1px solid var(--tan); border-radius: 12px; background: #fff; }
 .tr-never li { position: relative; padding-left: 34px; }
 .tr-never li::before { content: "\274C"; position: absolute; left: 0; font-size: 16px; }
-.tr-rule { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 22px 0 4px; }
-.tr-card .tr-body .tr-rule p { margin: 0; padding: 16px 18px; border-radius: 10px; background: #fff; border: 2px solid #2D6A4F; font-weight: 600; }
-.tr-card .tr-body .tr-rule p.no { border-color: #A32020; }
-.tr-rule strong { display: block; margin-bottom: 4px; font-size: 20px; color: #2D6A4F; }
-.tr-rule .no strong { color: #A32020; }
-@media (max-width: 600px) { .tr-rule { grid-template-columns: 1fr; } }
+.tr-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 22px 0 4px; }
+.tr-card .tr-body .tr-dos p { margin: 0; padding: 16px 18px; border-radius: 10px; background: #fff; border: 2px solid #2D6A4F; font-weight: 600; }
+.tr-card .tr-body .tr-dos p.no { border-color: #A32020; }
+.tr-dos strong { display: block; margin-bottom: 4px; font-size: 20px; color: #2D6A4F; }
+.tr-dos .no strong { color: #A32020; }
+@media (max-width: 600px) { .tr-dos { grid-template-columns: 1fr; } }
 .tr-meme { display: grid; grid-template-columns: 1fr 1fr; max-width: 520px; margin: 22px auto 4px; border: 3px solid #161616; background: #fff; }
 .tr-meme img { display: block; width: 100%; height: auto; }
 .tr-card .tr-body .tr-meme p { display: flex; align-items: center; justify-content: center; margin: 0; padding: 14px; text-align: center; font-size: 23px; font-weight: 700; line-height: 1.25; }
