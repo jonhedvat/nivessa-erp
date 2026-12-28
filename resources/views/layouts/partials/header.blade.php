@@ -90,7 +90,7 @@
               <!-- The user image in the menu -->
               <li class="user-header">
                 @if(!empty(Session::get('business.logo')))
-                  <img src="{{ asset( 'uploads/business_logos/' . Session::get('business.logo') ) }}" alt="Logo">
+                  <img src="{{ asset( 'uploads/business_logos/' . Session::get('business.logo') ) }}" alt="Logo" style="object-fit:contain;border:0;border-radius:0">
                 @endif
                 <p>
                   {{ Auth::User()->first_name }} {{ Auth::User()->last_name }}
