@@ -104,7 +104,7 @@ class EventsController extends Controller
             ['id' => 'link_shared_with_host',    'label' => 'Share the playback link with the person hosting.',                             'due' => 1],
             ['id' => 'link_confirmed_working',   'label' => 'Host tests the playback link at least 1 hour before the event.',                'due' => 0],
             ['id' => 'host_stage_announcement',  'label' => 'Host announces on stage what we have available to order and pick up — all preorders are ready on street date at 10 AM, pickup only (no shipping).', 'due' => 0],
-            ['id' => 'host_announce_used_sale',  'label' => 'Host announces 15% off all used products to drive more sales.',                  'due' => 0],
+            ['id' => 'host_announce_used_sale',  'label' => 'Host announces 20% off all used products to drive more sales.',                  'due' => 0],
         ];
     }
 
