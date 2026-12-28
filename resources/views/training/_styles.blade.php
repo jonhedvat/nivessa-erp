@@ -82,6 +82,11 @@ body .tr .tr-card h2 { font-size: 25px; margin-bottom: 16px; }
 .tr-card .tr-body ul.tr-never { list-style: none; padding-left: 0; }
 .tr-never li { position: relative; padding-left: 34px; }
 .tr-never li::before { content: "\274C"; position: absolute; left: 0; font-size: 16px; }
+.tr-meme { display: grid; grid-template-columns: 1fr 1fr; max-width: 520px; margin: 22px auto 4px; border: 3px solid #161616; background: #fff; }
+.tr-meme img { display: block; width: 100%; height: auto; }
+.tr-card .tr-body .tr-meme p { display: flex; align-items: center; justify-content: center; margin: 0; padding: 14px; text-align: center; font-size: 23px; font-weight: 700; line-height: 1.25; }
+.tr-meme img:nth-of-type(2), .tr-meme p:nth-of-type(2) { border-top: 3px solid #161616; }
+@media (max-width: 600px) { .tr-card .tr-body .tr-meme p { font-size: 17px; padding: 10px; } }
 .tr-hint { font-size: 15px; margin-bottom: 14px; }
 .tr .tr-opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; text-align: left; background: #fff; border: 2px solid var(--tan); border-radius: 12px; padding: 13px 18px; margin-bottom: 10px; font-size: 16px; font-weight: 500; line-height: 1.45; color: var(--brown); cursor: pointer; }
 .tr .tr-opt:hover:not([disabled]) { border-color: var(--brown); }
