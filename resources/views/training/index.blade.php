@@ -32,7 +32,7 @@
         <section class="tr-track">
             <div class="tr-in">
                 <div class="tr-side">
-                    <img class="tr-photo" src="{{ asset('img/training/' . $key . '.webp') }}" alt="" loading="lazy">
+                    <img class="tr-photo" src="{{ asset('img/training/' . $key . '.webp') . '?v=2' }}" alt="" loading="lazy">
                     <h2><span class="tr-mark">{{ $track['title'] }}</span></h2>
                     <p>{{ $track['note'] }}</p>
                     <span class="tr-count">{{ $track['done'] }} of {{ count($track['modules']) }} done</span>
