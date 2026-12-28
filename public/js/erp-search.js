@@ -226,10 +226,19 @@
         drop.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 20) + 'px';
     }
     function close() { seq++; clearTimeout(timer); drop.classList.remove('open'); ghost.innerHTML = ''; }
+    // Every finished search is saved: u is what they opened, '' when they left
+    // without picking anything. Half-typed words are not sent.
+    var saved = '', longest = '';
+    function save(q, u) {
+        q = q.trim();
+        if (q.length < 2 || (!u && q === saved)) { return; }
+        saved = q; longest = '';
+        post(cfg.pickUrl, { q: q, u: u }).catch(function () {});
+    }
     function go(r, how) {
         var q = input.value.trim();
+        save(q, r.ask ? 'ask' : r.u);
         if (r.ask) { close(); input.value = ''; window.ErpHelpAsk(r.ask); return; }
-        if (r.page && q) { post(cfg.pickUrl, { q: q, u: r.page.u }).catch(function () {}); }
         if (how !== 'browser') { window.location.href = r.u; }
     }
     function move(n) {
@@ -241,14 +250,19 @@
         });
         paintGhost();
     }
-    input.addEventListener('input', build);
+    input.addEventListener('input', function () {
+        var v = input.value.trim();
+        if (!v) { save(longest, ''); longest = ''; saved = ''; } else if (v.length > longest.length) { longest = v; }
+        build();
+    });
+    window.addEventListener('pagehide', function () { save(input.value, ''); });
     input.addEventListener('focus', build);
-    input.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== input) { close(); } }, 120); });
+    input.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== input) { save(input.value, ''); close(); } }, 120); });
     input.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
         else if (e.key === 'Enter') { e.preventDefault(); if (rows[active] && input.value.trim()) { go(rows[active]); } }
-        else if (e.key === 'Escape') { input.value = ''; close(); input.blur(); }
+        else if (e.key === 'Escape') { save(input.value, ''); input.value = ''; longest = ''; close(); input.blur(); }
         else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'ArrowRight' && input.selectionStart === input.value.length)) {
             var rest = completion();
             if (rest) { e.preventDefault(); input.value = rows[active].page.t; build(); }

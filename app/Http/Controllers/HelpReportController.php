@@ -95,6 +95,70 @@ class HelpReportController extends Controller
         ));
     }
 
+    // "Search ERP" box: what people type and whether they opened anything.
+    // Reads the lines ErpSearchController::saveSearch writes.
+    public function erpSearches(Request $request)
+    {
+        if (!$this->businessUtil->is_admin(auth()->user())) {
+            abort(403, 'This report is admin-only.');
+        }
+        $period = (string) $request->input('period', 'last_30');
+        [$start, $end] = $this->resolveWindow($period);
+
+        $rows = [];
+        $last = [];
+        for ($m = $start->copy()->startOfMonth(); $m->lte($end); $m->addMonth()) {
+            $file = storage_path('app/erp-search-log/' . $m->format('Y-m') . '.jsonl');
+            foreach (is_file($file) ? file($file) : [] as $line) {
+                $r = json_decode($line, true);
+                if (!is_array($r) || !isset($r['t'], $r['q'], $r['u']) || $r['t'] < $start->toDateTimeString() || $r['t'] > $end->toDateTimeString()) {
+                    continue;
+                }
+                // Left the box, then came back within 10 minutes to the same
+                // search: count it once.
+                $key = ($r['by'] ?? '') . '|' . $r['q'];
+                if (isset($last[$key]) && $rows[$last[$key]]['u'] === '' && strtotime($r['t']) - strtotime($rows[$last[$key]]['t']) < 600) {
+                    unset($rows[$last[$key]]);
+                }
+                $rows[] = $r;
+                $last[$key] = array_key_last($rows);
+            }
+        }
+
+        $names = ['ask' => 'Ask the ERP', '/stock-lookup' => 'Do we have it?', '/contacts' => 'Customer lookup', '/website-orders/all' => 'Website order lookup'];
+        $names += array_column(\App\Utils\ErpSearchIndex::pagesFor(auth()->id()), 't', 'u');
+
+        $searches = [];
+        foreach ($rows as $r) {
+            $q = $r['q'];
+            $s = $searches[$q] ?? ['q' => $q, 'times' => 0, 'people' => [], 'nothing' => 0, 'opened' => [], 'last' => ''];
+            $s['times']++;
+            $s['people'][$r['by'] ?? 0] = true;
+            $s['last'] = max($s['last'], $r['t']);
+            if ($r['u'] === '') {
+                $s['nothing']++;
+            } else {
+                $name = $names[$r['u']] ?? $r['u'];
+                $s['opened'][$name] = ($s['opened'][$name] ?? 0) + 1;
+            }
+            $searches[$q] = $s;
+        }
+        $top = collect($searches)->sort(function ($a, $b) {
+            return [$b['times'], $b['last']] <=> [$a['times'], $a['last']];
+        });
+        $nothing = $top->where('nothing', '>', 0)->sort(function ($a, $b) {
+            return [$b['nothing'], $b['last']] <=> [$a['nothing'], $a['last']];
+        })->take(100);
+
+        return view('report.erp_searches')->with([
+            'period' => $period, 'start' => $start, 'end' => $end,
+            'total' => count($rows),
+            'people' => count(array_unique(array_column($rows, 'by'))),
+            'nothing_total' => count(array_filter($rows, function ($r) { return $r['u'] === ''; })),
+            'top' => $top->take(100), 'nothing' => $nothing,
+        ]);
+    }
+
     protected function resolveWindow(string $period): array
     {
         $now = \Carbon::now();

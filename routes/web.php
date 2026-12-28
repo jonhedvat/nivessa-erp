@@ -321,6 +321,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/help', 'HelpController@index')->name('help.index');
     Route::get('/help/{slug}', 'HelpController@show')->name('help.show')->where('slug', '[a-z0-9\\-]+');
     Route::get('/reports/help-searches', 'HelpReportController@index')->name('reports.help-searches');
+    Route::get('/reports/erp-searches', 'HelpReportController@erpSearches')->name('reports.erp-searches');
 
     // POS Requests — product searches at the register that returned nothing.
     Route::get('/reports/pos-requests', 'PosSearchRequestController@index')->name('reports.pos-requests');

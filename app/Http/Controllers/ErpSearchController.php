@@ -7,7 +7,7 @@ use GuzzleHttp\Client;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
-// "Search ERP" box: remembers which page people pick, and asks the AI for a
+// "Search ERP" box: saves what people search and which page they pick, and asks the AI for a
 // guess when the words typed don't match any page well.
 class ErpSearchController extends Controller
 {
@@ -19,7 +19,38 @@ class ErpSearchController extends Controller
         if (mb_strlen($q) >= 2 && mb_strlen($q) <= 80 && in_array($path, $known, true)) {
             ErpSearchIndex::recordPick($q, $path);
         }
+        $this->saveSearch($q, $path);
         return response()->json(['ok' => true]);
+    }
+
+    // One line per search in storage/app/erp-search-log/YYYY-MM.jsonl:
+    // t time, by user id, q words typed, u page opened ('' = picked nothing,
+    // 'ask' = asked the ERP). Phone numbers and emails are not kept.
+    private function saveSearch($q, $path)
+    {
+        try {
+            $q = mb_substr($q, 0, 120);
+            if (mb_strlen($q) < 2) {
+                return;
+            }
+            if (strpos($q, '@') !== false) {
+                $q = '(email)';
+            } elseif (preg_match('/^1?\d{10}$/', preg_replace('/[\s().+\-]/', '', $q))) {
+                $q = '(phone)';
+            }
+            // Lookup links carry the typed words after the "?"; keep just the page.
+            if (preg_match('/[?&](q|search)=/', $path)) {
+                $path = strtok($path, '?');
+            }
+            $dir = storage_path('app/erp-search-log');
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            $line = json_encode(['t' => date('Y-m-d H:i:s'), 'by' => auth()->id(), 'q' => $q, 'u' => mb_substr($path, 0, 120)], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            @file_put_contents($dir . '/' . date('Y-m') . '.jsonl', $line . "\n", FILE_APPEND | LOCK_EX);
+        } catch (\Throwable $e) {
+            // Never get in the way of the search itself.
+        }
     }
 
     public function guess(Request $request)
