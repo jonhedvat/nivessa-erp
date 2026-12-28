@@ -9,6 +9,9 @@ namespace App\Training;
  *   order  - tap the steps in order ('q', 'items' written in the RIGHT order, 'why')
  *   sort   - put each item in one of two groups ('q', 'buckets', 'items' = [text, bucket], 'why')
  *
+ * 'managers' => true on a module means only managers can see it
+ * (TrainingController::isManager).
+ *
  * To change a lesson or question, edit it here. Keep the slug the same, because
  * finished modules are saved by slug. Facts come from App\Help\Catalog; if a
  * rule changes there, change it here too.
@@ -279,7 +282,7 @@ class Modules
             ],
             // ---------------------------------------------------- lead
             [
-                'slug' => 'leading-the-team', 'track' => 'lead', 'minutes' => 6,
+                'slug' => 'leading-the-team', 'track' => 'lead', 'minutes' => 6, 'managers' => true,
                 'title' => 'Leading the team',
                 'summary' => 'Setting the tone, giving feedback and training people well.',
                 'guides' => ['store-manager-handbook'],
@@ -300,7 +303,7 @@ class Modules
                 'summary' => 'Cash, coverage, the floor, and what to tell Jon and Sarah.',
                 'guides' => ['store-manager-handbook', 'weekly-manager-report', 'hosting-events', 'floor-lead-checklist', 'computer-or-printer-issues'],
                 'steps' => [
-                    ['type' => 'lesson', 'title' => 'Check every shift', 'html' => '<ul><li>Every sale is in the ERP and on Clover, and the amounts match.</li><li>No discounts that Jon did not approve.</li><li>Every buy has the seller\'s contact info and used the <a href="/buy-from-customer" target="_blank">buy form</a>.</li><li>Every register is closed and balances. If it does not, find out why the same day.</li><li>The floor is clean, full and in order.</li></ul><img class="tr-shot" src="/img/training/key-into-clover.webp" alt="The amount that should match on Clover"><p>The amount in the yellow box should match Clover on every sale.</p>'],
+                    ['type' => 'lesson', 'title' => 'Check every shift', 'html' => '<ul><li>Every sale is in the ERP and on Clover, and the amounts match.</li><li>No discounts that Jon did not approve.</li><li>Every buy has the seller\'s contact info and used the <a href="/buy-from-customer" target="_blank">buy form</a>.</li><li>Every register is closed and balances. If it does not, please find out why the same day.</li><li>The floor is clean, full and in order.</li></ul><img class="tr-shot" src="/img/training/key-into-clover.webp" alt="The amount that should match on Clover"><p>The amount in the yellow box should match Clover on every sale.</p>'],
                     ['type' => 'choice', 'q' => 'The drawer is $40 short at close. When do you look into it?', 'options' => ['Tomorrow morning', 'The same day', 'At the end of the week'], 'answer' => 1, 'why' => 'It is much easier to find while people still remember the shift.'],
                     ['type' => 'lesson', 'title' => 'Change runs', 'html' => '<p>When the drawer is low on small bills, take <strong>$100 from the drawer</strong> to the bank. On the <a href="/pos/create" target="_blank">POS</a> menu, open <strong>Change run</strong> and tap both buttons: once when you take the money, and once when the change is back in the drawer.</p><p>Never take the $100 from the safe.</p><img class="tr-shot" src="/img/training/change-run.webp" alt="The register menu: 1 the menu button, 2 Change run">'],
                     ['type' => 'choice', 'q' => 'You came back with change but forgot the second button. What happens?', 'options' => ['Nothing', 'The drawer looks $100 short until it is logged', 'The register locks'], 'answer' => 1, 'why' => 'Always tap both buttons so the money going out and coming back is recorded.'],

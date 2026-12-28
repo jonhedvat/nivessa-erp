@@ -71,13 +71,39 @@ class TrainingController extends Controller
         return in_array(strtolower(trim((string) $user->first_name)), ['nick', 'hudson', 'luis'], true);
     }
 
+    /**
+     * Who gets modules marked 'managers' (Sarah 2026-12-28): Admins, the two
+     * store managers, and Manolo, who is assistant when Luis is out.
+     */
+    public static function isManager($user)
+    {
+        static $admins = null;
+        if ($admins === null) {
+            $admins = DB::table('model_has_roles')
+                ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                ->where('roles.name', 'Admin#' . (int) session('user.business_id'))
+                ->pluck('model_has_roles.model_id')->map(function ($id) { return (int) $id; })->all();
+        }
+
+        return in_array((int) $user->id, $admins, true)
+            || in_array(strtolower(trim((string) $user->first_name)), ['luis', 'zak', 'zakary', 'manolo'], true);
+    }
+
+    /** Stop anyone else from opening or finishing a managers-only module. */
+    private static function guardManagers(array $module)
+    {
+        abort_if(!empty($module['managers']) && !self::isManager(auth()->user()), 403, 'This training is for managers.');
+    }
+
     /** The modules this person has to do. */
     private static function modulesFor($user, $choices = null)
     {
         $ships = self::doesShipping($user, $choices);
 
-        return array_values(array_filter(Modules::all(), function ($m) use ($ships) {
-            return $ships || $m['track'] !== 'shipping';
+        $manages = self::isManager($user);
+
+        return array_values(array_filter(Modules::all(), function ($m) use ($ships, $manages) {
+            return ($ships || $m['track'] !== 'shipping') && ($manages || empty($m['managers']));
         }));
     }
 
@@ -152,6 +178,7 @@ class TrainingController extends Controller
     {
         $module = Modules::find($slug);
         abort_if(!$module, 404);
+        self::guardManagers($module);
 
         $guides = [];
         foreach ($module['guides'] as $g) {
@@ -186,6 +213,7 @@ class TrainingController extends Controller
     {
         $module = Modules::find($slug);
         abort_if(!$module, 404);
+        self::guardManagers($module);
 
         $answers = $request->input('answers');
         $questions = Modules::questions($module);
