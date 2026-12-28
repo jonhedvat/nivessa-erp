@@ -90,6 +90,9 @@ body .tr .tr-card h2 { font-size: 25px; margin-bottom: 16px; }
 .tr-meme img:nth-of-type(2), .tr-meme p:nth-of-type(2) { border-top: 3px solid #161616; }
 @media (max-width: 600px) { .tr-card .tr-body .tr-meme p { font-size: 17px; padding: 10px; } }
 .tr .tr-top .tr-rule { color: #fff; font-size: 15px; margin: 12px 0 0; }
+.tr-ships { display: flex; align-items: center; gap: 7px; margin: 0; font-weight: 600; white-space: nowrap; }
+.tr-ships input { margin: 0; width: 17px; height: 17px; }
+.tr-say a.tr-link { color: inherit !important; }
 .tr-after { margin-top: 18px; }
 .tr-hint { font-size: 15px; margin-bottom: 14px; }
 .tr .tr-opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; text-align: left; background: #fff; border: 2px solid var(--tan); border-radius: 12px; padding: 13px 18px; margin-bottom: 10px; font-size: 16px; font-weight: 500; line-height: 1.45; color: var(--brown); cursor: pointer; }

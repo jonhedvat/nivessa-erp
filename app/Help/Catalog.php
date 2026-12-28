@@ -482,19 +482,18 @@ HTML,
                 'summary' => 'Pull, label, pack, and mark a Discogs order shipped.',
                 'page_keys' => ['shipping', 'discogs'],
                 'body_html' => <<<'HTML'
-<p>Most online orders come from Discogs, and Pico is the shipping HQ. Speed matters — orders left to sit produce unhappy customers and chargebacks.</p>
+<p>Most online orders come from Discogs, and most shipping goes out of Hollywood. Speed matters — orders left to sit produce unhappy customers and chargebacks.</p>
 
 <h3>Step 1: Pull the Order</h3>
 <ol>
     <li>Go to <strong>discogs.com</strong> &rarr; Orders.</li>
     <li>Filter to <strong>Payment Received</strong> (NOT "Invoice Received" — that means they haven't paid yet).</li>
     <li>Click an order. Note the location code (e.g. <code>A3</code>, <code>UZ1</code>, <code>BD3</code>) — this is the Kallax to find it in.</li>
-    <li>If the location starts with <strong>HW</strong>, the item is at Hollywood. Post in <strong>#shipping</strong> on Slack to the HW puller. Example: <em>"Order #8037290-11888 needs Stevie Wonder – Songs in the Key of Life CD, HW25."</em></li>
     <li>Mark the order <strong>In Progress</strong> and leave an internal note about what's pulled vs. waiting.</li>
 </ol>
 
 <div class="help-tip">
-    <strong>Can't find an item at the listed location?</strong> Check our Discogs storefront for another copy, then the bins. If still missing, ask the other store. Last resort: cancel and refund the order. Don't spend more than ~5 minutes searching for one item — move on and come back.
+    <strong>Can't find an item at the listed location?</strong> Check our Discogs storefront for another copy, then the bins. If still missing, ask the other store. Last resort: cancel and refund the order. If you cannot find it after about 5 minutes, mark it as <strong>Can't find</strong> in <a href="/website-orders" target="_blank">Orders</a> and move on.
 </div>
 
 <h3>Step 2: Make the Label</h3>

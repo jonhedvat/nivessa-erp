@@ -93,6 +93,7 @@
             box.appendChild(ol);
         }
         box.appendChild(el('p', '', s.why));
+        linkUp(box);
         card.appendChild(box);
         if (s.after) { var pic = el('img', 'tr-shot tr-after'); pic.src = s.after; pic.alt = s.after_alt || ''; card.appendChild(pic); }
         next.disabled = false;
@@ -100,10 +101,83 @@
         if (box.scrollIntoView) { box.scrollIntoView({ block: 'nearest' }); }
     }
 
+    // Link the first mention of each tool, page and guide in lessons and answers
+    // (Sarah 2026-12-28: every page needs all its links). Longer names go first.
+    var LINKS = [
+        ['nivessa.com/sell-your-stuff/quote', 'https://nivessa.com/sell-your-stuff/quote'],
+        ['nivessa.com/venues', 'https://nivessa.com/venues'],
+        ['nivessa.com', 'https://nivessa.com'],
+        ['567-459-9663', 'tel:+15674599663'],
+        ['#incident-log', 'https://nivessarecords.slack.com/archives/C090RGL1K5F'],
+        ['#erp-bugs', 'https://nivessarecords.slack.com/app_redirect?channel=erp-bugs'],
+        ['Phone Playbook', '/phone-playbook'],
+        ['Recent Sales Feed', '/pos/recent-feed'],
+        ['Opening Checklist', '/opening-checklist'],
+        ['Closing Checklist', '/closing-checklist'],
+        ['In Store Orders', '/in-store-orders'],
+        ['Buy from Customer', '/buy-from-customer'],
+        ['buy form', '/buy-from-customer'],
+        ['My Earnings', '/my-earnings'],
+        ['sales commission', '/help/earning-at-nivessa'],
+        ['daily sales goal', '/help/earning-at-nivessa'],
+        ['rewards program', 'https://nivessa.com/loyalty'],
+        ['sticker price', '/help/pricing-in-store'],
+        ['Products', '/products'],
+        ['Purchases', '/purchases'],
+        ['Whatnot', '/help/whatnot-orders'],
+        ['ShipStation', 'https://ship.shipstation.com'],
+        ['PirateShip', 'https://ship.pirateship.com'],
+        ['Discogs', 'https://www.discogs.com'],
+        ['eBay', 'https://www.ebay.com'],
+        ['Sling', 'https://app.getsling.com'],
+        ['Slack', 'https://app.slack.com/client'],
+        ['Quo', 'https://my.quo.com'],
+        ['Alliance', 'https://webami.aent.com'],
+        ['AMS', 'https://www.allmediasupply.com'],
+        ['consignment', '/help/consignment'],
+        ['Zelle', '/help/zelle-venmo-at-register'],
+        ['gift card', '/help/gift-cards'],
+        ['Store credit', '/help/store-credit'],
+        ['store credit', '/help/store-credit'],
+        ['sick leave', '/help/sick-leave-and-benefits'],
+        ['time off', '/help/shifts-and-sling'],
+        ['shift notes', '/help/shift-notes'],
+        ['Restroom', '/help/filming-food-trucks-restroom'],
+        ['Refunds', '/help/customer-service-basics'],
+        ['refund', '/help/customer-service-basics'],
+        ['Mold', '/help/buy-collection-from-customer'],
+        ['Section signs', '/help/floor-lead-checklist'],
+        ['new hire', '/training/team'],
+        ['same standard', '/help/store-manager-handbook'],
+        ['better sellers', '/help/floor-sales-lead']
+    ];
+    function linkUp(box) {
+        var used = [];
+        box.querySelectorAll('a').forEach(function (a) { used.push(a.getAttribute('href'), a.textContent.trim().toLowerCase()); });
+        LINKS.forEach(function (l) {
+            if (used.indexOf(l[1]) > -1 || used.indexOf(l[0].toLowerCase()) > -1) { return; }
+            var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), t;
+            while ((t = walk.nextNode())) {
+                if (t.parentNode.closest('a, .tr-meme')) { continue; }
+                var at = t.data.indexOf(l[0]), end = at + l[0].length;
+                if (at < 0 || /[\w.\/]/.test(t.data.charAt(at - 1)) || /[a-z0-9]/i.test(t.data.charAt(end).replace('s', ''))) { continue; }
+                var hit = t.splitText(at);
+                hit.splitText(l[0].length);
+                var a = el('a', 'tr-link', l[0]);
+                a.href = l[1];
+                if (l[1].indexOf('tel:') !== 0) { a.target = '_blank'; a.rel = 'noopener'; }
+                hit.parentNode.replaceChild(a, hit);
+                used.push(l[1], l[0].toLowerCase());
+                break;
+            }
+        });
+    }
+
     var draw = {
         lesson: function (s) {
             var body = el('div', 'tr-body');
             body.innerHTML = s.html; // written by us in App\Training\Modules
+            linkUp(body);
             card.appendChild(body);
         },
         choice: function (s, given) {

@@ -49,15 +49,61 @@ class TrainingController extends Controller
             || EmployeeChecklistController::isFatteen());
     }
 
+    /**
+     * Who does the shipping training (Sarah 2026-12-28): Nick, Hudson and Luis,
+     * plus anyone switched on from the team page. {user id: true/false}.
+     */
+    private static function shippingChoices()
+    {
+        $path = 'training-progress/' . (int) session('user.business_id') . '-shipping.json';
+        $data = Storage::exists($path) ? json_decode(Storage::get($path), true) : [];
+
+        return is_array($data) ? $data : [];
+    }
+
+    public static function doesShipping($user, $choices = null)
+    {
+        $choices = $choices === null ? self::shippingChoices() : $choices;
+        if (isset($choices[$user->id])) {
+            return (bool) $choices[$user->id];
+        }
+
+        return in_array(strtolower(trim((string) $user->first_name)), ['nick', 'hudson', 'luis'], true);
+    }
+
+    /** The modules this person has to do. */
+    private static function modulesFor($user, $choices = null)
+    {
+        $ships = self::doesShipping($user, $choices);
+
+        return array_values(array_filter(Modules::all(), function ($m) use ($ships) {
+            return $ships || $m['track'] !== 'shipping';
+        }));
+    }
+
+    /** Team page: switch the shipping training on or off for one person. */
+    public function setShipping(Request $request, $id)
+    {
+        abort_unless(self::canSeeTeam(), 403, 'Unauthorized action.');
+        $exists = DB::table('users')->where('business_id', session('user.business_id'))->where('id', (int) $id)->exists();
+        abort_unless($exists, 404);
+
+        $choices = self::shippingChoices();
+        $choices[(int) $id] = (bool) $request->input('on');
+        Storage::put('training-progress/' . (int) session('user.business_id') . '-shipping.json', json_encode($choices));
+
+        return response()->json(['ok' => true]);
+    }
+
     private static function shortDate($value)
     {
         return $value ? Carbon::parse($value)->format('m/d/y') : '';
     }
 
     /** All the modules together, to the nearest half hour. */
-    private static function howLong()
+    private static function howLong(array $modules)
     {
-        $halves = max(1, (int) round(array_sum(array_column(Modules::all(), 'minutes')) / 30));
+        $halves = max(1, (int) round(array_sum(array_column($modules, 'minutes')) / 30));
 
         return $halves === 1 ? '30 minutes' : ($halves === 2 ? '1 hour' : ($halves / 2) . ' hours');
     }
@@ -65,6 +111,8 @@ class TrainingController extends Controller
     public function index()
     {
         $progress = self::progressFor(auth()->id());
+        $mine = self::modulesFor(auth()->user());
+        $mySlugs = array_column($mine, 'slug');
         $tracks = [];
         $done = 0;
         $total = 0;
@@ -72,26 +120,31 @@ class TrainingController extends Controller
         foreach (Modules::TRACKS as $key => $label) {
             $tracks[$key] = ['title' => $label[0], 'note' => $label[1], 'modules' => [], 'done' => 0];
         }
+        $canTeam = self::canSeeTeam();
         foreach (Modules::all() as $m) {
+            $isMine = in_array($m['slug'], $mySlugs, true);
+            if (!$isMine && !$canTeam) {
+                continue; // managers still see it, so they can read it
+            }
             $p = $progress[$m['slug']] ?? null;
-            $total++;
+            $total += $isMine ? 1 : 0;
             if ($p) {
-                $done++;
+                $done += $isMine ? 1 : 0;
                 $tracks[$m['track']]['done']++;
-            } elseif (!$next) {
+            } elseif (!$next && $isMine) {
                 $next = $m;
             }
             $tracks[$m['track']]['modules'][] = $m + ['result' => $p, 'finished' => self::shortDate($p['completed_at'] ?? null)];
         }
 
         return view('training.index', [
-            'tracks'  => $tracks,
+            'tracks'  => array_filter($tracks, function ($t) { return count($t['modules']) > 0; }),
             'done'    => $done,
             'total'   => $total,
             'next'    => $next,
-            'hours'   => self::howLong(),
+            'hours'   => self::howLong($mine),
             'guides'  => Catalog::bySection(),
-            'canTeam' => self::canSeeTeam(),
+            'canTeam' => $canTeam,
         ]);
     }
 
@@ -113,7 +166,7 @@ class TrainingController extends Controller
 
         $progress = self::progressFor(auth()->id());
         $next = null;
-        foreach (Modules::all() as $m) {
+        foreach (self::modulesFor(auth()->user()) as $m) {
             if ($m['slug'] !== $slug && !isset($progress[$m['slug']])) {
                 $next = $m;
                 break;
@@ -172,7 +225,7 @@ class TrainingController extends Controller
     {
         abort_unless(self::canSeeTeam(), 403, 'Unauthorized action.');
 
-        $modules = Modules::all();
+        $choices = self::shippingChoices();
         $users = DB::table('users')
             ->where('business_id', session('user.business_id'))
             ->where('allow_login', 1)
@@ -193,6 +246,7 @@ class TrainingController extends Controller
             foreach (Modules::TRACKS as $key => $label) {
                 $byTrack[$key] = ['done' => 0, 'total' => 0, 'left' => [], 'grades' => []];
             }
+            $modules = self::modulesFor($u, $choices);
             foreach ($modules as $m) {
                 $byTrack[$m['track']]['total']++;
                 if (isset($p[$m['slug']])) {
@@ -209,6 +263,9 @@ class TrainingController extends Controller
                 }
             }
             $rows[] = [
+                'id'     => $u->id,
+                'ships'  => self::doesShipping($u, $choices),
+                'total'  => count($modules),
                 'name'   => trim($u->first_name . ' ' . $u->last_name),
                 'tracks' => $byTrack,
                 'done'   => array_sum(array_column($byTrack, 'done')),
@@ -217,6 +274,6 @@ class TrainingController extends Controller
             ];
         }
 
-        return view('training.team', ['rows' => $rows, 'total' => count($modules)]);
+        return view('training.team', ['rows' => $rows]);
     }
 }
