@@ -80,6 +80,7 @@ body .tr .tr-card h2 { font-size: 25px; margin-bottom: 16px; }
 .tr-card .tr-body a { color: var(--brown) !important; font-weight: 600; text-decoration: underline; text-decoration-color: #D59052; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .tr-card .tr-body .tr-key { background: var(--yellow); border-radius: 10px; padding: 15px 18px; font-size: 18px; font-weight: 600; }
 .tr-card .tr-body ul.tr-never { list-style: none; padding-left: 0; }
+.tr-card .tr-body small { display: block; font-size: 14px; line-height: 1.5; margin-top: 3px; }
 .tr-never li { position: relative; padding-left: 34px; }
 .tr-never li::before { content: "\274C"; position: absolute; left: 0; font-size: 16px; }
 .tr-meme { display: grid; grid-template-columns: 1fr 1fr; max-width: 520px; margin: 22px auto 4px; border: 3px solid #161616; background: #fff; }
