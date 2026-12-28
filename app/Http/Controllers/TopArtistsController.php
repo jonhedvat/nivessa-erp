@@ -21,7 +21,7 @@ class TopArtistsController extends StoreOrDiscogsController
     {
         if (!$this->allowed() && !auth()->user()->can('sell.create')) { abort(403); }
         $business_id = $request->session()->get('user.business_id');
-        $stores = \Cache::remember('top_artists_v1_' . $business_id, now()->addHours(24), function () use ($business_id) {
+        $stores = \Cache::remember('top_artists_v2_' . $business_id, now()->addHours(24), function () use ($business_id) {
             return $this->topByStore($business_id);
         });
 
@@ -53,8 +53,16 @@ class TopArtistsController extends StoreOrDiscogsController
             ->get(['t.location_id', 'p.artist', \DB::raw('SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) as qty')]);
 
         $out = ['Hollywood' => [], 'Pico' => []];
+        $known = [];
+        foreach ($rows as $r) { $known[$this->norm($r->artist)] = true; }
         foreach ($rows as $r) {
             $k = $this->norm($r->artist);
+            // "Jackson, Michael" is the same artist as "Michael Jackson".
+            if (substr_count((string) $r->artist, ',') === 1) {
+                [$last, $first] = explode(',', (string) $r->artist);
+                $flip = $this->norm(trim($first) . ' ' . trim($last));
+                if (isset($known[$flip])) { $k = $flip; }
+            }
             if ((float) $r->qty <= 0 || $k === '' || preg_match('/^(n a|na|none|unknown|various|various artists|va|soundtrack|misc)$/', $k)) { continue; }
             $s = $storeOf[(int) $r->location_id];
             $out[$s][$k]['qty'] = ($out[$s][$k]['qty'] ?? 0) + (float) $r->qty;
