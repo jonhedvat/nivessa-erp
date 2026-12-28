@@ -54,6 +54,14 @@ class TrainingController extends Controller
         return $value ? Carbon::parse($value)->format('m/d/y') : '';
     }
 
+    /** All the modules together, to the nearest half hour. */
+    private static function howLong()
+    {
+        $halves = max(1, (int) round(array_sum(array_column(Modules::all(), 'minutes')) / 30));
+
+        return $halves === 1 ? '30 minutes' : ($halves === 2 ? '1 hour' : ($halves / 2) . ' hours');
+    }
+
     public function index()
     {
         $progress = self::progressFor(auth()->id());
@@ -81,6 +89,7 @@ class TrainingController extends Controller
             'done'    => $done,
             'total'   => $total,
             'next'    => $next,
+            'hours'   => self::howLong(),
             'guides'  => Catalog::bySection(),
             'canTeam' => self::canSeeTeam(),
         ]);
@@ -182,13 +191,16 @@ class TrainingController extends Controller
             $first = 0;
             $asked = 0;
             foreach (Modules::TRACKS as $key => $label) {
-                $byTrack[$key] = ['done' => 0, 'total' => 0, 'left' => []];
+                $byTrack[$key] = ['done' => 0, 'total' => 0, 'left' => [], 'grades' => []];
             }
             foreach ($modules as $m) {
                 $byTrack[$m['track']]['total']++;
                 if (isset($p[$m['slug']])) {
                     $r = $p[$m['slug']];
                     $byTrack[$m['track']]['done']++;
+                    $firstPct = round(100 * $r['first_score'] / max(1, $r['total']));
+                    $lastPct = round(100 * $r['score'] / max(1, $r['total']));
+                    $byTrack[$m['track']]['grades'][] = $m['title'] . ': ' . $firstPct . '%' . ($r['times'] > 1 ? ', retake ' . $lastPct . '%' : '');
                     $first += $r['first_score'];
                     $asked += $r['total'];
                     $last = max($last, $r['last_at']);

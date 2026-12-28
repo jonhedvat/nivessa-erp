@@ -12,6 +12,7 @@
         <div class="tr-bar"><i id="tr-fill" style="width:0"></i></div>
         <span id="tr-count"></span>
     </div>
+    <p class="tr-rule">You are graded on the first answer you tap. You can take it again for a fresh score.@if($result) Your last score: {{ round(100 * $result['score'] / max(1, $result['total'])) }}%.@endif</p>
   </div></div>
   <div class="tr-in tr-one">
 
@@ -81,7 +82,7 @@
 
     // Save the first answer, show the reason, and unlock Next.
     function answered(s, given) {
-        if (!(state.at in state.first)) { state.first[state.at] = given; keep(); }
+        if (!(state.at in state.first)) { state.first[state.at] = given; delete state.part; keep(); }
         var ok = isRight(s, given);
         var box = el('div', 'tr-say ' + (ok ? 'good' : 'bad'));
         box.setAttribute('role', 'status');
@@ -93,6 +94,7 @@
         }
         box.appendChild(el('p', '', s.why));
         card.appendChild(box);
+        if (s.after) { var pic = el('img', 'tr-shot tr-after'); pic.src = s.after; pic.alt = s.after_alt || ''; card.appendChild(pic); }
         next.disabled = false;
         next.focus({ preventScroll: true });
         if (box.scrollIntoView) { box.scrollIntoView({ block: 'nearest' }); }
@@ -124,7 +126,6 @@
             var picked = [], btns = {};
             var order = shuffled(s.items.length);
             if (order.every(function (v, k) { return v === k; })) { order.reverse(); }
-            card.appendChild(el('p', 'tr-hint', 'Tap a step again to undo it.'));
             function paint() {
                 order.forEach(function (i) {
                     var at = picked.indexOf(i);
@@ -141,14 +142,17 @@
                 b.appendChild(el('span', 'tr-num'));
                 b.appendChild(el('span', '', s.items[i]));
                 b.addEventListener('click', function () {
-                    var at = picked.indexOf(i);
-                    if (at > -1) { picked.splice(at, 1); } else { picked.push(i); }
+                    if (picked.indexOf(i) > -1) { return; } // first tap counts
+                    picked.push(i);
+                    b.disabled = true;
+                    state.part = picked.slice(); keep();
                     paint();
                     if (picked.length === s.items.length) { finish(); }
                 });
                 card.appendChild(b);
             });
             if (given) { picked = given.slice(); paint(); finish(); }
+            else if (state.part) { picked = state.part.slice(); picked.forEach(function (i) { btns[i].disabled = true; }); paint(); }
         },
         sort: function (s, given) {
             var picks = s.items.map(function () { return null; }), rows = [];
@@ -163,6 +167,9 @@
                 });
                 answered(s, picks.slice());
             }
+            function lock(i) {
+                rows[i].forEach(function (x, n) { x.classList.toggle('on', n === picks[i]); x.disabled = true; });
+            }
             s.items.forEach(function (it, i) {
                 var row = el('div', 'tr-row'), side = el('div');
                 row.appendChild(el('span', '', it[0]));
@@ -170,8 +177,10 @@
                     var b = button('tr-opt', name);
                     b.setAttribute('aria-label', it[0] + ': ' + name);
                     b.addEventListener('click', function () {
+                        if (picks[i] !== null) { return; } // first tap counts
                         picks[i] = k;
-                        rows[i].forEach(function (x, n) { x.classList.toggle('on', n === k); });
+                        lock(i);
+                        state.part = picks.slice(); keep();
                         if (picks.indexOf(null) === -1) { finish(); }
                     });
                     side.appendChild(b);
@@ -181,6 +190,7 @@
                 card.appendChild(row);
             });
             if (given) { picks = given.slice(); finish(); }
+            else if (state.part) { picks = state.part.slice(); picks.forEach(function (p, i) { if (p !== null) { lock(i); } }); }
         }
     };
 
@@ -194,6 +204,7 @@
         prev.style.visibility = state.at ? 'visible' : 'hidden';
         next.textContent = state.at === STEPS.length - 1 ? 'Finish' : 'Next';
         next.disabled = s.type !== 'lesson';
+        if (s.type !== 'lesson' && !(state.at in state.first)) { card.appendChild(el('p', 'tr-hint', 'Your first tap is your answer.')); }
         document.getElementById('tr-count').textContent = (state.at + 1) + ' of ' + STEPS.length;
         document.getElementById('tr-fill').style.width = (100 * state.at / STEPS.length) + '%';
         if (moveFocus) { h.focus({ preventScroll: true }); window.scrollTo(0, 0); }
@@ -234,14 +245,14 @@
         card.innerHTML = '';
         var end = el('div', 'tr-end');
         var rec = el('img'); rec.src = {!! json_encode(asset('img/training/record.webp')) !!}; rec.alt = ''; end.appendChild(rec);
-        end.appendChild(el('h2', '', d.score === d.total ? 'Perfect, you got them all' : 'Module finished'));
-        end.appendChild(el('div', 'big tr-mark', d.score + ' of ' + d.total));
-        end.appendChild(el('p', '', d.score === d.total ? 'Nice work. This is saved to your training.' : 'Right on the first try. This is saved, and you can go again any time.'));
+        end.appendChild(el('h2', '', d.score === d.total ? 'Perfect, you got them all' : 'Your grade'));
+        end.appendChild(el('div', 'big tr-mark', Math.round(100 * d.score / d.total) + '%'));
+        end.appendChild(el('p', '', d.score + ' of ' + d.total + ' right on the first try. ' + (d.score === d.total ? 'Nice work. This is saved.' : 'This is saved. You can take it again for a fresh score.')));
         var btns = el('div', 'tr-end-btns');
         if (NEXT) {
             var a = el('a', 'tr-btn', 'Next: ' + NEXT.title); a.href = NEXT.url; btns.appendChild(a);
         }
-        var again = button('tr-btn plain', 'Do it again');
+        var again = button('tr-btn plain', 'Take it again');
         again.addEventListener('click', function () { state = { at: 0, first: {} }; keep(); show(true); });
         btns.appendChild(again);
         var home = el('a', 'tr-btn plain', 'All training'); home.href = HOME_URL; btns.appendChild(home);

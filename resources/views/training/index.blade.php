@@ -9,7 +9,7 @@
             <div class="tr-in">
                 <img src="{{ asset('img/nivessa-logo.png') }}" alt="Nivessa">
                 <h1>Learn how we do things at Nivessa</h1>
-                <p>Short lessons with questions, from saying hello to closing the store. Stop any time and pick up where you left off.</p>
+                <p>Short lessons with questions, from saying hello to closing the store. The whole training takes about {{ $hours }}. Stop any time and pick up where you left off.</p>
                 <div class="tr-hero-btns">
                     @if($next)
                         <a class="tr-btn" href="{{ route('training.show', $next['slug']) }}">{{ $done ? 'Next' : 'Start' }}: {{ $next['title'] }}</a>
@@ -43,7 +43,7 @@
                             <strong>{{ $m['title'] }}</strong>
                             <span>{{ $m['summary'] }}</span>
                             @if($m['result'])
-                                <em>✓ Done {{ $m['finished'] }}<br>{{ $m['result']['score'] }} of {{ $m['result']['total'] }} right</em>
+                                <em>✓ Done {{ $m['finished'] }}<br>Grade: {{ round(100 * $m['result']['score'] / max(1, $m['result']['total'])) }}%</em>
                             @else
                                 <em>{{ $m['minutes'] }} minutes</em>
                             @endif

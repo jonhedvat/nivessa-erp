@@ -534,6 +534,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/sell-quotes/{id}/start-buy', 'SellQuoteController@startBuy')->where('id', '[0-9]+');
     Route::get('/nivessa-intelligence', 'NivessaIntelligenceController@index');
     Route::get('/store-or-discogs', 'StoreOrDiscogsController@index');
+    Route::get('/top-artists', 'TopArtistsController@index'); // top 150 per store, linked from Training
     Route::post('/store-or-discogs/check', 'StoreOrDiscogsController@check');
     Route::get('/store-or-discogs/unpriced-buys', 'StoreOrDiscogsController@unpricedBuys');
     Route::post('/store-or-discogs/value', 'StoreOrDiscogsController@value');

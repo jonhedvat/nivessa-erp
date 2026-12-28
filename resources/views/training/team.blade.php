@@ -7,7 +7,7 @@
   <div class="tr-top"><div class="tr-in" style="max-width: 1120px">
     <a class="tr-back tr-link" href="{{ route('training.index') }}">Back to Training</a>
     <h1>Team training</h1>
-    <span>Who has finished what. Tap a count to see what is left. "Right the first time" is their score on the first try.</span>
+    <span>Who has finished what. Tap a count to see each grade and what is left. "First-try grade" is their score the first time they took it.</span>
   </div></div>
   <div class="tr-in" style="padding-top: 26px">
 
@@ -20,7 +20,7 @@
                     @foreach(\App\Training\Modules::TRACKS as $label)
                         <th>{{ $label[0] }}</th>
                     @endforeach
-                    <th>Right the first time</th>
+                    <th>First-try grade</th>
                     <th>Last active</th>
                 </tr>
             </thead>
@@ -31,13 +31,20 @@
                         <td>{{ $r['done'] }} of {{ $total }}</td>
                         @foreach($r['tracks'] as $t)
                             @if(empty($t['left']))
-                                <td class="full">✓ Done</td>
+                                <td class="full"><details><summary>✓ Done</summary>
+                                    @foreach($t['grades'] as $g)
+                                        <div>{{ $g }}</div>
+                                    @endforeach
+                                </details></td>
                             @else
                                 <td>
                                     <details>
                                         <summary>{{ $t['done'] }} of {{ $t['total'] }}</summary>
+                                        @foreach($t['grades'] as $g)
+                                            <div>{{ $g }}</div>
+                                        @endforeach
                                         @foreach($t['left'] as $title)
-                                            <div>{{ $title }}</div>
+                                            <div>{{ $title }}: not done</div>
                                         @endforeach
                                     </details>
                                 </td>

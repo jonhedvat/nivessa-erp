@@ -166,7 +166,7 @@ HTML,
 <h3>Stickering and shelving</h3>
 <ul>
   <li>Place the sticker top-right of the cover. Avoid hype stickers and important cover info.</li>
-  <li>Sealed inventory goes in the New Reissue bins.</li>
+  <li>Sealed inventory goes in the Sealed section for its genre, like Metal - Sealed.</li>
   <li>If the genre on the sticker looks wrong, check Discogs and use your judgment.</li>
 </ul>
 
@@ -867,7 +867,7 @@ HTML,
 
 <h3>When to Send to Discogs Instead of the Floor</h3>
 <ul>
-    <li>If an item is over $70 AND not on our top-150-sold-artists list, list it on Discogs instead of putting it on the floor.</li>
+    <li>If an item is over $70 AND not on our <a href="/top-artists" target="_blank">top 150 selling artists list</a>, list it on Discogs instead of putting it on the floor.</li>
     <li>If it's better-suited online (rare/collector), drop it in the Discogs bin during your shift.</li>
 </ul>
 
@@ -1616,7 +1616,7 @@ HTML,
 <p>Need supplies or upgrades to keep the store right? Tell Jon or Sarah. Do not buy for the store with your own money without approval first.</p>
 
 <h3>New arrivals out fast</h3>
-<p>AMS ships sealed inventory roughly weekly in brown UPS boxes; the order is already in the ERP. Confirm it arrived, mark the purchase <strong>Received</strong> (this updates stock), print 2x1 barcode labels, sticker top-right of the cover, and shelve in the New Reissue bins. New product on the floor fast is money; a box in the back is not.</p>
+<p>AMS ships sealed inventory roughly weekly in brown UPS boxes; the order is already in the ERP. Confirm it arrived, mark the purchase <strong>Received</strong> (this updates stock), print 2x1 barcode labels, sticker top-right of the cover, and shelve in the Sealed section for its genre. New product on the floor fast is money; a box in the back is not.</p>
 
 <h3>Pricing and barcoding</h3>
 <div class="help-must-do">
@@ -1625,7 +1625,7 @@ HTML,
 <p>Pricing method for vinyl / CDs / cassettes: scan into Discogs, pick the exact pressing (label, jacket, country, notes), grade it, and price at <strong>Discogs market price plus half the lowest shipping rate</strong> (lowest shipping ~$5 means add ~$2.50). Cover worse than the media? Knock 5 to 10% off. Non-Discogs items: price off eBay <strong>Sold</strong> listings. On the sticker, always write the <strong>genre and the price</strong> (e.g. "$14 ROCK") so a misplaced record can be put back.</p>
 
 <h3>When it goes to Discogs instead of the floor</h3>
-<p>If an item is over $70 and not on our top-150-sold-artists list, or it is rare / collector-grade, list it on Discogs and place it in the correct Kallax. <strong>Always set the location</strong> in the listing and physically file it there - we have lost hundreds of records to wrong or missing locations. Pico is shipping HQ.</p>
+<p>If an item is over $70 and not on our <a href="/top-artists" target="_blank">top 150 selling artists list</a>, or it is rare / collector-grade, list it on Discogs and place it in the correct Kallax. <strong>Always set the location</strong> in the listing and physically file it there - we have lost hundreds of records to wrong or missing locations. Pico is shipping HQ.</p>
 
 <h3>Shift notes</h3>
 <p>Close every shift with a note in <strong>#shift-notes</strong> on Slack: what got shipped/listed/rung, what is still in progress, supplies low, anything broken, and the in-store sales total. The next person reads it first.</p>
