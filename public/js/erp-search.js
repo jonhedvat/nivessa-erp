@@ -117,6 +117,8 @@
     var cfg = JSON.parse(document.getElementById('erp-search-data').textContent);
     var pages = prepare(cfg.pages), byUrl = {};
     pages.forEach(function (p) { byUrl[p.u] = p; });
+    var artists = {};
+    (cfg.artists || []).forEach(function (a) { artists[a] = 1; });
     var token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     var drop = document.createElement('div');
     drop.id = 'erp-search-drop';
@@ -155,10 +157,12 @@
         }
         var k = kind(q), found = k === 'text' ? search(pages, q) : [];
         var strong = found.length && found[0].score >= 7 && !found[0].missed;
-        var ask = k === 'text' && !strong && q.length >= 4;
+        // An artist we carry whose name looks like a mistyped page ("prince" / "price").
+        var artist = k === 'text' && artists[norm(q)] === 1;
+        var ask = k === 'text' && !strong && !artist && q.length >= 4;
         var guessed = (guesses[q.toLowerCase()] || []).map(function (u) { return byUrl[u]; }).filter(Boolean);
         // One or two words matching no page: most likely an artist or a customer.
-        var named = !found.length && k === 'text' && q.length >= 2 && words(q).length <= 2;
+        var named = artist || (!found.length && k === 'text' && q.length >= 2 && words(q).length <= 2);
         if (named) { rows = lookups(q); }
         guessed.forEach(function (p) { rows.push(pageRow(p, (p.s ? p.s + ' · ' : '') + 'Best guess')); });
         // Weak matches are noise once there is a good one.

@@ -8,8 +8,15 @@
         \Log::warning('ERP search index failed: ' . $e->getMessage());
         $erpSearchPages = [];
     }
+    try {
+        $erpSearchArtists = \App\Utils\ErpSearchIndex::lookalikeArtists($erpSearchPages, $erpSearchUser->business_id);
+    } catch (\Throwable $e) {
+        \Log::warning('ERP search artists failed: ' . $e->getMessage());
+        $erpSearchArtists = [];
+    }
     $erpSearchData = [
         'pages' => $erpSearchPages,
+        'artists' => $erpSearchArtists,
         'pickUrl' => url('/erp-search/pick'),
         'guessUrl' => url('/erp-search/guess'),
         'can' => [

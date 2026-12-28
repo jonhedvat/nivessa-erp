@@ -119,6 +119,87 @@ class ErpSearchIndex
         return $pages;
     }
 
+    // Artists we carry whose name looks like a typo of a page word ("prince" is
+    // one letter from "price"), so the box looks up stock for them first.
+    // Only the look-alikes are sent to the browser. Worked out once a day.
+    public static function lookalikeArtists(array $pages, $businessId)
+    {
+        $vocab = [];
+        foreach ($pages as $p) {
+            foreach (explode(' ', self::plain($p['t'] . ' ' . $p['k'])) as $w) {
+                if ($w !== '') {
+                    $vocab[$w] = true;
+                }
+            }
+        }
+        ksort($vocab);
+        $key = 'erp-search-artists:' . $businessId . ':' . md5(implode(' ', array_keys($vocab)));
+        return Cache::remember($key, 86400, function () use ($vocab, $businessId) {
+            $names = Cache::remember('erp-search-artist-names:' . $businessId, 86400, function () use ($businessId) {
+                return \DB::table('products')->where('business_id', $businessId)->whereNotNull('artist')->where('artist', '!=', '')
+                    ->groupBy('artist')->havingRaw('COUNT(*) >= 3')->pluck('artist')->all();
+            });
+            $byLetter = [];
+            foreach (array_keys($vocab) as $w) {
+                $w = (string) $w; // "2024" comes back as a number
+                if (strlen($w) >= 4) {
+                    $byLetter[$w[0]][] = $w;
+                }
+            }
+            $seen = [];
+            $out = [];
+            foreach ($names as $name) {
+                // "Last, First" is typed "First Last".
+                $parts = explode(',', $name);
+                $name = self::plain(count($parts) === 2 ? $parts[1] . ' ' . $parts[0] : $name);
+                $words = explode(' ', $name);
+                if (count($words) > 3) {
+                    continue;
+                }
+                foreach ($words as $w) {
+                    if (!isset($seen[$w])) {
+                        $seen[$w] = self::looksLikeTypo($w, $byLetter);
+                    }
+                    if ($seen[$w]) {
+                        $out[$name] = true;
+                        break;
+                    }
+                }
+            }
+            return array_map('strval', array_keys($out));
+        });
+    }
+
+    // Same typo distance as near() in erp-search.js. A word that is a page word,
+    // or the start of one, is not a typo.
+    private static function looksLikeTypo($w, array $byLetter)
+    {
+        $len = strlen($w);
+        if ($len < 4) {
+            return false;
+        }
+        $max = $len >= 7 ? 2 : 1;
+        $sorted = count_chars($w, 1);
+        $close = false;
+        foreach ($byLetter[$w[0]] ?? [] as $v) {
+            if (strpos($v, $w) === 0) {
+                return false;
+            }
+            $d = levenshtein($w, $v);
+            if ($d <= $max || ($d === 2 && count_chars($v, 1) == $sorted)) {
+                $close = true;
+            }
+        }
+        return $close;
+    }
+
+    // Same as norm() in erp-search.js.
+    private static function plain($s)
+    {
+        $s = str_replace(["'", '’', '&'], ['', '', ' and '], mb_strtolower((string) $s));
+        return trim(preg_replace('/[^a-z0-9]+/', ' ', $s));
+    }
+
     public static function pagesFor($userId)
     {
         return Cache::get('erp-search-pages:' . $userId, []);
