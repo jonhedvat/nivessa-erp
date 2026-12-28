@@ -1132,6 +1132,8 @@ HTML,
     <strong>Always post a shift note before you leave.</strong> Even on a quiet day. The pattern is what makes it useful.
 </div>
 
+<p><strong>If you counted or ordered inventory, the ERP writes and posts it for you when you clock out:</strong> what you counted, what is not finished, which carts are ready for Jon and what arrived. To add something, use <a href="/shift-notes/end" target="_blank">End Shift</a> before you clock out.</p>
+
 <h3>What to Include</h3>
 <ul>
     <li><strong>What you shipped, listed, or rang up.</strong> Example: "Shipped 5 packages, 20 more remaining — need help."</li>

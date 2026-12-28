@@ -603,6 +603,18 @@ class ReorderController extends Controller
         return response()->json(['ok' => true, 'id' => $order['id']]);
     }
 
+    /** They copied a distributor's list to build the cart: goes in their shift note as ready for Jon. */
+    public function listCopied(Request $request)
+    {
+        [$business_id, , $locationId, $format] = $this->params($request);
+        $supplier = mb_substr(trim((string) $request->input('supplier')), 0, 60);
+        $titles = max(0, min(9999, (int) $request->input('titles')));
+        if ($supplier === '' || !$titles) return response()->json(['ok' => false], 422);
+        \App\Services\InventoryShiftNote::log('list', (int) $business_id, (int) auth()->id(),
+            ['supplier' => $supplier, 'titles' => $titles, 'format' => $format, 'location_id' => $locationId]);
+        return response()->json(['ok' => true]);
+    }
+
     public function deleteOrder(Request $request, string $id)
     {
         [$business_id, , $locationId, $format] = $this->params($request);

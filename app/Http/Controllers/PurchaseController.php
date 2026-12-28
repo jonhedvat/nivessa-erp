@@ -1021,6 +1021,15 @@ class PurchaseController extends Controller
 
             DB::commit();
 
+            // Goes in their shift note as "Arrived" (never throws).
+            if ($transaction->status == 'received' && $before_status != 'received') {
+                $from = DB::table('contacts')->where('id', $transaction->contact_id)->first(['name', 'supplier_business_name']);
+                \App\Services\InventoryShiftNote::log('received', (int) $business_id, (int) auth()->id(), [
+                    'purchase_id' => (int) $transaction->id,
+                    'name' => mb_substr($from ? (trim((string) $from->supplier_business_name) ?: trim((string) $from->name)) : '', 0, 60),
+                ]);
+            }
+
             $output = ['success' => 1,
                             'msg' => __('purchase.purchase_update_success')
                         ];

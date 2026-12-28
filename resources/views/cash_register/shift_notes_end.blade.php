@@ -143,6 +143,9 @@
 				</div>
 				@endif
 			</div>
+			@foreach(\App\Services\InventoryShiftNote::lines($shift_summary['inventory'] ?? null) as $l)
+			<p style="margin: 0 0 8px; font-size: 14px; color: #1F1B16;">{{ str_replace('*', '', $l[1]) }}</p>
+			@endforeach
 			@if(!empty($shift_summary['labels_categories']))
 			<div class="sne-cats-title">Categories labeled</div>
 			@foreach($shift_summary['labels_categories'] as $cat => $cnt)
@@ -164,7 +167,7 @@
 			</div>
 			<div class="sne-field">
 				<label>Notes (optional)</label>
-				<textarea class="sne-textarea" name="note" placeholder="Anything else from your shift"></textarea>
+				<textarea class="sne-textarea" name="note" placeholder="Anything missing, strange or half done"></textarea>
 			</div>
 			<button class="sne-btn" type="submit">Post to #shift-notes</button>
 			<a class="sne-btn-out" href="{{ action('Auth\LoginController@logout') }}">Sign out</a>

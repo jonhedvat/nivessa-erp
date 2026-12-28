@@ -944,6 +944,34 @@ class CashRegisterController extends Controller
         ]);
     }
 
+    /**
+     * Inventory staff who clocked out without posting (Sarah 12/28/26): the
+     * same note End Shift makes, for the hours not in a note yet. Called by
+     * InventoryShiftNote::onClockOut, after the clock-out is saved.
+     */
+    public function postClockOutNote($user, int $business_id, string $store, string $from, string $to): void
+    {
+        $payload = [
+            'register_id' => null,
+            'business_id' => $business_id,
+            'employee' => $this->cashierDisplayName($user),
+            'location' => $store !== '' ? $store : null,
+            'shift_start' => $from,
+            'shift_end' => $to,
+            'summary' => $this->buildShiftSummary($business_id, $user->id, null, $from, $to),
+            'note' => '',
+            'source' => 'clock_out',
+            'created_at' => \Carbon::now()->toDateTimeString(),
+        ];
+        $payload['posted_to_slack'] = $this->postShiftNoteToSlack($payload);
+        $dir = storage_path('app/shift-notes/' . \Carbon::now()->format('Y-m-d'));
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        file_put_contents($dir . '/endshift-' . $user->id . '-' . \Carbon::now()->format('His') . '.json',
+            json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+    }
+
     /** Today 00:00 -> now, in the app timezone. */
     private function defaultShiftWindow(): array
     {
@@ -1237,6 +1265,7 @@ class CashRegisterController extends Controller
 
         return [
             'manager' => $manager,
+            'inventory' => \App\Services\InventoryShiftNote::build((int) $business_id, (int) $user_id, (string) $open_time, (string) $close_time),
             'sales' => round($sales, 2),
             'transactions_count' => $transactions_count,
             'mass_add_count' => $mass_add_count,
@@ -1479,6 +1508,10 @@ class CashRegisterController extends Controller
             $n = $mass + $bought;
             $lines[] = ':memo: Entered *' . $n . ' new item' . ($n == 1 ? '' : 's') . '* in the ERP'
                 . ' (' . implode(' · ', $how) . ')';
+        }
+
+        foreach (\App\Services\InventoryShiftNote::lines($s['inventory'] ?? null) as $l) {
+            $lines[] = ':' . $l[0] . ': ' . $l[1];
         }
 
         if (!empty($s['manager']) && is_array($s['manager'])) {

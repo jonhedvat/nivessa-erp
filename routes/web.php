@@ -1405,6 +1405,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     });
     Route::post('/reports/reorder/import-counts', 'ReorderController@importCounts');
     Route::post('/reports/reorder/ordered', 'ReorderController@markOrdered');
+    Route::post('/reports/reorder/list-copied', 'ReorderController@listCopied');
     Route::post('/reports/reorder/orders/{id}/delete', 'ReorderController@deleteOrder');
     Route::post('/reports/reorder/settings', 'ReorderController@saveSettings');
     Route::get('/reports/inventory-check-assistant/data', 'InventoryCheckController@data');

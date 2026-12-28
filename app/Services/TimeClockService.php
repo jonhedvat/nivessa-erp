@@ -1866,6 +1866,7 @@ class TimeClockService
             'updated_at' => $now,
         ]);
         self::announceClockOut($userId, (int) $open->business_id, $open->location_id);
+        InventoryShiftNote::onClockOut($open, $now);
         try {
             ShippingShiftNotifier::onClock(DB::table('users')->where('id', $userId)->first(['id', 'first_name', 'last_name']), 'out');
         } catch (\Throwable $e) {

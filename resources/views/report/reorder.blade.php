@@ -496,6 +496,8 @@
                 try { document.execCommand('copy'); } catch (err) {}
                 if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
                 this.textContent = 'Copied';
+                // For their shift note: this cart is ready for Jon.
+                if (name !== 'No price found') $.post('/reports/reorder/list-copied', $.extend({ _token: CSRF, supplier: name, titles: L.lines.length }, Q));
             });
             box.appendChild(div);
         });
