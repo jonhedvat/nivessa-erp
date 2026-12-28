@@ -219,8 +219,9 @@ HTML,
 <ol>
   <li>Open <a href="/reports/shelf-count" target="_blank">Shelf Count</a>, pick the type, and start with any red High priority section.</li>
   <li>Check the bins, the walls, the shelves above and the window.</li>
-  <li><strong>Sealed:</strong> scan every copy. Each scan saves by itself. Tap <strong>Save, finish later</strong> for a break. Tap <strong>Finished: remove unscanned</strong> only when the whole section is scanned, because everything not scanned comes out of stock.</li>
+  <li><strong>Sealed:</strong> scan every copy. It counted when you see the title in green. A low buzz means it is not in the ERP and did not count. Tap <strong>Save, finish later</strong> for a break. Tap <strong>Finished: remove unscanned</strong> only when the whole section is scanned, because everything not scanned comes out of stock.</li>
   <li><strong>Used:</strong> go down the list and tap All here, tap None or type how many. Tap <strong>Done</strong> to save.</li>
+  <li><strong>Always record None</strong> when the ERP shows an item that is not here. That is how our true inventory gets updated.</li>
   <li>Fix a wrong section with the <strong>Genre</strong> button. The <a href="/genre-bible" target="_blank">Genre Bible</a> lists where each artist goes.</li>
 </ol>
 <p><img src="/img/training/inv-home.webp" alt="Shelf Count page" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"><br><strong>1</strong> Your store. <strong>2</strong> What to count first. <strong>3</strong> The type of item.</p>
