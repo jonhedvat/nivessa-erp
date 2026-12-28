@@ -66,7 +66,7 @@ HTML,
 </div>
 
 <div class="help-tip">
-    <strong>For reference:</strong> a manager may approve <strong>10% off purchases of $300+</strong>. There are no cash discounts.
+    <strong>For reference:</strong> a manager may approve <strong>10% off purchases of $300+</strong> and the <strong>military discount</strong>. There are no cash discounts.
 </div>
 
 <h3>Returns</h3>
@@ -305,7 +305,7 @@ HTML,
     <li>Open the <strong><a href="/pos/create" target="_blank">POS</a></strong> and start a new sale.</li>
     <li>Ask the customer if they have an account with us. If not, ask if they'd like to join our rewards program — it's <strong>free</strong>.</li>
     <li>Scan or search each item. Confirm the title and price match the sticker.</li>
-    <li><strong>Cashiers do not give discounts — only Jon.</strong> The only standing discount is <strong>10% off orders of $300 or more</strong>, approved by Jon. <strong>No cash discounts, ever.</strong></li>
+    <li><strong>Cashiers do not give discounts — only Jon.</strong> The only standing discounts are <strong>10% off orders of $300 or more</strong>, approved by Jon, and a <strong>military discount</strong>. Ask a manager for the amount. <strong>No cash discounts, ever.</strong></li>
     <li>Make sure the sale is rung up in the <strong>ERP</strong>, then type the total amount into <strong>Clover</strong>. Make sure the Clover transaction goes through — <strong>very important</strong>. Cash sales get recorded in Clover too.</li>
     <li>Hand over the receipt, done.</li>
 </ol>
@@ -1483,7 +1483,7 @@ HTML,
 </ol>
 
 <div class="help-critical">
-    <strong>Discounts and refunds are not the cashier's call.</strong> The only standing discount is <strong>10% off orders of $300 or more</strong>, approved by Jon. No cash discounts, ever. <strong>Refunds go through Jon only</strong>, receipts required, and used products have no returns.
+    <strong>Discounts and refunds are not the cashier's call.</strong> The only standing discounts are <strong>10% off orders of $300 or more</strong>, approved by Jon, and a <strong>military discount</strong>. Ask a manager for the amount. No cash discounts, ever. <strong>Refunds go through Jon only</strong>, receipts required, and used products have no returns.
 </div>
 
 <div class="help-warn">
@@ -1693,7 +1693,7 @@ HTML,
 <div class="help-must-do">
     <ul style="margin-bottom:0;">
         <li><strong>Every sale is in the ERP and on Clover</strong>, tax handled correctly, amounts matching between the two.</li>
-        <li><strong>No unauthorized discounts.</strong> Only 10% off $300+ with Jon's approval. No cash discounts.</li>
+        <li><strong>No unauthorized discounts.</strong> Only 10% off $300+ with Jon's approval, and the military discount. No cash discounts.</li>
         <li><strong>Prices match stickers.</strong> Cashiers are not adjusting prices at the register.</li>
         <li><strong>Buys are accurate</strong> - contact info captured, buy calculator used, condition graded honestly, nothing bought off the books.</li>
         <li><strong>Register closes are clean</strong> and the drawer ties out. A close that does not balance gets found and explained the same day, not left for the morning.</li>
