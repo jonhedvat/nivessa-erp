@@ -59,6 +59,30 @@ HTML,
   <li><strong>Finalize</strong> and send the receipt by phone or email if they want one.</li>
 </ol>
 
+<h3>Bags</h3>
+<p>Ask every customer if they would like a bag <strong>before</strong> you finish the sale. If they ask for one afterwards, it is a <strong>$0.12</strong> charge. The Bag Fee box is already checked, so uncheck it if they do not want a bag.</p>
+
+<h3>Change</h3>
+<ul>
+  <li><strong>No change in the drawer?</strong> Tell the customer before they pay, and ask if they would like a sticker or something small like that instead. Do not round up and give them more money.</li>
+  <li><strong>Customer does not want their change?</strong> Put it in the register. Employees cannot pocket change. Cash drawers must balance, and unexplained overages are recorded.</li>
+</ul>
+
+<h3>Do we have it in stock?</h3>
+<p>Search for it on the register, or type "do we have it" in the ERP search and look it up on <a href="/stock-lookup" target="_blank">Do we have it?</a></p>
+
+<h3>Shipping a purchase from the store</h3>
+<p>Shipping is one price for unlimited items: <strong>$7</strong> in the US, <strong>$15</strong> international.</p>
+<ol>
+  <li>Tap <strong>Add shipping</strong> on the register and enter the $7 or $15.</li>
+  <li>Put the items in a brown paper bag with the customer's address and their phone or email on it.</li>
+  <li>In Hollywood, leave it for Nick on the steps in the back room going upstairs.</li>
+  <li>Text the customer when you get their tracking number.</li>
+</ol>
+
+<h3>Buying something on Discogs for a customer</h3>
+<p>We can buy it on Discogs and send it to their house or the store. Charge <strong>35% to 50% more</strong> than our full cost (item + shipping + tax). Make sure to change the Discogs buying address before you buy.</p>
+
 <h3>Discounts</h3>
 
 <div class="help-critical">
@@ -418,6 +442,12 @@ HTML,
     <li><strong>Pay attention to what they're asking for.</strong> Don't assume their taste. Ask a couple of questions to narrow it down. Know the layout so you can point them to the right bin without making them wait.</li>
     <li><strong>Keep the store inviting.</strong> Music at a reasonable volume, bins organized, walkways clear. No boxes or open stock in customer view.</li>
     <li><strong>Ring quickly and accurately.</strong> Confirm the price matches the sticker, and confirm the transaction went through on Clover before handing the bag over.</li>
+</ul>
+
+<h3>Keep It Professional</h3>
+<ul>
+    <li><strong>No intrusive questions</strong>, like "Are you getting this autographed?" Some people like to stay anonymous.</li>
+    <li><strong>Do not flirt with customers or ask them out.</strong></li>
 </ul>
 
 <h3>Specific Situations</h3>
