@@ -106,6 +106,7 @@
         },
         choice: function (s, given) {
             var btns = {};
+            if (s.img) { var shot = el('img', 'tr-shot'); shot.src = s.img; shot.alt = s.alt || ''; card.appendChild(shot); }
             function mark(pick) {
                 Object.keys(btns).forEach(function (k) { btns[k].disabled = true; });
                 btns[s.answer].classList.add('right');
