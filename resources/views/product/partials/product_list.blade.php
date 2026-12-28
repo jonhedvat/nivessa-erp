@@ -43,6 +43,7 @@
             <th>Secretly</th>
             <th>Matador</th>
             <th>Deejay</th>
+            <th>Amazon</th>
             @endcan
         </tr>
     </thead>

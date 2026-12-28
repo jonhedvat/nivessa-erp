@@ -85,6 +85,9 @@ return [
             'redeye'   => ['url' => 'https://b2b.redeyeworldwide.com', 'label' => 'Redeye', 'notes' => 'Redeye Worldwide — Indie / world / reggae catalog'],
             'monostereo' => ['url' => 'https://newb2b.monostereo1stop.com', 'label' => 'Monostereo', 'notes' => 'Monostereo — distributor'],
             'deejay'   => ['url' => 'https://www.deejay.de', 'label' => 'Deejay', 'notes' => 'Deejay — distributor'],
+            // Retail, not wholesale (Sarah 12/28: "sometimes amazon is cheaper than these distros").
+            // Feed fills once Amazon approves our Amazon Business API application.
+            'amazon'   => ['url' => 'https://business.amazon.com', 'label' => 'Amazon', 'notes' => 'Amazon Business price, new copies'],
             // VP Records removed 2026-07-30 — Nivessa does not order from VP.
             // 'beggars' generic removed 2026-07-30 — Nivessa orders Matador direct (see 'matador').
         ],

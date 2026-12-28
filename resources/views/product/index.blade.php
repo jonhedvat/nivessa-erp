@@ -721,7 +721,8 @@
                         { data: 'dist_redeye', name: 'dist_redeye', orderable: false, searchable: false },
                         { data: 'dist_secretly', name: 'dist_secretly', orderable: false, searchable: false },
                         { data: 'dist_matador', name: 'dist_matador', orderable: false, searchable: false },
-                        { data: 'dist_deejay', name: 'dist_deejay', orderable: false, searchable: false }
+                        { data: 'dist_deejay', name: 'dist_deejay', orderable: false, searchable: false },
+                        { data: 'dist_amazon', name: 'dist_amazon', orderable: false, searchable: false }
                         @endcan
                     ],
                     createdRow: function( row, data, dataIndex ) {

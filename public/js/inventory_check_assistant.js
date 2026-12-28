@@ -1956,6 +1956,7 @@
             deejay: 'Automatic, Sun + Wed (uses saved login)',
             alliance: 'From your Chrome, Sun + Wed (stay logged into WebAMI)',
             monostereo: 'From your Chrome, Sun + Wed (stay logged into Monostereo)',
+            amazon: 'Waiting on Amazon Business approval',
         };
         const serverLogin = { ams: 1, secretly: 1, redeye: 1, deejay: 1 };
         host.innerHTML = '<table class="table table-condensed" style="margin:0;"><thead><tr><th>Supplier</th><th>How it updates</th><th>Prices</th><th>Last updated</th><th></th></tr></thead><tbody>'
