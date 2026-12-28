@@ -110,9 +110,9 @@ HTML,
 
 <h3>Customer pays with a gift card</h3>
 <ol>
-  <li>Ring up the items, then click <strong>More</strong> &rarr; <strong>Other split (advanced)</strong>.<br><img src="/img/help/gift-cards/3-more-other-split.jpg" alt="More menu, Other split (advanced)" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"></li>
-  <li>Change Payment Method to <strong>Gift Card</strong> and type the code from the card. The ERP shows the balance and caps the amount at what's on the card.<br><img src="/img/help/gift-cards/4-pay-gift-card.jpg" alt="Payment with Gift Card selected" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"></li>
-  <li>Click <strong>Finalize Payment</strong>. If the card doesn't cover it all, click Add Payment Row for the rest (cash or card).</li>
+  <li>Ring up the items, then tap <strong>More</strong> &rarr; <strong>Gift Card</strong>.<br><img src="/img/training/gift-pay-1.webp" alt="More menu, Gift Card" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"></li>
+  <li>Type the code from the card and tap <strong>Check</strong>. The ERP shows the balance and takes only what is needed.<br><img src="/img/training/gift-pay-2.webp" alt="Pay with Gift Card popup" style="max-width:100%;border:1px solid #eee;border-radius:8px;margin:8px 0;"></li>
+  <li>If Still Owed is $0, tap <strong>Finish sale</strong>. If not, choose cash or card for the rest and follow the screen.</li>
 </ol>
 
 <h3>Check a card</h3>
@@ -131,7 +131,7 @@ HTML,
 <ol>
   <li>Ring up the items, then tap <strong>More</strong> &rarr; <strong>Zelle</strong> or <strong>Venmo</strong>.</li>
   <li>Have the customer send the exact amount shown (tax is already included). Zelle goes to <strong>732-996-3224</strong>, Venmo to <strong>@nivessa</strong>.</li>
-  <li>Check that the money shows in Nivessa's Zelle or Venmo account. If you can't see the account, ask Sarah or Jon to check. The customer's phone or a screenshot is not proof.</li>
+  <li>Check that the money shows in Nivessa's Zelle or Venmo account. If you can't see the account, ask the store manager or Jon to check. Ask to see the customer's screen too, but the customer's phone or a screenshot is not proof.</li>
   <li>Type the name on the payment, the confirmation number, and who saw it arrive. Then tap <strong>Money received</strong>.</li>
 </ol>
 <p>Don't key anything into Clover. Keep the items at the counter until the money shows.</p>
