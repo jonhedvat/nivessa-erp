@@ -79,6 +79,9 @@ body .tr .tr-card h2 { font-size: 25px; margin-bottom: 16px; }
 .tr-card .tr-body li::marker { font-weight: 700; }
 .tr-card .tr-body a { color: var(--brown) !important; font-weight: 600; text-decoration: underline; text-decoration-color: #D59052; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .tr-card .tr-body .tr-key { background: var(--yellow); border-radius: 10px; padding: 15px 18px; font-size: 18px; font-weight: 600; }
+.tr-card .tr-body ul.tr-never { list-style: none; padding-left: 0; }
+.tr-never li { position: relative; padding-left: 34px; }
+.tr-never li::before { content: "\274C"; position: absolute; left: 0; font-size: 16px; }
 .tr-hint { font-size: 15px; margin-bottom: 14px; }
 .tr .tr-opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; text-align: left; background: #fff; border: 2px solid var(--tan); border-radius: 12px; padding: 13px 18px; margin-bottom: 10px; font-size: 16px; font-weight: 500; line-height: 1.45; color: var(--brown); cursor: pointer; }
 .tr .tr-opt:hover:not([disabled]) { border-color: var(--brown); }
