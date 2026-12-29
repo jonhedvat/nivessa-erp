@@ -604,8 +604,9 @@ a, b, c, d, e</textarea>
         <div class="box-body" style="display: none;">
             <div class="form-group">
                 {{-- Plain how-to, condition included (Sarah, 2026-10-26: "more obvious suggestive text") --}}
-                <div style="margin-bottom: 12px; padding: 12px 14px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; color: #000; font-size: 15px;">
-                    <div style="font-weight: 800; font-size: 17px; margin-bottom: 6px;">One record per line: Discogs number, price, media grade, sleeve grade</div>
+                <details style="margin-bottom: 12px; color: #000; font-size: 15px;">
+                    <summary style="cursor: pointer;"><strong>One record per line:</strong> number, price, media grade, sleeve grade, like <code>1873085 19.99 VG+ G+</code>. Always add the condition. <span style="text-decoration: underline;">How to grade</span></summary>
+                <div style="margin-top: 8px; padding: 12px 14px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; color: #000; font-size: 15px;">
                     <div style="font-family: 'Courier New', monospace; font-size: 18px; font-weight: 700; background: #fff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px;">
                         1873085 &nbsp;19.99 &nbsp;VG+ &nbsp;G+
                     </div>
@@ -623,20 +624,11 @@ a, b, c, d, e</textarea>
                     </table>
                     <div style="margin-top: 8px;">More examples: <code>1873085 19.99 VG+</code> (sleeve not graded), <code>1873085 VG 12</code> (either order works), <code>1873085 8 VG generic</code>, <code>1873085 19.99 NM VG+</code>, <code>1873085 29.99 sealed</code></div>
                 </div>
+                </details>
                 <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
-                <div style="flex: 1 1 420px; min-width: 0;">
-                <textarea
-                    id="bulk_discogs_ids"
-                    class="form-control"
-                    rows="8"
-                    placeholder="Type one per line, like this:&#10;1873085 19.99 VG+ G+&#10;249504 25 NM VG+&#10;366070 12.50 VG generic&#10;https://www.discogs.com/release/1234567 29.99 sealed"
-                    style="font-family: 'Courier New', monospace; font-size: 15px; line-height: 1.6;"></textarea>
-                {{-- Live check of each line before fetching --}}
-                <div id="bulk_discogs_preview" style="margin-top: 8px; font-size: 14px; color: #000;"></div>
-                </div>
-                {{-- Find the release (Sarah, 2026-12-29): search Discogs here, click one, its number goes in the white box. --}}
+                {{-- Find the release (Sarah, 2026-12-29): search Discogs here, then send it to the list on the right. --}}
                 <div id="drf" style="flex: 1 1 420px; min-width: 0; border: 1px solid #d1d5db; border-radius: 8px; padding: 12px; background: #fff; color: #000;">
-                    <label for="drf_q" style="font-weight: 800; font-size: 15px; margin-bottom: 6px;">Don't know the number? Find the release</label>
+                    <label for="drf_q" style="font-weight: 800; font-size: 15px; margin-bottom: 6px;">Find the release</label>
                     <div style="display: flex; flex-wrap: wrap; gap: 6px;">
                         <input type="text" id="drf_q" class="form-control" autocomplete="off" placeholder="Artist and title, catalog number, or barcode" style="flex: 1 1 200px; width: auto; min-width: 0;">
                         <select id="drf_format" class="form-control" aria-label="Format" style="flex: 0 0 auto; width: auto;">
@@ -647,16 +639,20 @@ a, b, c, d, e</textarea>
                         </select>
                         <button type="button" class="btn btn-primary" id="drf_go"><i class="fa fa-search"></i> Search</button>
                     </div>
-                    <div id="drf_status" role="status" style="margin-top: 8px; font-size: 13px;">Click the one that matches your copy. Its number goes in the white box, then type the price and grades.</div>
-                    <div id="drf_results" style="max-height: 380px; overflow-y: auto; margin-top: 6px;"></div>
+                    <div id="drf_status" role="status" style="margin-top: 8px; font-size: 13px;">Search, then press Add to list on the one that matches your copy. Already have the number? Type it in your list.</div>
+                    <div id="drf_results" style="max-height: 460px; overflow-y: auto; margin-top: 6px;"></div>
                 </div>
-                </div>
-                <details style="margin-top: 8px; color: #000; font-size: 13px;">
-                    <summary style="cursor: pointer;">Adding something that is not on Discogs?</summary>
-                    Type a CSV row instead: <code>Product Name,Artist,Category,Subcategory,SKU,Price</code> (leave any field blank, e.g. <code>Some LP,Some Artist,,,,19.99</code>). Wrap fields with commas in double quotes.
-                </details>
-            </div>
-            <div class="form-group">
+                <div style="flex: 1 1 420px; min-width: 0;">
+                <label for="bulk_discogs_ids" style="font-weight: 800; font-size: 15px; margin-bottom: 6px; color: #000;">Your list</label>
+                <textarea
+                    id="bulk_discogs_ids"
+                    class="form-control"
+                    rows="8"
+                    placeholder="Type one per line, like this:&#10;1873085 19.99 VG+ G+&#10;249504 25 NM VG+&#10;366070 12.50 VG generic&#10;https://www.discogs.com/release/1234567 29.99 sealed"
+                    style="font-family: 'Courier New', monospace; font-size: 15px; line-height: 1.6;"></textarea>
+                {{-- Live check of each line before fetching --}}
+                <div id="bulk_discogs_preview" style="margin-top: 8px; font-size: 14px; color: #000;"></div>
+            <div style="margin-top: 12px;">
                 <button type="button" class="btn btn-success" id="fetch_discogs_ids">
                     <i class="fa fa-cloud-download"></i> Fetch from Discogs &amp; Add
                 </button>
@@ -664,6 +660,13 @@ a, b, c, d, e</textarea>
                     <i class="fa fa-eraser"></i> Clear
                 </button>
                 <span class="text-muted" id="discogs_fetch_status" style="margin-left: 15px;"></span>
+            </div>
+                <details style="margin-top: 8px; color: #000; font-size: 13px;">
+                    <summary style="cursor: pointer;">Adding something that is not on Discogs?</summary>
+                    Type a CSV row instead: <code>Product Name,Artist,Category,Subcategory,SKU,Price</code> (leave any field blank, e.g. <code>Some LP,Some Artist,,,,19.99</code>). Wrap fields with commas in double quotes.
+                </details>
+                </div>
+                </div>
             </div>
         </div>
     </div>
@@ -4111,8 +4114,8 @@ a, b, c, d, e</textarea>
         return null;
     }
 
-    // Find the release: search Discogs beside the box, click a result to put
-    // its number on a new line, ready for the price and grades.
+    // Find the release: search Discogs beside the box, Add to list puts
+    // its number on a new line; tapping a grade adds its price and grade too.
     const discogsFoundTitles = {};
     let drfSeq = 0;
     function drfSearch() {
@@ -4127,17 +4130,17 @@ a, b, c, d, e</textarea>
             if (seq !== drfSeq) return;
             const list = j.results || [];
             $('#drf_status').text(j.error ? j.error : (list.length
-                ? `${list.length} found, most common first. Click the one that matches your copy.`
+                ? `${list.length} found, most common first.`
                 : 'Nothing found. Try fewer words, or the catalog number.'));
             $('#drf_results').html(list.map(function(x) {
                 discogsFoundTitles[x.id] = x.title;
                 const meta = [x.year, x.country, x.label, x.catno, x.format].filter(Boolean).join(' · ');
                 return `<div class="drf-item" style="padding:8px 4px;border-top:1px solid #e5e7eb;"><div style="display:flex;gap:10px;align-items:center;">`
-                    + `<button type="button" class="drf-pick" data-id="${Number(x.id)}" style="flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;background:none;border:0;padding:0;color:#000;cursor:pointer;">`
+                    + `<div style="flex:1;min-width:0;display:flex;gap:10px;align-items:center;">`
                     + (x.thumb ? `<img src="${esc(x.thumb)}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:4px;flex:none;">`
                         : `<span style="width:56px;height:56px;background:#e5e7eb;border-radius:4px;flex:none;"></span>`)
-                    + `<span style="min-width:0;"><b>${esc(x.title)}</b><br><span style="font-size:13px;">${esc(meta)}</span><br><span style="font-size:13px;">Number ${Number(x.id)}</span></span></button>`
-                    + `<a href="https://www.discogs.com/release/${Number(x.id)}" target="_blank" rel="noopener" style="flex:none;">View on Discogs</a></div><div class="drf-prices" style="display:none;margin-top:8px;font-size:14px;"></div></div>`;
+                    + `<span style="min-width:0;"><b>${esc(x.title)}</b><br><span style="font-size:13px;">${esc(meta)}</span><br><span style="font-size:13px;">Number ${Number(x.id)} · <a href="https://www.discogs.com/release/${Number(x.id)}" target="_blank" rel="noopener">View on Discogs</a></span></span></div>`
+                    + `<div style="flex:none;display:flex;flex-direction:column;gap:6px;"><button type="button" class="btn btn-sm btn-success drf-add" data-id="${Number(x.id)}">Add to list</button><button type="button" class="btn btn-sm btn-default drf-show" data-id="${Number(x.id)}" aria-expanded="false">Show prices</button></div></div><div class="drf-prices" style="display:none;margin-top:8px;font-size:14px;"></div></div>`;
             }).join('')).scrollTop(0);
         }).fail(function(xhr) {
             if (seq !== drfSeq) return;
@@ -4148,7 +4151,7 @@ a, b, c, d, e</textarea>
     $('#drf_q').on('keydown', function(e) {
         if (e.key === 'Enter') { e.preventDefault(); drfSearch(); }
     });
-    // Prices by grade under the release that was clicked.
+    // Prices by grade under a release.
     function drfPrices($item, id) {
         const $p = $item.find('.drf-prices').show();
         if ($p.data('loaded')) return;
@@ -4160,22 +4163,40 @@ a, b, c, d, e</textarea>
             const now = j.for_sale
                 ? `<b>${Number(j.for_sale)} for sale now${j.lowest ? ', cheapest ' + money(j.lowest) : ''}</b> (any grade)`
                 : '<b>None for sale right now</b>';
-            const grades = (j.grades || []).map(g => `<span style="display:inline-block;border:1px solid #d1d5db;border-radius:6px;padding:4px 8px;margin:4px 4px 0 0;"><b>${g.grade}</b> ${money(g.price)}</span>`).join('');
+            const grades = (j.grades || []).map(g => `<button type="button" class="btn btn-default btn-sm drf-grade" data-id="${Number(id)}" data-grade="${g.grade}" data-price="${Number(g.price).toFixed(2)}" style="margin:4px 4px 0 0;color:#000;"><b>${g.grade}</b> ${money(g.price)}</button>`).join('');
             $p.html(`<div>${now} <a href="https://www.discogs.com/sell/release/${Number(id)}" target="_blank" rel="noopener">See copies for sale</a></div>`
-                + (grades ? `<div style="margin-top:6px;">Discogs suggested price by grade:</div><div>${grades}</div>` : '<div style="margin-top:6px;">Discogs has no suggested prices for this one.</div>'));
+                + (grades ? `<div style="margin-top:6px;">Discogs suggested price by grade. Tap one to add it to your list:</div><div>${grades}</div>` : '<div style="margin-top:6px;">Discogs has no suggested prices for this one.</div>'));
         }).fail(function(xhr) {
             failed(xhr.status === 429 ? 'Discogs is busy. Try again in a minute.' : 'Could not get prices.');
         });
     }
-    $('#drf_results').on('click', '.drf-pick', function() {
-        drfPrices($(this).closest('.drf-item'), $(this).data('id'));
+    // Put a line in the list. A line for the same release that is still just the
+    // number, or still exactly what a grade tap wrote, is updated, not doubled.
+    let drfLastTap = '';
+    function drfPut(id, rest) {
         const $ta = $('#bulk_discogs_ids');
-        const before = ($ta.val() || '').replace(/\s+$/, '');
-        const text = (before ? before + '\n' : '') + $(this).data('id') + ' ';
+        const lines = ($ta.val() || '').replace(/\s+$/, '').split('\n');
+        const last = lines[lines.length - 1].trim();
+        const line = id + ' ' + rest;
+        if (last === '' || (rest && (last === String(id) || (last === drfLastTap && last.indexOf(id + ' ') === 0)))) lines[lines.length - 1] = line;
+        else lines.push(line);
+        drfLastTap = rest ? line.trim() : '';
+        const text = lines.join('\n');
         $ta.val(text).trigger('input').focus();
         $ta[0].setSelectionRange(text.length, text.length);
         $ta.scrollTop($ta[0].scrollHeight);
-        $('#drf_status').text('Added. Now type the price and grades in the white box, like 19.99 VG+ G+');
+    }
+    $('#drf_results').on('click', '.drf-add', function() {
+        drfPut($(this).data('id'), '');
+        $('#drf_status').text('Added. Now type the price and grades in your list, like 19.99 VG+ G+');
+    }).on('click', '.drf-grade', function() {
+        drfPut($(this).data('id'), $(this).attr('data-price') + ' ' + $(this).attr('data-grade') + ' ');
+        $('#drf_status').text('Added with price and record grade. Change the price if you need to, then type the sleeve grade.');
+    }).on('click', '.drf-show', function() {
+        const $item = $(this).closest('.drf-item'), $p = $item.find('.drf-prices');
+        const open = !($p.is(':visible') && $p.data('loaded'));
+        if (open) drfPrices($item, $(this).data('id')); else $p.hide();
+        $(this).attr('aria-expanded', open).text(open ? 'Hide prices' : 'Show prices');
     });
 
     // Show how each typed line will be read, and nudge for a missing price or condition.
