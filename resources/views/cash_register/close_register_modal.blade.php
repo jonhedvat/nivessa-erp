@@ -872,10 +872,45 @@
 		</div>
 
 		<div class="modal-footer">
+			{{-- Says, next to the button, why Close Register didn't go through
+			     (2026-12-28): the checks that stop it sit further up this long
+			     window, so the button looked stuck. Only explains, never blocks. --}}
+			<div class="cr-blocked" role="alert" style="display:none;text-align:left;margin:0 0 12px;padding:10px 14px;border:2px solid #C62828;background:#FDECEA;border-radius:10px;color:#B71C1C;font-size:14px;">
+				<strong>Not closed yet. Still needed above:</strong>
+				<ul class="cr-blocked-list" style="margin:6px 0 0;padding-left:20px;"></ul>
+			</div>
 			<button type="button" class="cr-cancel" data-dismiss="modal">Cancel</button>
 			<button type="submit" class="cr-submit">
 				<i class="fa fa-lock"></i> Close Register
 			</button>
+			<script>
+			(function () {
+				var note = document.querySelector('.close_register_modal .cr-blocked') || document.querySelector('.cr-blocked');
+				var form = note && note.closest('form');
+				var btn = form && form.querySelector('.cr-submit');
+				if (!btn) return;
+				function unticked(boxSel, tickSel) {
+					var box = form.querySelector(boxSel);
+					var tick = box && box.querySelector(tickSel);
+					return !!tick && box.style.display !== 'none' && !tick.checked;
+				}
+				function explain() {
+					var why = [];
+					if (form.querySelector('#end_shift_tasks input[type="radio"]:invalid')) why.push('Answer "I did it" or "I didn\'t do it" for every task at the top.');
+					if (form.querySelector('.end-task-reason:invalid')) why.push('Write why, for each task marked "I didn\'t do it".');
+					if (form.querySelector('.cr-denom-count:invalid, #total_card_slips:invalid')) why.push('Bill counts and card slips must be whole numbers.');
+					if (unticked('.cr-count-off', '.cr-count-off-ok')) why.push('The drawer count doesn\'t match. Recount, then tick "I recounted and this is correct".');
+					if (unticked('.cr-unrung', '.cr-unrung-ok')) why.push('Clover charges aren\'t rung in the ERP. Ring them in or explain in the closing note, then tick the box.');
+					var list = note.querySelector('.cr-blocked-list');
+					list.innerHTML = '';
+					why.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; list.appendChild(li); });
+					note.style.display = why.length ? 'block' : 'none';
+				}
+				// After the click's own submit checks have run.
+				btn.addEventListener('click', function () { setTimeout(explain, 0); });
+				form.addEventListener('change', function () { if (note.style.display !== 'none') explain(); });
+			})();
+			</script>
 		</div>
 		{!! Form::close() !!}
 	</div>
