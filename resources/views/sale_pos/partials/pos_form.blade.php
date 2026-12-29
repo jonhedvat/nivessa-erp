@@ -4,6 +4,7 @@
      eye flows top-to-bottom: pick customer → (see their account) → ring up item. --}}
 <div class="row">
 	<div class="col-md-12 pos-customer-block">
+		@include('sale_pos.partials._customer_capture_prompt')
 		<style>
 		.pos-customer-block .select2-container { width: 100% !important; min-width: 0; margin-bottom: 8px; }
 		.pos-customer-select2-dropdown { min-width: 320px !important; }

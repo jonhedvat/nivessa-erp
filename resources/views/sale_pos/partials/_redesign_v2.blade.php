@@ -244,11 +244,6 @@ body.pos-v2 .pos-customer-block .form-group > div:has(.add_new_customer) {
 	body.pos-v2 .pos-customer-block .form-group > div:has(.add_new_customer) > small {
 		display: none !important;   /* helper text moves to row-below */
 	}
-	body.pos-v2 .pos-customer-block .form-group::after {
-		content: "Rewards on every purchase — ask every walk-in.";
-		flex: 0 0 100%;
-		font-size: 12px; color: var(--pos-ink-3); margin-top: 2px;
-	}
 }
 body.pos-v2 .add_new_customer {
 	background: var(--pos-accent-soft) !important;
