@@ -88,7 +88,12 @@
         box.setAttribute('role', 'status');
         box.appendChild(el('strong', '', ok ? 'That\'s right.' : 'Not quite.'));
         if (!ok && s.type === 'order') { box.appendChild(el('p', '', 'The right order is shown above.')); }
-        box.appendChild(el('p', '', s.why));
+        // **text** in an explanation shows in bold.
+        var why = el('p', '', '');
+        s.why.split('**').forEach(function (part, i) {
+            if (part) why.appendChild(i % 2 ? el('strong', '', part) : document.createTextNode(part));
+        });
+        box.appendChild(why);
         linkUp(box);
         card.appendChild(box);
         if (s.after) { var pic = el('img', 'tr-shot tr-after'); pic.src = s.after; pic.alt = s.after_alt || ''; card.appendChild(pic); }
