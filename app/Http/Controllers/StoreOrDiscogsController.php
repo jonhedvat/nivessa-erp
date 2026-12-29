@@ -970,6 +970,45 @@ class StoreOrDiscogsController extends Controller
         return response()->json($out);
     }
 
+    /**
+     * Mass Add's "Find the release": cheapest copy for sale now plus Discogs'
+     * suggested price for every grade. The API has no asking prices by grade.
+     */
+    public function releaseGrades(Request $request)
+    {
+        if (!$this->allowed() && !auth()->user()->can('product.create')) { abort(403); }
+        $business_id = $request->session()->get('user.business_id');
+        $id = (int) $request->input('release_id');
+        if ($id <= 0) return response()->json(['error' => 'No release number'], 422);
+        $key = 'sod-release-grades:' . $id;
+        if ($hit = \Cache::get($key)) return response()->json($hit);
+        $discogs = new \App\Services\DiscogsService($business_id);
+        if (!$discogs->isConfigured()) return response()->json(['error' => 'Discogs not connected']);
+        \Cache::put('discogs-interactive-until', max((int) \Cache::get('discogs-interactive-until', 0), time() + 90), 240);
+        $token = urlencode($this->discogsToken($business_id));
+        $stats = $discogs->callApi('https://api.discogs.com/marketplace/stats/' . $id . '?curr_abbr=USD&token=' . $token);
+        $sugg = $discogs->callApi('https://api.discogs.com/marketplace/price_suggestions/' . $id . '?token=' . $token);
+        foreach ([$stats, $sugg] as $res) {
+            if (!empty($res['error'])) {
+                $limited = strpos((string) $res['message'], '429') !== false;
+                return response()->json(['error' => $limited ? 'Discogs is busy. Try again in a minute.' : 'Discogs did not send prices for this one.'], $limited ? 429 : 200);
+            }
+        }
+        $grades = [];
+        foreach (['M' => 'Mint (M)', 'NM' => 'Near Mint (NM or M-)', 'VG+' => 'Very Good Plus (VG+)', 'VG' => 'Very Good (VG)', 'G+' => 'Good Plus (G+)', 'G' => 'Good (G)', 'F' => 'Fair (F)', 'P' => 'Poor (P)'] as $k => $label) {
+            $v = $sugg['data']->{$label}->value ?? null;
+            if ($v > 0) $grades[] = ['grade' => $k, 'price' => round((float) $v, 2)];
+        }
+        $st = $stats['data'] ?? null;
+        $out = [
+            'lowest' => isset($st->lowest_price->value) ? round((float) $st->lowest_price->value, 2) : null,
+            'for_sale' => (int) ($st->num_for_sale ?? 0),
+            'grades' => $grades,
+        ];
+        \Cache::put($key, $out, now()->addHours(6));
+        return response()->json($out);
+    }
+
     /** Prices for a release staff picked (or typed) for a row. */
     public function releaseValue(Request $request)
     {

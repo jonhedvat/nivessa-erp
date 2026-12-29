@@ -4132,12 +4132,12 @@ a, b, c, d, e</textarea>
             $('#drf_results').html(list.map(function(x) {
                 discogsFoundTitles[x.id] = x.title;
                 const meta = [x.year, x.country, x.label, x.catno, x.format].filter(Boolean).join(' · ');
-                return `<div style="display:flex;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid #e5e7eb;">`
+                return `<div class="drf-item" style="padding:8px 4px;border-top:1px solid #e5e7eb;"><div style="display:flex;gap:10px;align-items:center;">`
                     + `<button type="button" class="drf-pick" data-id="${Number(x.id)}" style="flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;background:none;border:0;padding:0;color:#000;cursor:pointer;">`
                     + (x.thumb ? `<img src="${esc(x.thumb)}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:4px;flex:none;">`
                         : `<span style="width:56px;height:56px;background:#e5e7eb;border-radius:4px;flex:none;"></span>`)
                     + `<span style="min-width:0;"><b>${esc(x.title)}</b><br><span style="font-size:13px;">${esc(meta)}</span><br><span style="font-size:13px;">Number ${Number(x.id)}</span></span></button>`
-                    + `<a href="https://www.discogs.com/release/${Number(x.id)}" target="_blank" rel="noopener" style="flex:none;">View on Discogs</a></div>`;
+                    + `<a href="https://www.discogs.com/release/${Number(x.id)}" target="_blank" rel="noopener" style="flex:none;">View on Discogs</a></div><div class="drf-prices" style="display:none;margin-top:8px;font-size:14px;"></div></div>`;
             }).join('')).scrollTop(0);
         }).fail(function(xhr) {
             if (seq !== drfSeq) return;
@@ -4148,7 +4148,27 @@ a, b, c, d, e</textarea>
     $('#drf_q').on('keydown', function(e) {
         if (e.key === 'Enter') { e.preventDefault(); drfSearch(); }
     });
+    // Prices by grade under the release that was clicked.
+    function drfPrices($item, id) {
+        const $p = $item.find('.drf-prices').show();
+        if ($p.data('loaded')) return;
+        $p.data('loaded', true).text('Getting prices...');
+        const failed = msg => $p.data('loaded', false).text(msg);
+        const money = v => '$' + Number(v).toFixed(2);
+        $.ajax({ url: '/store-or-discogs/release-grades', method: 'POST', dataType: 'json', data: { release_id: id } }).done(function(j) {
+            if (j.error) { failed(j.error); return; }
+            const now = j.for_sale
+                ? `<b>${Number(j.for_sale)} for sale now${j.lowest ? ', cheapest ' + money(j.lowest) : ''}</b> (any grade)`
+                : '<b>None for sale right now</b>';
+            const grades = (j.grades || []).map(g => `<span style="display:inline-block;border:1px solid #d1d5db;border-radius:6px;padding:4px 8px;margin:4px 4px 0 0;"><b>${g.grade}</b> ${money(g.price)}</span>`).join('');
+            $p.html(`<div>${now} <a href="https://www.discogs.com/sell/release/${Number(id)}" target="_blank" rel="noopener">See copies for sale</a></div>`
+                + (grades ? `<div style="margin-top:6px;">Discogs suggested price by grade:</div><div>${grades}</div>` : '<div style="margin-top:6px;">Discogs has no suggested prices for this one.</div>'));
+        }).fail(function(xhr) {
+            failed(xhr.status === 429 ? 'Discogs is busy. Try again in a minute.' : 'Could not get prices.');
+        });
+    }
     $('#drf_results').on('click', '.drf-pick', function() {
+        drfPrices($(this).closest('.drf-item'), $(this).data('id'));
         const $ta = $('#bulk_discogs_ids');
         const before = ($ta.val() || '').replace(/\s+$/, '');
         const text = (before ? before + '\n' : '') + $(this).data('id') + ' ';
