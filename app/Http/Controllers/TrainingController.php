@@ -157,7 +157,6 @@ class TrainingController extends Controller
         $done = 0;
         $total = 0;
         $next = null;
-        $days = []; // day => minutes
         foreach (Modules::TRACKS as $key => $label) {
             $tracks[$key] = ['title' => $label[0], 'note' => $label[1], 'modules' => [], 'done' => 0];
         }
@@ -175,11 +174,11 @@ class TrainingController extends Controller
             } elseif (!$next && $isMine) {
                 $next = $m;
             }
-            $day = Modules::DAYS[$m['slug']] ?? null;
-            if ($day) {
-                $days[$day] = ($days[$day] ?? 0) + $m['minutes'];
+            $part = Modules::PARTS[$m['slug']] ?? null;
+            if ($part) {
+                $tracks[$m['track']]['parts'][$part] = ($tracks[$m['track']]['parts'][$part] ?? 0) + $m['minutes'];
             }
-            $tracks[$m['track']]['modules'][] = $m + ['day' => $day, 'result' => $p, 'finished' => self::shortDate($p['completed_at'] ?? null)];
+            $tracks[$m['track']]['modules'][] = $m + ['part' => $part, 'result' => $p, 'finished' => self::shortDate($p['completed_at'] ?? null)];
         }
 
         return view('training.index', [
@@ -188,7 +187,6 @@ class TrainingController extends Controller
             'total'   => $total,
             'next'    => $next,
             'hours'   => self::howLong($mine),
-            'days'    => $days,
             'guides'  => Catalog::bySection(),
             'canTeam' => $canTeam,
         ]);

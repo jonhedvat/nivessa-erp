@@ -38,11 +38,11 @@
                     <span class="tr-count">{{ $track['done'] }} of {{ count($track['modules']) }} done</span>
                 </div>
                 <div class="tr-list">
-                    @php $day = null; @endphp
+                    @php $part = null; @endphp
                     @foreach($track['modules'] as $m)
-                        @if($m['day'] && $m['day'] !== $day)
-                            <h3 class="tr-day">Day {{ $m['day'] }} <span>{{ $days[$m['day']] }} minutes</span></h3>
-                            @php $day = $m['day']; @endphp
+                        @if($m['part'] && $m['part'] !== $part)
+                            <h3 class="tr-part">{{ $m['part'] }} <span>{{ $track['parts'][$m['part']] }} minutes</span></h3>
+                            @php $part = $m['part']; @endphp
                         @endif
                         <a class="tr-mod {{ $m['result'] ? 'is-done' : '' }}" href="{{ route('training.show', $m['slug']) }}">
                             <strong>{{ $m['title'] }}</strong>

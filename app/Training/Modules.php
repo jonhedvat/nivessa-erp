@@ -26,7 +26,7 @@ class Modules
 {
     const TRACKS = [
         'everyone' => ['Start here', 'Everyone does these first.'],
-        'register' => ['Running the register', 'For anyone who rings up customers. New cashiers, please do one day at a time.'],
+        'register' => ['Running the register', 'For anyone who rings up customers.'],
         'product'  => ['Buying, pricing and listing', 'For anyone who buys, prices or puts out product.'],
         'orders'   => ['Phones and texts', 'For anyone who answers customers.'],
         'shipping' => ['Packing and shipping', 'Only for people who ship orders.'],
@@ -35,13 +35,19 @@ class Modules
     ];
 
     /**
-     * New cashiers do their training in 3 short days (Sarah 2026-12-28).
-     * Keep each day's modules next to each other in all(), in this order.
+     * New cashiers start on the register right away, so their training has 2
+     * parts (Sarah 2026-12-28). Keep each part together in all(), in this order.
      */
-    const DAYS = [
-        'welcome' => 1, 'conduct-and-schedule' => 1, 'selling-on-the-floor' => 1, 'safety-and-theft' => 1,
-        'ring-up-a-sale' => 2, 'other-payments' => 2, 'quick-answers' => 2,
-        'opening-and-closing' => 3, 'listening-parties' => 3,
+    const PARTS = [
+        'welcome'              => 'Before your first shift',
+        'conduct-and-schedule' => 'Before your first shift',
+        'selling-on-the-floor' => 'Before your first shift',
+        'safety-and-theft'     => 'Before your first shift',
+        'ring-up-a-sale'       => 'Before your first shift',
+        'other-payments'       => 'Before your first shift',
+        'quick-answers'        => 'Your first week',
+        'opening-and-closing'  => 'Your first week',
+        'listening-parties'    => 'Your first week',
     ];
 
     public static function find($slug)
