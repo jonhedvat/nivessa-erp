@@ -928,16 +928,19 @@ class StoreOrDiscogsController extends Controller
      */
     public function releases(Request $request)
     {
-        if (!$this->allowed()) { abort(403); }
+        // Also used by Mass Add's "Find the release" box.
+        if (!$this->allowed() && !auth()->user()->can('product.create')) { abort(403); }
         $business_id = $request->session()->get('user.business_id');
         $q = trim((string) $request->input('q'));
         if ($q === '') return response()->json(['results' => []]);
         [$cat] = $this->pickedCategory($business_id, $request->input('category_id'));
-        $format = $this->discogsFormat($cat);
+        $format = in_array($request->input('format'), ['Vinyl', 'CD', 'Cassette'], true) ? $request->input('format') : $this->discogsFormat($cat);
         $key = 'sod-releases:' . md5(mb_strtolower($q) . '|' . $format);
         if ($hit = \Cache::get($key)) return response()->json($hit);
         $discogs = new \App\Services\DiscogsService($business_id);
         if (!$discogs->isConfigured()) return response()->json(['results' => [], 'error' => 'Discogs not connected']);
+        // Background Discogs jobs wait while someone is searching.
+        \Cache::put('discogs-interactive-until', max((int) \Cache::get('discogs-interactive-until', 0), time() + 90), 240);
         $results = [];
         foreach (array_unique([$format, '']) as $fmt) {
             $res = $discogs->callApi($discogs->getReleaseApiUrl(['query' => $q]) . '&per_page=50' . ($fmt !== '' ? '&format=' . urlencode($fmt) : ''));

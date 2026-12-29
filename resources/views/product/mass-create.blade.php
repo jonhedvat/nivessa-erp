@@ -623,6 +623,8 @@ a, b, c, d, e</textarea>
                     </table>
                     <div style="margin-top: 8px;">More examples: <code>1873085 19.99 VG+</code> (sleeve not graded), <code>1873085 VG 12</code> (either order works), <code>1873085 8 VG generic</code>, <code>1873085 19.99 NM VG+</code>, <code>1873085 29.99 sealed</code></div>
                 </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                <div style="flex: 1 1 420px; min-width: 0;">
                 <textarea
                     id="bulk_discogs_ids"
                     class="form-control"
@@ -631,6 +633,24 @@ a, b, c, d, e</textarea>
                     style="font-family: 'Courier New', monospace; font-size: 15px; line-height: 1.6;"></textarea>
                 {{-- Live check of each line before fetching --}}
                 <div id="bulk_discogs_preview" style="margin-top: 8px; font-size: 14px; color: #000;"></div>
+                </div>
+                {{-- Find the release (Sarah, 2026-12-29): search Discogs here, click one, its number goes in the white box. --}}
+                <div id="drf" style="flex: 1 1 420px; min-width: 0; border: 1px solid #d1d5db; border-radius: 8px; padding: 12px; background: #fff; color: #000;">
+                    <label for="drf_q" style="font-weight: 800; font-size: 15px; margin-bottom: 6px;">Don't know the number? Find the release</label>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        <input type="text" id="drf_q" class="form-control" autocomplete="off" placeholder="Artist and title, catalog number, or barcode" style="flex: 1 1 200px; width: auto; min-width: 0;">
+                        <select id="drf_format" class="form-control" aria-label="Format" style="flex: 0 0 auto; width: auto;">
+                            <option value="Vinyl">Vinyl</option>
+                            <option value="CD">CD</option>
+                            <option value="Cassette">Cassette</option>
+                            <option value="">Any format</option>
+                        </select>
+                        <button type="button" class="btn btn-primary" id="drf_go"><i class="fa fa-search"></i> Search</button>
+                    </div>
+                    <div id="drf_status" role="status" style="margin-top: 8px; font-size: 13px;">Click the one that matches your copy. Its number goes in the white box, then type the price and grades.</div>
+                    <div id="drf_results" style="max-height: 380px; overflow-y: auto; margin-top: 6px;"></div>
+                </div>
+                </div>
                 <details style="margin-top: 8px; color: #000; font-size: 13px;">
                     <summary style="cursor: pointer;">Adding something that is not on Discogs?</summary>
                     Type a CSV row instead: <code>Product Name,Artist,Category,Subcategory,SKU,Price</code> (leave any field blank, e.g. <code>Some LP,Some Artist,,,,19.99</code>). Wrap fields with commas in double quotes.
@@ -4091,6 +4111,53 @@ a, b, c, d, e</textarea>
         return null;
     }
 
+    // Find the release: search Discogs beside the box, click a result to put
+    // its number on a new line, ready for the price and grades.
+    const discogsFoundTitles = {};
+    let drfSeq = 0;
+    function drfSearch() {
+        const q = ($('#drf_q').val() || '').trim();
+        if (!q) { $('#drf_q').focus(); return; }
+        const seq = ++drfSeq;
+        const format = $('#drf_format').val();
+        const esc = t => $('<div>').text(t == null ? '' : String(t)).html().replace(/"/g, '&quot;');
+        $('#drf_results').empty();
+        $('#drf_status').text('Searching Discogs...');
+        $.ajax({ url: '/store-or-discogs/releases', method: 'POST', dataType: 'json', data: { q: q, format: format } }).done(function(j) {
+            if (seq !== drfSeq) return;
+            const list = j.results || [];
+            $('#drf_status').text(j.error ? j.error : (list.length
+                ? `${list.length} found, most common first. Click the one that matches your copy.`
+                : 'Nothing found. Try fewer words, or the catalog number.'));
+            $('#drf_results').html(list.map(function(x) {
+                discogsFoundTitles[x.id] = x.title;
+                const meta = [x.year, x.country, x.label, x.catno, x.format].filter(Boolean).join(' · ');
+                return `<div style="display:flex;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid #e5e7eb;">`
+                    + `<button type="button" class="drf-pick" data-id="${Number(x.id)}" style="flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;background:none;border:0;padding:0;color:#000;cursor:pointer;">`
+                    + (x.thumb ? `<img src="${esc(x.thumb)}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:4px;flex:none;">`
+                        : `<span style="width:56px;height:56px;background:#e5e7eb;border-radius:4px;flex:none;"></span>`)
+                    + `<span style="min-width:0;"><b>${esc(x.title)}</b><br><span style="font-size:13px;">${esc(meta)}</span><br><span style="font-size:13px;">Number ${Number(x.id)}</span></span></button>`
+                    + `<a href="https://www.discogs.com/release/${Number(x.id)}" target="_blank" rel="noopener" style="flex:none;">View on Discogs</a></div>`;
+            }).join('')).scrollTop(0);
+        }).fail(function(xhr) {
+            if (seq !== drfSeq) return;
+            $('#drf_status').text(xhr.status === 429 ? 'Discogs is busy. Try again in a minute.' : 'Search failed. Try again, or refresh the page.');
+        });
+    }
+    $('#drf_go').on('click', drfSearch);
+    $('#drf_q').on('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); drfSearch(); }
+    });
+    $('#drf_results').on('click', '.drf-pick', function() {
+        const $ta = $('#bulk_discogs_ids');
+        const before = ($ta.val() || '').replace(/\s+$/, '');
+        const text = (before ? before + '\n' : '') + $(this).data('id') + ' ';
+        $ta.val(text).trigger('input').focus();
+        $ta[0].setSelectionRange(text.length, text.length);
+        $ta.scrollTop($ta[0].scrollHeight);
+        $('#drf_status').text('Added. Now type the price and grades in the white box, like 19.99 VG+ G+');
+    });
+
     // Show how each typed line will be read, and nudge for a missing price or condition.
     $('#bulk_discogs_ids').on('input', function() {
         const lines = ($(this).val() || '').split(/\r?\n/).filter(l => l.trim());
@@ -4100,7 +4167,8 @@ a, b, c, d, e</textarea>
             if (!e) return `<div style="color:#b91c1c;font-weight:700;">${esc(l.trim())}: can't read this line. Start with the Discogs number.</div>`;
             if (e.type === 'csv') return `<div>${esc(e.csv.name)}: added as typed (not from Discogs)</div>`;
             if (e.type === 'master') return `<div style="color:#b91c1c;font-weight:700;">${esc(l.trim())}: this is a Discogs MASTER, not a release. Open it, click the version that matches your copy, and paste that link (it has /release/ in it).</div>`;
-            const bits = [`Discogs ${e.id}`, e.price ? `$${e.price}` : '<span style="color:#b91c1c;font-weight:700;">no price</span>',
+            const known = discogsFoundTitles[e.id];
+            const bits = [`Discogs ${e.id}${known ? ' (' + esc(known) + ')' : ''}`, e.price ? `$${e.price}` : '<span style="color:#b91c1c;font-weight:700;">no price</span>',
                 e.cond ? `Media ${esc(e.cond)}` : '<span style="color:#b91c1c;font-weight:700;">add a grade (VG+ VG+, G VG+...)</span>'];
             if (e.sleeve) bits.push(`Sleeve ${esc(e.sleeve)}`);
             return `<div>${bits.join(', ')}</div>`;
