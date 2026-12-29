@@ -64,7 +64,7 @@ HTML,
 
 <h3>Change</h3>
 <ul>
-  <li><strong>No change in the drawer?</strong> Tell the customer before they pay, and ask if they would like a sticker or something small like that instead. Do not round up and give them more money.</li>
+  <li><strong>No change in the drawer?</strong> Tell the customer before they pay, and ask if they have exact change or would like to pay by card. Do not round up and give them more money.</li>
   <li><strong>Customer does not want their change?</strong> Put it in the register. Employees cannot pocket change. Cash drawers must balance, and unexplained overages are recorded.</li>
 </ul>
 
