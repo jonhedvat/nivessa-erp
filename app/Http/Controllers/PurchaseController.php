@@ -588,8 +588,8 @@ class PurchaseController extends Controller
                             'msg' => __('purchase.purchase_add_success')
                         ];
 
-            // Floor reminder + "meant to edit an existing one?" popup on the
-            // next page (layouts/partials/listing_check_modal).
+            // Labels / New Arrivals reminder shown as text on the next page
+            // (layouts/partials/put_out_reminder).
             $listingCheck = \App\Services\ListingCheck::forPurchase($transaction, auth()->id());
             if ($listingCheck) {
                 $request->session()->flash('listing_check', $listingCheck);

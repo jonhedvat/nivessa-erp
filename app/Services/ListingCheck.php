@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
  *    products in the purchase that look like an existing listing are
  *    flagged so the lister tells a manager (Sarah 10/23: no undo/delete).
  *
- * Read-only; callers flash the result into the session for the popup partial
- * (layouts/partials/listing_check_modal). Any failure returns null.
+ * Read-only; callers flash the result into the session for the reminder partial
+ * (layouts/partials/put_out_reminder). Any failure returns null.
  */
 class ListingCheck
 {

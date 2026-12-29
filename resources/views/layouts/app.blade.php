@@ -85,6 +85,7 @@
                 @endif
                 @if(!$pos_layout && auth()->check())
                     @include('layouts.partials.window-task-alert')
+                    @include('layouts.partials.put_out_reminder')
                 @endif
                 @yield('content')
 
@@ -133,8 +134,6 @@
         @include('layouts.partials.help-assistant')
 
         @include('layouts.partials.bug-report-button')
-
-        @include('layouts.partials.listing_check_modal')
 
         <div class="modal fade view_modal" tabindex="-1" role="dialog"
         aria-labelledby="gridSystemModalLabel"></div>
