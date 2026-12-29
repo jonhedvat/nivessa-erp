@@ -39,6 +39,10 @@
                                 </td>
                                 @continue
                             @endif
+                            @if(!$t['total'])
+                                <td>Not part of this job</td>
+                                @continue
+                            @endif
                             @if(empty($t['left']))
                                 <td class="full"><details><summary>✓ Done</summary>
                                     @foreach($t['grades'] as $g)

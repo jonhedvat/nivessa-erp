@@ -77,6 +77,12 @@ class TrainingController extends Controller
      */
     public static function isManager($user)
     {
+        return self::isAdmin($user)
+            || in_array(strtolower(trim((string) $user->first_name)), ['luis', 'zak', 'zakary', 'manolo'], true);
+    }
+
+    private static function isAdmin($user)
+    {
         static $admins = null;
         if ($admins === null) {
             $admins = DB::table('model_has_roles')
@@ -85,14 +91,22 @@ class TrainingController extends Controller
                 ->pluck('model_has_roles.model_id')->map(function ($id) { return (int) $id; })->all();
         }
 
-        return in_array((int) $user->id, $admins, true)
-            || in_array(strtolower(trim((string) $user->first_name)), ['luis', 'zak', 'zakary', 'manolo'], true);
+        return in_array((int) $user->id, $admins, true);
     }
 
-    /** Stop anyone else from opening or finishing a managers-only module. */
+    /** Is this module part of their job? Modules without 'for' are for everyone. */
+    private static function hasJob($user, array $module)
+    {
+        return empty($module['for'])
+            || in_array(strtolower(trim((string) $user->first_name)), $module['for'], true)
+            || self::isAdmin($user);
+    }
+
+    /** Stop anyone else from opening or finishing a managers-only or private module. */
     private static function guardManagers(array $module)
     {
         abort_if(!empty($module['managers']) && !self::isManager(auth()->user()), 403, 'This training is for managers.');
+        abort_if(!empty($module['private']) && !self::hasJob(auth()->user(), $module), 403, 'This training is for the office.');
     }
 
     /** The modules this person has to do. */
@@ -102,8 +116,8 @@ class TrainingController extends Controller
 
         $manages = self::isManager($user);
 
-        return array_values(array_filter(Modules::all(), function ($m) use ($ships, $manages) {
-            return ($ships || $m['track'] !== 'shipping') && ($manages || empty($m['managers']));
+        return array_values(array_filter(Modules::all(), function ($m) use ($user, $ships, $manages) {
+            return self::hasJob($user, $m) && ($ships || $m['track'] !== 'shipping') && ($manages || empty($m['managers']));
         }));
     }
 
