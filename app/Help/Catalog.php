@@ -25,10 +25,21 @@ class Catalog
                 'body_html' => <<<'HTML'
 <p>The ERP at <code>playlist.nivessa.com</code> is the system of record for sales, inventory, purchases, customers and labels. The Google Sheets backend is no longer where day-to-day work happens — everything below is what to use instead.</p>
 
+<h3>Your first day</h3>
+<ul>
+  <li><strong>Questions?</strong> Ask your store manager first. Jon is the backup.</li>
+  <li><strong>Clover Flex code:</strong> everyone needs their own. Ask your store manager.</li>
+  <li><strong>The safe:</strong> ask your store manager to show you where it is.</li>
+  <li><strong>Employee discount:</strong> 20%. You cannot price and purchase your own records, so ask someone else to price them.</li>
+  <li><strong>Water</strong> is for all employees, from the fridge or the front of the store at Pico.</li>
+  <li><strong>Paper bags</strong> are usually under the front desk computer.</li>
+  <li><strong>Which section does an artist go in?</strong> Look it up in the <a href="/genre-bible" target="_blank">Genre Bible</a>.</li>
+</ul>
+
 <h3>Where to find common tasks</h3>
 <ul>
   <li><strong>Ring up a customer</strong> &rarr; POS &rarr; Create</li>
-  <li><strong>Receive an AMS shipment</strong> &rarr; Purchases &rarr; List Purchases &rarr; mark received</li>
+  <li><strong>Receive new product from UPS or FedEx</strong> &rarr; Purchases &rarr; List Purchases &rarr; mark received</li>
   <li><strong>Buy a collection from a customer</strong> &rarr; Buy from Customer</li>
   <li><strong>Print barcode labels for new reissues</strong> &rarr; Labels (after marking purchase received)</li>
   <li><strong>Look up store credit</strong> &rarr; Customers &rarr; open the customer record</li>
@@ -51,8 +62,8 @@ HTML,
 
 <h3>Steps</h3>
 <ol>
-  <li><strong>Pick the customer.</strong> Search by name or phone in the customer field. If they're new, click "+ Add" to make them on the spot — name + phone is enough.</li>
-  <li><strong>Add items.</strong> Scan the barcode if the item has one. If it's a used record with our red/white price tag, search by title or use "Manual entry" and type artist + title + price.</li>
+  <li><strong>Pick the customer.</strong> Search by name or phone in the customer field. If they're new, click "+ Add" to make them on the spot — name + phone is enough. Ask for their name and give yours: "Nice to meet you, Maria. I'm Alex."</li>
+  <li><strong>Add items.</strong> Brand new vinyl, CDs and cassettes: you can usually scan the factory barcode. Used items: never scan the factory barcode, scan our own sticker. If it's a used record with our red/white price tag and no barcode, search by title or use "Manual entry" and type artist + title + price.</li>
   <li><strong>Check that the price matches the sticker.</strong> The sticker price is the price — cashiers don't adjust prices at the register. If something has no sticker or the sticker is wrong, ask a manager before ringing it up.</li>
   <li><strong>Sales tax</strong> is applied automatically based on the store location. Cash <em>and</em> card both pay tax.</li>
   <li><strong>Pick payment.</strong> Cash, card, or store credit. If the customer has store credit, it shows on their customer record — don't go searching the old credit spreadsheet.</li>
@@ -827,6 +838,10 @@ HTML,
 
 <div class="help-critical">
     <strong>Pocketing cash.</strong> Don't.
+</div>
+
+<div class="help-critical">
+    <strong>Pricing and purchasing your own records.</strong> If you want to buy something, someone else has to price it.
 </div>
 
 <div class="help-critical">
