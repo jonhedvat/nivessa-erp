@@ -82,6 +82,12 @@ body .tr .tr-card h2 { font-size: 25px; margin-bottom: 16px; }
 .tr-card .tr-body ul.tr-never { list-style: none; padding-left: 0; }
 .tr-card .tr-body small { display: block; font-size: 14px; line-height: 1.5; margin-top: 3px; }
 .tr-shot { display: block; width: 100%; max-width: 640px; height: auto; margin: 6px auto 18px; border: 1px solid var(--tan); border-radius: 12px; background: #fff; }
+.tr-card .tr-body ol.tr-pics { list-style: none; counter-reset: pic; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 0 0 20px; }
+.tr-card .tr-body .tr-pics li { counter-increment: pic; margin: 0; }
+.tr-pics img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.tr-card .tr-body .tr-pics p { margin: 10px 0 0; }
+.tr-pics p::before { content: counter(pic) ". "; font-weight: 700; }
+@media (max-width: 600px) { .tr-card .tr-body ol.tr-pics { grid-template-columns: 1fr; } }
 .tr-never li { position: relative; padding-left: 34px; }
 .tr-never li::before { content: "\274C"; position: absolute; left: 0; font-size: 16px; }
 .tr-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 22px 0 4px; }
