@@ -67,7 +67,26 @@ class ReportController extends Controller
     // Record Store Day: hours worked these days earn no sales bonus (Sarah
     // 2026-12-23). Listing pay is unaffected. Add each new RSD date here
     // BEFORE the day happens.
+    // These dates are also left out of the 12-week averages that set sales
+    // goals, so one huge day doesn't raise that weekday's goal for months
+    // (Sarah 2026-12-28).
     const RSD_NO_BONUS_DATES = ['2026-11-27'];
+
+    // Holiday weeks: the 12-week average is built from ordinary fall weeks, so
+    // Dec 19-31 goals are raised. In 2026 sales ran 33% over goal Dec 19-27 at
+    // both stores. Starts 2027; 2026 goals stay as staff worked them (Sarah
+    // 2026-12-28).
+    const HOLIDAY_GOAL_LIFT = 1.30;
+    const HOLIDAY_GOAL_FIRST_YEAR = 2027;
+
+    /** Multiplier on the store's normal rate for a date ('Y-m-d'); 1.0 on ordinary days. */
+    public static function holidayGoalLift($date)
+    {
+        $md = substr($date, 5, 5);
+        return (int) substr($date, 0, 4) >= self::HOLIDAY_GOAL_FIRST_YEAR && $md >= '12-19' && $md <= '12-31'
+            ? self::HOLIDAY_GOAL_LIFT
+            : 1.0;
+    }
 
     /**
      * All Utils instance.
@@ -14803,7 +14822,7 @@ class ReportController extends Controller
         $days = [];
         foreach ($myCov as $c) {
             $head = max(1, count($slotStaff[$c['inst']] ?? []));
-            $storeRate = (float) ($rate[$c['key']] ?? 0);
+            $storeRate = (float) ($rate[$c['key']] ?? 0) * self::holidayGoalLift($c['date']);
             $share = $storeRate / $head;
             $expected = $share * $c['frac'];
             $isPeak = isset($peak[$c['key']]);
@@ -15231,6 +15250,7 @@ class ReportController extends Controller
             ->whereNull('t.import_source')
             ->where(function ($q) { $q->where('t.is_whatnot', 0)->orWhereNull('t.is_whatnot'); })
             ->whereBetween('t.transaction_date', [$start, $end])
+            ->whereNotIn(\DB::raw('DATE(t.transaction_date)'), self::RSD_NO_BONUS_DATES)
             ->selectRaw("DAYOFWEEK(t.transaction_date) as dow, HOUR(t.transaction_date) as hr,
                 SUM($net_pretax) as rev, COUNT(DISTINCT DATE(t.transaction_date)) as days")
             ->groupBy('dow', 'hr')
@@ -15486,7 +15506,7 @@ class ReportController extends Controller
                     foreach ($cov as $c) {
                         $d = substr($c['inst'], 0, 10);
                         $head = max(1, count($slotStaff[$c['inst']] ?? []));
-                        $byDate[$d] = ($byDate[$d] ?? 0) + ($rate[$c['key']] ?? 0) * $c['frac'] / $head;
+                        $byDate[$d] = ($byDate[$d] ?? 0) + ($rate[$c['key']] ?? 0) * self::holidayGoalLift($d) * $c['frac'] / $head;
                     }
                     foreach ($byDate as $d => $exp) {
                         if ($exp > 0) { $goalByDate[$d] = ($goalByDate[$d] ?? 0) + $exp * (1 + $stretch); }
@@ -15535,8 +15555,8 @@ class ReportController extends Controller
             $dayPeakExpected = []; // Y-m-d => the peak-hour share of that expected
             foreach ($cov as $c) {
                 $head = max(1, count($slotStaff[$c['inst']] ?? []));
-                $exp = ($rate[$c['key']] ?? 0) * $c['frac'] / $head;
                 $date = substr($c['inst'], 0, 10);
+                $exp = ($rate[$c['key']] ?? 0) * self::holidayGoalLift($date) * $c['frac'] / $head;
                 $dayExpected[$date] = ($dayExpected[$date] ?? 0) + $exp;
                 if ($c['peak']) { $dayPeakExpected[$date] = ($dayPeakExpected[$date] ?? 0) + $exp; $peakH += $c['frac']; }
                 else { $offH += $c['frac']; }

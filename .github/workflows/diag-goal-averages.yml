@@ -1,0 +1,50 @@
+# READ-ONLY: Friday goals with and without Record Store Day, and the holiday lift dates.
+name: Diag goal averages RSD and holiday
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: Goal averages (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $b = (int) \DB::table('business_locations')->where('is_active', 1)->orderBy('id')->value('business_id');
+            $rc = app(\App\Http\Controllers\ReportController::class);
+            foreach (['2026-12-20', '2026-12-31', '2027-01-01', '2027-12-18', '2027-12-19', '2027-12-31', '2028-01-01'] as $d) { echo "LIFT $d " . $rc::holidayGoalLift($d) . "\n"; }
+            $spc = app(\App\Http\Controllers\StorePerformanceController::class); $dt = new \ReflectionMethod($spc, 'dailyTarget'); $dt->setAccessible(true);
+            foreach (\DB::table('business_locations')->where('business_id', $b)->where('is_active', 1)->get(['id', 'name']) as $l) { $p = $rc->storeHourlyProfile($b, $l->id, 12); foreach ([5, 6] as $dow) { $raw = \DB::select("select hour(t.transaction_date) h, sum((l.quantity-coalesce(l.quantity_returned,0))*(l.unit_price_inc_tax-coalesce(l.item_tax,0)))/count(distinct date(t.transaction_date)) r from transactions t join transaction_sell_lines l on l.transaction_id=t.id where t.business_id=? and t.location_id=? and t.type='sell' and t.status='final' and t.import_source is null and (t.is_whatnot=0 or t.is_whatnot is null) and t.transaction_date between ? and ? and dayofweek(t.transaction_date)=? group by h", [$b, $l->id, now()->subWeeks(12)->startOfDay()->toDateTimeString(), now()->subDay()->endOfDay()->toDateTimeString(), $dow]); $o = 0; $n = 0; $om = 0; $nm = 0; foreach ($raw as $x) { $v = $p['rate'][$dow . '-' . $x->h] ?? 0; $o += $x->r; $n += $v; if ($x->h >= 9 && $x->h < 15) { $om += $x->r; $nm += $v; } } echo 'RATE ' . json_encode([$l->name, 'dow' => $dow, 'day_goal_old' => round($o * 1.1), 'day_goal_new' => round($n * 1.1), 'am_goal_old' => round($om * 1.1), 'am_goal_new' => round($nm * 1.1)]) . "\n"; } echo 'TEAM ' . json_encode([$l->name, $dt->invoke($spc, $b, $l->id, \Carbon\Carbon::parse('2027-01-01 14:00:00'))]) . "\n"; }
+            $t = $rc->salesBonusByUserFresh($b, '2026-12-01', '2026-12-27'); echo 'BONUS ' . substr(json_encode($t), 0, 3000) . "\n";
+            PHP
+            echo "=== done ==="

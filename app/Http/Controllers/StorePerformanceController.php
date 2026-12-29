@@ -204,6 +204,7 @@ class StorePerformanceController extends Controller
                 $q->where('is_whatnot', 0)->orWhereNull('is_whatnot');
             })
             ->whereBetween('transaction_date', [$lookback_start, $lookback_end])
+            ->whereNotIn(\DB::raw('DATE(transaction_date)'), \App\Http\Controllers\ReportController::RSD_NO_BONUS_DATES)
             ->whereRaw('DAYOFWEEK(transaction_date) = ?', [$dow_mysql]);
 
         $daily_totals = (clone $base)
