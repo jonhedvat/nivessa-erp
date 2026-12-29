@@ -44,6 +44,8 @@ body .tr .tr-hero p { color: #fff; font-size: 17px; max-width: 34em; margin-bott
 .tr-side p { margin: 8px 0 6px; }
 .tr-count { font-weight: 700; }
 .tr-list { border-top: 2px solid var(--brown); }
+body .tr h3.tr-day { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; margin: 0; padding: 12px 14px; background: #DCEBFF; color: var(--brown); font-size: 18px; font-weight: 700; line-height: 1.4; }
+.tr-day span { font-size: 14px; font-weight: 600; }
 .tr a.tr-mod { display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; align-items: center; padding: 20px 14px; border-bottom: 1px solid var(--tan); color: var(--brown) !important; text-decoration: none; }
 .tr a.tr-mod:hover { background: var(--yellow); }
 .tr-mod strong { font-size: 19px; font-weight: 600; line-height: 1.3; }
