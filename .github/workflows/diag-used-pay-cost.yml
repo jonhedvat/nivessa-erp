@@ -1,0 +1,49 @@
+# READ-ONLY: used sales per store and listing pay by month (totals only).
+name: Diag used item pay cost
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Add server to known_hosts (best-effort)
+        continue-on-error: true
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          for attempt in 1 2 3 4 5; do
+            ssh-keyscan -T 10 -p "${{ steps.flags.outputs.ssh_port }}" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            if grep -q . ~/.ssh/known_hosts 2>/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 0
+      - name: Used sales (read-only)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          script_stop: false
+          command_timeout: 180s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            php artisan tinker --no-ansi <<'PHP'
+            $rc = app(\App\Http\Controllers\ReportController::class); $f = new \ReflectionMethod($rc, 'applyUsedItemCategoryFilter'); $f->setAccessible(true); $c = new \ReflectionMethod($rc, 'barcodingCommissionByUser'); $c->setAccessible(true);
+            $b = (int) \DB::table('business_locations')->where('is_active', 1)->orderBy('id')->value('business_id');
+            $net = '(tsl.quantity-COALESCE(tsl.quantity_returned,0))*(tsl.unit_price_inc_tax-COALESCE(tsl.item_tax,0))';
+            $mk = function ($s, $e) use ($b) { return \DB::table('transaction_sell_lines as tsl')->join('transactions as t', 'tsl.transaction_id', '=', 't.id')->join('products as p', 'tsl.product_id', '=', 'p.id')->leftJoin('categories as c', 'p.category_id', '=', 'c.id')->leftJoin('categories as sc', 'p.sub_category_id', '=', 'sc.id')->join('business_locations as bl', 'bl.id', '=', 't.location_id')->where('t.business_id', $b)->where('t.type', 'sell')->where('t.status', 'final')->whereNull('t.import_source')->where(function ($q) { $q->where('t.is_whatnot', 0)->orWhereNull('t.is_whatnot'); })->whereBetween('t.transaction_date', [$s, $e]); };
+            foreach ([['2026-09-01', '2026-09-30'], ['2026-10-01', '2026-10-31'], ['2026-11-01', '2026-11-30'], ['2026-12-01', '2026-12-27']] as $r) { $s = $r[0] . ' 00:00:00'; $e = $r[1] . ' 23:59:59'; $all = $mk($s, $e)->groupBy('bl.name')->selectRaw("bl.name n, ROUND(SUM($net)) v")->pluck('v', 'n'); $u = $mk($s, $e); $f->invoke($rc, $u); $used = $u->groupBy('bl.name')->selectRaw("bl.name n, ROUND(SUM($net)) v")->pluck('v', 'n'); echo 'USED ' . json_encode(['month' => $r[0], 'all' => $all, 'used' => $used, 'listing_pay' => round($c->invoke($rc, $b, $s, $e)->sum('commission'), 2)]) . "\n"; }
+            PHP
+            echo "=== done ==="
