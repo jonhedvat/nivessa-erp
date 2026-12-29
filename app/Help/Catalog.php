@@ -595,6 +595,7 @@ HTML,
     <li><strong>Domestic order &rarr; ShipStation.</strong> <strong>International &rarr; PirateShip.</strong></li>
     <li>Use the <strong>Media Mail</strong> preset. Standard shipping only — never priority/first-class/UPS unless the customer paid for it.</li>
     <li>Domestic ≈ <strong>$4.47</strong>. International ≈ <strong>$13.99</strong>.</li>
+    <li><strong>Every international order:</strong> enter the customer's <strong>email and phone number</strong> in PirateShip. Without them, the item might be lost. If one is missing, ask the customer before you make the label.</li>
     <li>For Brazil or Chile: include the recipient's <strong>CPF/RUT</strong> tax ID in PirateShip's "recipient tax identification" field. Without it, customs will block it.</li>
     <li>Check the message thread before printing — the customer may have requested a different address, no inner sleeve, or extra protection.</li>
 </ol>
