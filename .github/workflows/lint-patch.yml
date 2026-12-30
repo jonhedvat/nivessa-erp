@@ -37,7 +37,9 @@ jobs:
       - name: Compile Blade views
         run: |
           set -euo pipefail
-          composer require -q --working-dir=/tmp --no-interaction illuminate/view:5.8.*
+          # 5.8 is old, so Composer refuses it unless told this is only a lint tool.
+          echo '{"config":{"audit":{"block-insecure":false}}}' > /tmp/composer.json
+          composer require --working-dir=/tmp --no-interaction --no-progress --no-audit 'illuminate/view:5.8.*' 2>&1 | tail -15
           cat > /tmp/blade.php <<'PHP'
           <?php
           require '/tmp/vendor/autoload.php';
