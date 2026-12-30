@@ -38,6 +38,15 @@ class EventServiceProvider extends ServiceProvider
     {
         parent::boot();
 
-        //
+        // Every web login (password, PIN, remember me, sign in as) starts on
+        // the person's current number. See App\Services\StaffSessions.
+        Event::listen(\Illuminate\Auth\Events\Login::class, function ($event) {
+            if ($event->guard === 'web' && request()->hasSession()) {
+                request()->session()->put(
+                    \App\Services\StaffSessions::KEY,
+                    \App\Services\StaffSessions::epoch($event->user)
+                );
+            }
+        });
     }
 }

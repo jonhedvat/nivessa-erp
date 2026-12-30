@@ -82,6 +82,18 @@
                 <p class="niv-sub">Sign in to the Nivessa dashboard</p>
 
                 {{-- Time clock (Sarah 10/13): one click to the store computer clock, no login needed. --}}
+                @if (session('register_closed') || request()->query('closed'))
+                    <div style="background:#E7F7EF;border:2px solid #1F7A45;color:#14532D;border-radius:14px;padding:14px 16px;margin:0 0 14px;font-size:16px;font-weight:600;text-align:center;">
+                        @if (session('register_closed') === 'saved')
+                            Your register is closed and you're signed out on every computer.
+                        @elseif (session('register_closed') === 'partly')
+                            Your register is closed and you're signed out, but some of your closing details may not have saved. Please tell a manager.
+                        @else
+                            You were signed out because this register was closed.
+                        @endif
+                        Next person: sign in with your own name.
+                    </div>
+                @endif
                 @if (session('clock_out_reminder'))
                     <div style="background:#FEE2E2;border:2px solid #DC2626;color:#7F1D1D;border-radius:14px;padding:14px 16px;margin:0 0 14px;font-size:17px;font-weight:700;text-align:center;">You're signed out, but you're still clocked in. If you're leaving, tap Clock in / out below to clock out.</div>
                 @endif

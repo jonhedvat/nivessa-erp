@@ -234,13 +234,14 @@ class TeamProgressController extends Controller
 
     const AVATAR_COLORS = ['#e8384f', '#fd612c', '#fd9a00', '#d9b100', '#8fbf1f', '#37c5ab', '#20aaea', '#4186e0', '#7a6ff0', '#aa62e3', '#d94fd9', '#ea4e9d'];
 
-    /** Asana-style initials avatar, colored by user id. */
+    /** Asana-style avatar: their photo if we have one, else initials colored by user id. */
     public static function avatar($id, $name, $size = '')
     {
         $parts = preg_split('/\s+/', trim((string) $name));
         $ini = mb_substr($parts[0] ?? '?', 0, 1) . (count($parts) > 1 ? mb_substr(end($parts), 0, 1) : '');
         $color = self::AVATAR_COLORS[((int) $id) % count(self::AVATAR_COLORS)];
-        return '<span class="as-avatar ' . e($size) . '" style="background:' . $color . '" title="' . e($name) . '">' . e($ini) . '</span>';
+        return '<span class="as-avatar ' . e($size) . '" style="position:relative;background:' . $color . '" title="' . e($name) . '">' . e($ini)
+            . \App\Services\StaffPhotos::img($id, $name) . '</span>';
     }
 
     const CHECK_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5l2.3 2.3L9.5 3.8"/></svg>';

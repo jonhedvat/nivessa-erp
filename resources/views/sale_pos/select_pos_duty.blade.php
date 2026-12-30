@@ -364,6 +364,8 @@
         {{-- Time clock (Sarah 10/13): link only, no POS logic. --}}
         <a href="{{ url('/clock?mode=computer') }}" style="display:block;text-align:center;background:#FACC15;color:#111;font-size:22px;font-weight:800;padding:16px 18px;border-radius:14px;text-decoration:none;margin:0 0 18px;border:2px solid #E8B90F;">Clock in / out</a>
         <div class="duty-header">
+            @php $me_name = trim((auth()->user()->first_name ?? '') . ' ' . (auth()->user()->last_name ?? '')); @endphp
+            <div style="display:flex;align-items:center;gap:12px;font-size:18px;font-weight:700;margin-bottom:12px;">{!! \App\Services\StaffPhotos::face(auth()->id(), $me_name, 56) !!} {{ $me_name }}</div>
             <h1>What are you working on today? <span class="pick-one">(pick one)</span></h1>
         </div>
 

@@ -120,6 +120,36 @@
 @endif
 @yield('javascript')
 
+@auth
+<script type="text/javascript">
+    // Closing a register signs that person out everywhere. An open page asks
+    // once a minute (and when you come back to it) and goes to the sign-in
+    // page if its login was ended. See App\Services\StaffSessions.
+    (function () {
+        var url = @json(url('/still-signed-in') . '?t=' . urlencode(\App\Services\StaffSessions::pageToken(auth()->user())));
+        var last = Date.now();
+        function leave() {
+            window.onbeforeunload = null;
+            window.location.href = @json(url('/login?closed=1'));
+        }
+        function check() {
+            if (document.hidden || Date.now() - last < 5000) { return; }
+            last = Date.now();
+            fetch(url, { credentials: 'omit', cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (d) { if (d && d.live === false) { leave(); } })
+                .catch(function () {});
+        }
+        setInterval(check, 60000);
+        window.addEventListener('focus', check);
+        document.addEventListener('visibilitychange', check);
+        $(document).ajaxError(function (e, xhr) {
+            if (xhr.status === 401 && xhr.responseJSON && xhr.responseJSON.signed_out) { leave(); }
+        });
+    })();
+</script>
+@endauth
+
 @if(Module::has('Essentials'))
   @includeIf('essentials::layouts.partials.footer_part')
 @endif

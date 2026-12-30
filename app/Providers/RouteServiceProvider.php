@@ -37,9 +37,13 @@ class RouteServiceProvider extends ServiceProvider
     {
         $this->mapApiRoutes();
 
-        $this->mapWebRoutes();
+        // Open pages ask this once a minute whether their login was ended.
+        // No session on purpose: loading one here could eat a page's flash
+        // message or overwrite a change made at the same moment.
+        Route::get('/still-signed-in', $this->namespace . '\\StillSignedInController')
+             ->middleware('throttle:600,1');
 
-        //
+        $this->mapWebRoutes();
     }
 
     /**

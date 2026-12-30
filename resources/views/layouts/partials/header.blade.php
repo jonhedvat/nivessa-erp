@@ -77,12 +77,7 @@
             <!-- Menu Toggle Button -->
             <a href="#" class="dropdown-toggle" data-toggle="dropdown">
               <!-- The user image in the navbar-->
-              @php
-                $profile_photo = auth()->user()->media;
-              @endphp
-              @if(!empty($profile_photo))
-                <img src="{{$profile_photo->display_url}}" class="user-image" alt="User Image">
-              @endif
+              {!! \App\Services\StaffPhotos::face(auth()->id(), trim(Auth::user()->first_name . ' ' . Auth::user()->last_name), 30) !!}
               <!-- hidden-xs hides the username on small devices so only the image appears. -->
               <span>{{ Auth::User()->first_name }} {{ Auth::User()->last_name }}</span>
             </a>

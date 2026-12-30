@@ -216,7 +216,8 @@ class PhoneClockController extends Controller
             if (TC::resolveStore($businessId, TC::clientIp($request), [])['verify'] !== 'ip') {
                 return null;
             }
-            if (\Auth::check() && (int) \Auth::id() !== (int) $user->id) {
+            if (\Auth::check() && ((int) \Auth::id() !== (int) $user->id
+                || \App\Services\StaffSessions::isStale(\Auth::user(), $request->session()))) {
                 \Auth::logout();
                 $request->session()->flush();
             }

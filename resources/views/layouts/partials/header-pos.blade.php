@@ -41,7 +41,7 @@
     .pos-header-pill-store { background: #faf0df; color: #5c3c10; }
     .pos-header-pill-store.store-hollywood { background: #fde68a; color: #5c3c10; border: 1px solid #f5ce3e; }
     .pos-header-pill-store.store-pico { background: #fed7aa; color: #7c2d12; border: 1px solid #fb923c; }
-    .pos-header-pill-user { background: #e7f7ef; color: #1f7a45; }
+    .pos-header-pill-user { background: #e7f7ef; color: #1f7a45; padding: 3px 16px 3px 4px; }
     .pos-header-pill-time { background: #f3f4f6; color: #4b5563; }
     .pos-header-pill-store select.form-control { display: inline-block; width: auto; min-width: 150px; height: 28px; padding: 0 8px; font-size: 15px; font-weight: 700; background-color: rgba(255,255,255,0.7); color: inherit; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; }
   </style>
@@ -86,8 +86,8 @@
         })();
         </script>
         <span class="pos-header-pill pos-header-pill-user">
-          <i class="fa fa-user" aria-hidden="true"></i>
-          <span class="pos-header-pill-label">User</span>
+          {!! \App\Services\StaffPhotos::face(auth()->id(), trim((auth()->user()->first_name ?? '') . ' ' . (auth()->user()->last_name ?? '')), 44) !!}
+          <span class="pos-header-pill-label" style="margin-left:10px;">User</span>
           <span class="pos-header-pill-value">{{ auth()->user()->first_name ?? '' }} {{ auth()->user()->last_name ?? '' }}</span>
         </span>
         <span class="pos-header-pill pos-header-pill-time">

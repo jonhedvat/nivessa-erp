@@ -1652,6 +1652,7 @@ class CashRegisterController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        $register_closed = false;
         try {
             //Disable in demo
             if (config('app.env') == 'demo') {
@@ -1719,6 +1720,7 @@ class CashRegisterController extends Controller
             CashRegister::where('user_id', $user_id)
                                 ->where('status', 'open')
                                 ->update($input);
+            $register_closed = !empty($openRegister);
 
             // Log the close-time safe drop as its own deposit (assigns the
             // per-store deposit number the cashier wrote on the post-it).
@@ -1795,7 +1797,40 @@ class CashRegisterController extends Controller
                         ];
         }
 
+        // Closing the register ends every ERP login this cashier has, on every
+        // computer, so nobody else can ring on their screen (Sarah
+        // 2026-12-29). A manager closing someone else's stays signed in.
+        if ($register_closed) {
+            try {
+                \App\Services\StaffSessions::endAll((int) $user_id);
+                if ((int) $user_id === (int) auth()->id()) {
+                    return $this->signOutAfterClose($request, !empty($output['success']));
+                }
+            } catch (\Throwable $ex) {
+                \Log::error('sign out after register close failed: ' . $ex->getMessage());
+            }
+        }
+
         return redirect()->back()->with('status', $output);
+    }
+
+    /** Sign this browser out and say so on the login page. */
+    private function signOutAfterClose(Request $request, bool $saved_all)
+    {
+        $user = auth()->user();
+        $still_clocked_in = false;
+        try {
+            app(\App\Utils\BusinessUtil::class)->activityLog($user, 'logout');
+            $still_clocked_in = (bool) \App\Services\TimeClockService::openPunch((int) $user->id);
+        } catch (\Throwable $ex) {
+            \Log::warning('register close sign-out extras failed: ' . $ex->getMessage());
+        }
+
+        $request->session()->flush();
+        \Auth::logout();
+
+        $to = redirect('/login')->with('register_closed', $saved_all ? 'saved' : 'partly');
+        return $still_clocked_in ? $to->with('clock_out_reminder', true) : $to;
     }
 
     // A drawer is "low on change" only when it is low on ALL of these
