@@ -1,0 +1,149 @@
+# End-to-end check: closing a register signs that cashier out everywhere.
+# Runs on a separate copy of the app on the server; the test cashier and
+# register live in a database transaction that is rolled back.
+# patch = gzip+base64 `git diff` to test before deploying (blank = live code).
+# migrate_only = run just the users.session_epoch migration, then stop.
+name: Test register close sign-out
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        required: false
+        default: ''
+      migrate_only:
+        required: false
+        default: 'no'
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          PATCH: ${{ github.event.inputs.patch }}
+          MIGRATE_ONLY: ${{ github.event.inputs.migrate_only }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: PATCH,MIGRATE_ONLY
+          command_timeout: 170s
+          script: |
+            LIVE=/www/playlist.nivessa.com/app
+            if [ "$MIGRATE_ONLY" = "yes" ]; then
+              cd $LIVE && php artisan migrate --force --no-interaction --path=database/migrations/2026_12_29_120000_add_session_epoch_to_users_table.php
+              exit $?
+            fi
+            T=$(mktemp -d "$HOME/signout-test.XXXXXX") || exit 1
+            trap 'rm -rf "$T"' EXIT
+            tar -C $LIVE --exclude=./.git --exclude=./storage --exclude=./public/uploads --exclude=./node_modules -cf - . | tar -C $T -xf - || exit 1
+            cd $T || exit 1
+            rm -f bootstrap/cache/*.php
+            mkdir -p storage/app storage/logs storage/framework/{cache/data,sessions,views}
+            if [ -n "$PATCH" ]; then printf '%s' "$PATCH" | base64 -d | gunzip > p.diff && git apply --exclude='.github/*' p.diff || { echo "PATCH FAILED"; exit 1; }; fi
+            cat > signout_test.php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+            $kernel->bootstrap();
+            if (strpos(storage_path(), 'signout-test.') === false) { exit("FAIL not isolated\n"); }
+            config(['session.driver' => 'file', 'cache.default' => 'array', 'mail.driver' => 'array', 'queue.default' => 'null', 'nivessa.shift_notes_slack_webhook' => '', 'logging.default' => 'single']);
+            $host = parse_url(config('app.url'), PHP_URL_HOST);
+            $fails = 0;
+            function ok($what, $pass, $more = '') { global $fails; if (!$pass) { $fails++; } echo ($pass ? 'PASS ' : 'FAIL ') . $what . ($more !== '' ? ' | ' . $more : '') . "\n"; }
+            $jars = ['A' => [], 'B' => []];
+            function go($jar, $method, $path, $data = [], $ajax = false) {
+                global $app, $kernel, $jars, $host;
+                foreach (['auth', 'auth.driver', 'session', 'session.store', 'cookie', 'redirect', Illuminate\Session\Middleware\StartSession::class, Illuminate\Contracts\Routing\ResponseFactory::class] as $k) { $app->forgetInstance($k); }
+                Illuminate\Support\Facades\Facade::clearResolvedInstances();
+                $srv = ['HTTP_HOST' => $host, 'HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_USER_AGENT' => 'signout-test', 'HTTP_ACCEPT' => 'text/html'];
+                if ($ajax) { $srv['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest'; $srv['HTTP_ACCEPT'] = '*/*'; }
+                foreach ($srv as $k => $v) { $_SERVER[$k] = $v; }
+                $_SERVER['REQUEST_METHOD'] = $method; $_SERVER['REQUEST_URI'] = $path;
+                $r = Illuminate\Http\Request::create("https://$host$path", $method, $data, $jars[$jar], [], $srv);
+                $res = $kernel->handle($r);
+                foreach ($res->headers->getCookies() as $c) { if ($c->isCleared()) { unset($jars[$jar][$c->getName()]); } else { $jars[$jar][$c->getName()] = $c->getValue(); } }
+                if (!empty($res->exception)) { echo '  exception on ' . $path . ': ' . $res->exception->getMessage() . ' ' . basename($res->exception->getFile()) . ':' . $res->exception->getLine() . "\n"; }
+                return $res;
+            }
+            function tok($html) { return preg_match('/csrf-token" content="([^"]+)"/', $html, $m) ? $m[1] : ''; }
+            function at($res) { return $res->getStatusCode() . ' ' . parse_url((string) $res->headers->get('Location'), PHP_URL_PATH); }
+            function login($jar, $user, $pw) { $h = go($jar, 'GET', '/login')->getContent(); return go($jar, 'POST', '/login', ['_token' => tok($h), 'username' => $user, 'password' => $pw, 'remember' => 'on']); }
+
+            $name = 'signout_test_' . bin2hex(random_bytes(4)); $pw = bin2hex(random_bytes(12));
+            DB::beginTransaction();
+            try {
+                ok('column exists', Schema::hasColumn('users', 'session_epoch'));
+                $u = new App\User(); $u->business_id = 1; $u->username = $name; $u->first_name = 'Signouttest'; $u->last_name = 'Cashier';
+                $u->password = Hash::make($pw); $u->status = 'active'; $u->allow_login = 1; $u->user_type = 'user'; $u->save(); $u->assignRole('Cashier#1');
+                $id = $u->id;
+                $loc = DB::table('business_locations')->where('business_id', 1)->where('is_active', 1)->orderBy('id')->value('id');
+                DB::table('cash_registers')->insert(['business_id' => 1, 'user_id' => $id, 'location_id' => $loc, 'status' => 'open', 'created_at' => now(), 'updated_at' => now()]);
+
+                ok('login A', strpos(at(login('A', $name, $pw)), '/login') === false);
+                ok('login B', strpos(at(login('B', $name, $pw)), '/login') === false);
+                $r = go('A', 'GET', '/pos/select-duty'); ok('role page shows face', strpos($r->getContent(), 'staff-face') !== false, at($r));
+                $page = $r->getContent();
+                ok('page has sign-out check', preg_match('#still-signed-in\?t=([^"]+)"#', str_replace('\/', '/', $page), $m) === 1);
+                $t = $m[1] ?? '';
+                ok('check says live before close', go('A', 'GET', '/still-signed-in?t=' . $t)->getContent() === '{"live":true}');
+                ok('bad check token does not kick', go('A', 'GET', '/still-signed-in?t=junk')->getContent() === '{"live":true}');
+                $rb = go('B', 'GET', '/pos/select-duty'); ok('B is signed in before', $rb->getStatusCode() === 200, at($rb));
+
+                $c = go('A', 'POST', '/cash-register/close-register', ['_token' => tok($page), 'user_id' => $id, 'closing_amount' => '0', 'total_card_slips' => 0, 'total_cheques' => 0, 'closing_note' => 'test']);
+                ok('register closed', !DB::table('cash_registers')->where('user_id', $id)->where('status', 'open')->exists());
+                ok('A sent to login', at($c) === '302 /login', at($c));
+                $l = go('A', 'GET', '/login'); ok('login page says closed', strpos($l->getContent(), 'signed out on every computer') !== false, at($l));
+                ok('check says ended', go('B', 'GET', '/still-signed-in?t=' . $t)->getContent() === '{"live":false}');
+
+                $saved = $jars['B'];
+                $x = go('B', 'GET', '/pos/select-duty', [], true); ok('B background request refused', $x->getStatusCode() === 401 && strpos($x->getContent(), 'signed_out') !== false, at($x));
+                $jars['B'] = $saved; $x = go('B', 'GET', '/pos/select-duty'); ok('B page goes to login', at($x) === '302 /login', at($x));
+                $x = go('B', 'GET', '/login'); ok('B login page says why', strpos($x->getContent(), 'You were signed out because') !== false);
+                $rem = array_filter($saved, function ($k) { return strpos($k, 'remember_') === 0; }, ARRAY_FILTER_USE_KEY);
+                ok('had a remember-me cookie', count($rem) === 1);
+                $jars['B'] = $rem; $x = go('B', 'GET', '/pos/select-duty'); ok('old remember-me cookie refused', at($x) === '302 /login', at($x));
+
+                ok('can sign back in', strpos(at(login('A', $name, $pw)), '/login') === false);
+                $x = go('A', 'GET', '/pos/select-duty'); ok('stays signed in after', $x->getStatusCode() === 200, at($x));
+                $rem = array_filter($jars['A'], function ($k) { return strpos($k, 'remember_') === 0; }, ARRAY_FILTER_USE_KEY);
+                $jars['A'] = $rem; $x = go('A', 'GET', '/pos/select-duty'); ok('new remember-me cookie works', $x->getStatusCode() === 200, at($x));
+                $x = go('A', 'GET', '/pos/select-duty'); ok('and keeps working', $x->getStatusCode() === 200, at($x));
+
+                // Manager closes someone else's register: only that person goes.
+                DB::table('users')->where('id', $id)->update(['session_epoch' => 5]);
+                $e0 = DB::table('users')->where('id', $id)->value('session_epoch'); App\Services\StaffSessions::endAll($id);
+                ok('number goes up by one', DB::table('users')->where('id', $id)->value('session_epoch') == $e0 + 1);
+
+                // Pages with the new header, as this cashier.
+                login('A', $name, $pw);
+                $h = go('A', 'GET', '/pos/select-duty');
+                // Warehouse duty: draws the POS screen without a drawer count.
+                $x = go('A', 'POST', '/pos/duty', ['_token' => tok($h->getContent()), 'duty' => 'warehouse']);
+                $h = go('A', 'GET', '/pos/create');
+                ok('POS screen renders with face in header', $h->getStatusCode() === 200 && preg_match('/pos-header-pill-user">\s*<span class="staff-face"/', $h->getContent()) === 1, at($h));
+                echo "photos:\n";
+                foreach (DB::table('users')->where('business_id', 1)->where('status', 'active')->where('allow_login', 1)->whereNull('deleted_at')->where('id', '!=', $id)->get() as $p) { echo '  ' . $p->first_name . ' => ' . (App\Services\StaffPhotos::url($p->id) ?: 'initials') . "\n"; }
+                foreach (['layouts/partials/header-pos', 'layouts/partials/header', 'layouts/partials/javascripts', 'auth/login', 'sale_pos/select_pos_duty'] as $v) {
+                    $f = storage_path('b.php'); file_put_contents($f, app('blade.compiler')->compileString(file_get_contents(resource_path("views/$v.blade.php"))));
+                    $o = []; exec('php -l ' . escapeshellarg($f) . ' 2>&1', $o, $rc); ok("compiles: $v", $rc === 0, $rc ? implode(' ', $o) : '');
+                }
+            } catch (\Throwable $e) { ok('no crash', false, $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine()); }
+            while (DB::transactionLevel() > 0) { DB::rollBack(); }
+            $left = DB::table('users')->where('username', $name)->count();
+            ok('test cashier rolled back', $left === 0);
+            echo $fails ? "RESULT: $fails FAILED\n" : "RESULT: ALL PASSED\n";
+            exit($fails ? 1 : 0);
+            PHP
+            php signout_test.php
