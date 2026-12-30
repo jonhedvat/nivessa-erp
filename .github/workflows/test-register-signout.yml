@@ -50,6 +50,8 @@ jobs:
             cd $T || exit 1
             rm -f bootstrap/cache/*.php
             mkdir -p storage/app storage/logs storage/framework/{cache/data,sessions,views}
+            # Some old files have Windows line endings on the server only.
+            for f in app/Providers/EventServiceProvider.php app/Providers/RouteServiceProvider.php; do echo "CR lines in $f: $(grep -c $'\r' $f); repo diff: $(git -C $LIVE diff --stat -- $f | tail -1)"; sed -i 's/\r$//' $f; done
             if [ -n "$PATCH" ]; then printf '%s' "$PATCH" | base64 -d | gunzip > p.diff && git apply --exclude='.github/*' p.diff || { echo "PATCH FAILED"; exit 1; }; fi
             cat > signout_test.php <<'PHP'
             <?php
