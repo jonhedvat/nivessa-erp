@@ -46,6 +46,9 @@ class ProductController extends Controller
     const SEVEN_INCH_MIN_PRICE = 5.00;
     const SEVEN_INCH_CATEGORY = '/7"|7 inch|45 ?rpm|\\b45s\\b/i';
 
+    /** Media grades staff can pick, in Discogs' wording (plus Sealed). */
+    const MEDIA_GRADES = ['Sealed', 'Mint (M)', 'Near Mint (NM or M-)', 'Very Good Plus (VG+)', 'Very Good (VG)', 'Good Plus (G+)', 'Good (G)', 'Fair (F)', 'Poor (P)'];
+
     /**
      * Sarah 2026-12-02: when the ERP raises a price to what our store sells it
      * for, scale it by the copy's record + jacket grade. Our sold copies are
@@ -2150,7 +2153,11 @@ class ProductController extends Controller
             'category_id' => 'required|integer|exists:categories,id',
             'sub_category_id' => 'required|integer|exists:categories,id',
             'single_dpp_inc_tax' => 'required|numeric|min:0.01',
+            'discogs_release_id' => ['nullable', 'regex:~/release/\d+|^\s*\[?r?\d+\]?\s*$~i'],
+            'condition' => 'nullable|string|max:40',
+            'sleeve_condition' => 'nullable|string|max:40',
         ], [
+            'discogs_release_id.regex' => 'Discogs Release ID must be the number or the Discogs release link',
             'category_id.required' => __('product.category') . ' is required',
             'category_id.exists' => __('product.category') . ' is invalid',
             'sub_category_id.required' => __('product.sub_category') . ' is required',
@@ -2269,6 +2276,29 @@ class ProductController extends Controller
             $product->listing_location = $request->input('listing_location');
             $product->format = $request->input('format');
 
+            // Record + sleeve grade. Only touched when the form sent them, so
+            // other callers and ungraded categories keep what they have.
+            foreach (['condition', 'sleeve_condition'] as $gradeField) {
+                if ($request->has($gradeField)) {
+                    $product->{$gradeField} = trim((string) $request->input($gradeField)) ?: null;
+                }
+            }
+
+            // A changed release id is applied after the commit (Discogs lookup
+            // + new cover). A photo uploaded in this same save wins over the cover.
+            $newReleaseId = null;
+            if ($request->has('discogs_release_id')) {
+                $rawRelease = trim((string) $request->input('discogs_release_id'));
+                $typedRelease = preg_match('~/release/(\d+)~i', $rawRelease, $rm) || preg_match('~(\d+)~', $rawRelease, $rm) ? (int) $rm[1] : 0;
+                if ($typedRelease !== (int) $product->discogs_release_id) {
+                    if (!empty($file_name) || $typedRelease < 1) {
+                        $product->discogs_release_id = $typedRelease ?: null;
+                    } else {
+                        $newReleaseId = $typedRelease;
+                    }
+                }
+            }
+
             $product->save();
             $product->touch();
 
@@ -2366,6 +2396,17 @@ class ProductController extends Controller
             Media::uploadMedia($product->business_id, $product, $request, 'product_brochure', true);
 
             DB::commit();
+
+            // Same as the products list's Discogs ID box: saves the id, brings in
+            // that release's cover and refreshes the photo on nivessa.com.
+            if ($newReleaseId) {
+                try {
+                    $request->merge(['release_id' => $newReleaseId]);
+                    $this->setDiscogsReleaseId($request, $id);
+                } catch (\Throwable $relEx) {
+                    \Log::warning('Product update Discogs release failed: ' . $relEx->getMessage());
+                }
+            }
 
             // Real-time website push — same as the create path (see store()):
             // pushes the full edited record (name, price, category, custom

@@ -324,6 +324,17 @@
     {!! Form::hidden('unit_id', $product->unit_id) !!}
     {!! Form::hidden('brand_id', $product->brand_id) !!}
 
+    @php
+        $mediaGrades = \App\Http\Controllers\ProductController::MEDIA_GRADES;
+        $sleeveGrades = array_merge($mediaGrades, ['Generic', 'No Cover', 'Not Graded']);
+        // Discogs imports only carry their grades in the description.
+        $grades = \App\Http\Controllers\WebsiteOrdersController::erpGrades($product);
+        // Same rule as Mass Add: only music formats are graded.
+        $showGrades = $grades['media'] !== '' || $grades['sleeve'] !== ''
+            || \App\Http\Controllers\ProductController::isMusicCategoryName($product->category->name ?? '')
+            || \App\Http\Controllers\ProductController::isMusicCategoryName($product->sub_category->name ?? '');
+    @endphp
+
     {{-- ─── Card 1: Product Information ─────────────────────────────────── --}}
     <div class="pe-card pe-card-wide">
         <h3 class="pe-card-title">Product Information</h3>
@@ -393,6 +404,40 @@
                             <p class="help-block">A future date makes this a preorder on the website until then. Leave blank for a regular in-stock item.</p>
                         </div>
                     </div>
+
+                    {{-- Discogs release ID + record/sleeve grade (Sarah 2026-12-29): these
+                         could only be set in Mass Add / the products list before. --}}
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            <label for="discogs_release_id">Discogs Release ID</label>
+                            <input type="text" name="discogs_release_id" id="discogs_release_id" class="form-control" value="{{ $product->discogs_release_id }}" placeholder="Number or Discogs release link" autocomplete="off">
+                            <p class="help-block">
+                                @if(!empty($product->discogs_release_id))
+                                    <a href="https://www.discogs.com/release/{{ $product->discogs_release_id }}" target="_blank" rel="noopener">View on Discogs</a> &middot;
+                                @endif
+                                Changing this also replaces the photo with that release's cover.
+                            </p>
+                        </div>
+                    </div>
+
+                    @if($showGrades)
+                        @foreach(['condition' => ['Media Condition', $grades['media'], $mediaGrades], 'sleeve_condition' => ['Sleeve Condition', $grades['sleeve'], $sleeveGrades]] as $field => $g)
+                            <div class="col-sm-6">
+                                <div class="form-group">
+                                    <label for="{{ $field }}">{{ $g[0] }}</label>
+                                    <select name="{{ $field }}" id="{{ $field }}" class="form-control">
+                                        <option value="">Not set</option>
+                                        @if($g[1] !== '' && !in_array($g[1], $g[2], true))
+                                            <option value="{{ $g[1] }}" selected>{{ $g[1] }}</option>
+                                        @endif
+                                        @foreach($g[2] as $grade)
+                                            <option value="{{ $grade }}" @if($g[1] === $grade) selected @endif>{{ $grade }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                        @endforeach
+                    @endif
 
                     <div class="col-sm-12">
                         <button type="button" id="more_fields_toggle" class="pe-more-toggle">+ Bin position, listing location, image URL</button>
