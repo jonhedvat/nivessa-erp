@@ -2,8 +2,8 @@
      Policy: cashiers may only change a price when the physical sticker
      disagrees with the ERP. The price input itself stays read-only; the
      only way to change it is to click the "Edit price" button next to the
-     line, which opens this modal asking for the new price AND a required
-     reason. Every override is logged at /admin/pos-overrides. --}}
+     line, which opens this modal asking for the new price and an optional
+     reason (Sarah 2026-12-29: no time at the register). Every override is logged at /admin/pos-overrides. --}}
 <div id="pos_price_override_modal" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="pos_price_override_modal_title" data-backdrop="static" data-keyboard="false">
     <div class="modal-dialog modal-md" role="document">
         <div class="modal-content">
@@ -17,7 +17,7 @@
                 <p style="margin-bottom:14px;">
                     Cashiers may only change a price when the <strong>sticker disagrees with the system</strong>
                     (the label on the record says a different price than the ERP). The price below is the
-                    ERP&rsquo;s sticker price. Enter what you&rsquo;re actually charging and a short reason.
+                    ERP&rsquo;s sticker price. Enter what you&rsquo;re actually charging.
                 </p>
                 <div style="background:#f8f9fa; border-radius:8px; padding:12px 14px; margin-bottom:14px;">
                     <div id="pos_price_override_product" style="font-size:13px; color:#666; text-align:center; margin-bottom:10px; font-weight:600;"></div>
@@ -37,7 +37,7 @@
                     </div>
                 </div>
                 <label for="pos_price_override_reason_input" style="font-weight:600; margin-bottom:6px; display:block;">
-                    Why is the price different? <span class="text-danger">*</span>
+                    Why is the price different? <span class="text-muted" style="font-weight:400;">(optional)</span>
                 </label>
                 <textarea id="pos_price_override_reason_input" class="form-control" rows="3" maxlength="300"
                           placeholder="e.g. 'Sticker says $20, system has $25 — going with the sticker.'"></textarea>
@@ -48,7 +48,7 @@
                     Cancel
                 </button>
                 <button type="button" id="pos_price_override_confirm" class="btn btn-warning">
-                    Save price &amp; reason
+                    Save price
                 </button>
             </div>
         </div>
@@ -130,6 +130,7 @@ function initPosPriceOverride($) {
     var $errorEl = $('#pos_price_override_error');
     var $oldEl = $('#pos_price_override_old');
     var $productEl = $('#pos_price_override_product');
+    var NO_REASON = 'No reason given';
     var activeInput = null; // hidden price input on the row being edited
 
     function fmt(n) {
@@ -216,7 +217,7 @@ function initPosPriceOverride($) {
         $newInput.val(current.toFixed(2));
         $productEl.text(getRowProductLabel($row));
         var existingReason = $row.find('input.pos_price_override_reason').val() || '';
-        $reason.val(existingReason);
+        $reason.val(existingReason === NO_REASON ? '' : existingReason);
         $errorEl.hide();
         $modal.modal('show');
         setTimeout(function () { $newInput.focus().select(); }, 250);
@@ -230,10 +231,6 @@ function initPosPriceOverride($) {
             return;
         }
         var reason = ($reason.val() || '').trim();
-        if (reason.length < 4) {
-            $errorEl.text('Please write a brief reason (at least 4 characters).').show();
-            return;
-        }
         if (!activeInput) { $modal.modal('hide'); return; }
 
         var $row = activeInput.closest('tr');
@@ -241,6 +238,11 @@ function initPosPriceOverride($) {
         // opened the modal) BEFORE we overwrite the input value, so manual
         // / quick-add lines can still log their pre-edit sticker.
         var stickerVal = activeInput.attr('data-original-price') || '';
+        // Reason is optional, but the server only logs manual lines that carry
+        // one, so a changed price with a blank reason posts a placeholder.
+        if (!reason && Math.abs(newPrice - parseFloat(stickerVal.toString().replace(/[^0-9.\-]/g, ''))) >= 0.01) {
+            reason = NO_REASON;
+        }
         // Apply the new price to the inc-tax input, then trigger change
         // so the existing pos.js handlers recompute exc-tax + line totals.
         // Belt-and-suspenders: temporarily un-readonly the input so pos.js

@@ -1666,7 +1666,7 @@ a, b, c, d, e</textarea>
 
             // Underpricing guard (Sarah 2026-11-17): check every row against
             // Discogs / our sales / eBay before saving. Re-enters this handler
-            // with __priceGuardOk set once staff fix prices or give a reason.
+            // with __priceGuardOk set once staff pick a price for each row.
             if (!window.__priceGuardOk) {
                 window.massAddPriceGuardThenSave();
                 return false;
@@ -2639,7 +2639,7 @@ a, b, c, d, e</textarea>
     });
 
     // Runs before every save. Flagged rows → modal: take the suggested price
-    // or keep yours with a reason. Then re-triggers the save.
+    // or keep yours (reason optional, Sarah 2026-12-29). Then re-triggers the save.
     window.massAddPriceGuardThenSave = function () {
         window.massAddFixDuplicateRowIndexes();
         const items = [];
@@ -2721,13 +2721,13 @@ a, b, c, d, e</textarea>
             $('#price_guard_modal').remove();
             const $m = $('<div class="modal fade" id="price_guard_modal" tabindex="-1" role="dialog"><div class="modal-dialog modal-lg" role="document"><div class="modal-content">'
                 + '<div class="modal-header"><h4 class="modal-title"><i class="fa fa-exclamation-triangle" style="color:#dc2626;"></i> ' + (titleBits.length ? titleBits.join(', ') : 'Some prices could not be checked') + '</h4></div>'
-                + '<div class="modal-body">' + (flagged.length ? '<p><strong>Too low</strong> = much less than it sells for on Discogs, eBay, or in our store. Pick <strong>your price</strong> or the <strong>suggested price</strong> on each row. Keeping a too-low price needs a reason.</p>' : '')
+                + '<div class="modal-body">' + (flagged.length ? '<p><strong>Too low</strong> = much less than it sells for on Discogs, eBay, or in our store. Pick <strong>your price</strong> or the <strong>suggested price</strong> on each row.</p>' : '')
                 + (flagged.some(function (it) { return res[it.idx].rare; }) ? '<p style="color:#047857;"><i class="fa fa-star"></i> <strong>Rare</strong> rows have almost no copies for sale anywhere, so they usually sell for the suggested price or more. Please use it unless you know better.</p>' : '')
                 + (highs.length ? '<p><strong>Too high</strong> = more than 2.5x what it sells for. Your price is picked by default: pick the suggested price instead, or keep yours if you know it is worth more.</p>' : '')
                 + (unchecked.length ? '<div class="alert alert-warning" style="padding:8px 10px;"><strong>' + unchecked.length + ' row' + (unchecked.length > 1 ? 's' : '') + ' could not be checked against Discogs</strong> (Discogs is limiting how fast we can look things up). Go back, wait a minute and save again to check them, or save anyway: '
                     + unchecked.map(function (it) { return esc((it.artist ? it.artist + ' - ' : '') + it.name) + ' ($' + Number(it.price).toFixed(2) + ')'; }).join(', ') + '</div>' : '')
                 + (rowsHtml ? '<table class="table table-condensed"><thead><tr><th>Item</th><th>Your price <button type="button" class="btn btn-default btn-xs pg-all" data-to="mine" style="margin-left:4px;">Keep all mine</button></th><th>Suggested price <button type="button" class="btn btn-default btn-xs pg-all" data-to="suggested" style="margin-left:4px;">Use all suggested</button></th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' : '')
-                + '<div id="pg_reason_wrap" style="display:none;"><label>Why keep your low price? (required)</label>'
+                + '<div id="pg_reason_wrap" style="display:none;"><label>Why keep your low price? (optional)</label>'
                 + '<input type="text" class="form-control" id="pg_reason" placeholder="e.g. damaged cover, bargain bin, matching another copy"></div></div>'
                 + '<div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Go back</button>'
                 + '<button type="button" class="btn btn-success" id="pg_apply">' + (rowsHtml ? 'Save with picked prices' : 'Save anyway') + '</button></div>'
@@ -2769,13 +2769,9 @@ a, b, c, d, e</textarea>
                     }
                 });
                 const reason = $.trim($('#pg_reason').val() || '');
-                if (kept.length && reason.length < 3) {
-                    $('#pg_reason').focus().css('border-color', '#dc2626');
-                    return;
-                }
                 $('#mass_create_form input[name="price_guard_reason"]').remove();
                 if (kept.length) {
-                    $('<input type="hidden" name="price_guard_reason">').val(reason + ' | kept: ' + kept.join('; ')).appendTo('#mass_create_form');
+                    $('<input type="hidden" name="price_guard_reason">').val((reason || 'no reason given') + ' | kept: ' + kept.join('; ')).appendTo('#mass_create_form');
                 }
                 $m.modal('hide');
                 proceed();

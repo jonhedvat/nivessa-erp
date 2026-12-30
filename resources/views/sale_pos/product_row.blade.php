@@ -438,7 +438,7 @@
 	<td class="@if(!$edit_price) {{$hide_tax}} @endif">
 		<input type="text" name="products[{{$row_count}}][unit_price_inc_tax]" class="form-control pos_unit_price_inc_tax input_number" value="{{@num_format($unit_price_inc_tax)}}" data-original-price="{{@num_format($unit_price_inc_tax)}}" @if(!$edit_price) readonly @endif @if(!empty($pos_settings['enable_msp'])) data-rule-min-value="{{$unit_price_inc_tax}}" data-msg-min-value="{{__('lang_v1.minimum_selling_price_error_msg', ['price' => @num_format($unit_price_inc_tax)])}}" @endif>
 		{{-- Reason for this line's price override (captured by the modal,
-			 required whenever cashier deviates from sticker). --}}
+			 optional when cashier deviates from sticker). --}}
 		<input type="hidden" name="products[{{$row_count}}][price_override_reason]" class="pos_price_override_reason" value="">
 	</td>
 	@if(!empty($common_settings['enable_product_warranty']) && !empty($is_direct_sell))
