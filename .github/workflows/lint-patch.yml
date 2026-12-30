@@ -32,14 +32,15 @@ jobs:
           git apply --index /tmp/p.diff
           php -v | head -1
           git diff --cached --name-only --diff-filter=AM | grep '\.php$' | while read -r f; do php -l "$f"; done
-      # Compiles each changed Blade view with the repo's own Laravel, so a
+      # Compiles each changed Blade view with the same Laravel version, so a
       # template error is caught before it can take a page down.
       - name: Compile Blade views
         run: |
           set -euo pipefail
+          composer require -q --working-dir=/tmp --no-interaction illuminate/view:5.8.*
           cat > /tmp/blade.php <<'PHP'
           <?php
-          require getcwd() . '/vendor/autoload.php';
+          require '/tmp/vendor/autoload.php';
           @mkdir('/tmp/views');
           $c = new Illuminate\View\Compilers\BladeCompiler(new Illuminate\Filesystem\Filesystem, '/tmp/views');
           $bad = 0;
