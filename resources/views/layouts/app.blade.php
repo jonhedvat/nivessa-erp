@@ -77,7 +77,7 @@
                 @if(isMobile())
                     <input type="hidden" id="__is_mobile">
                 @endif
-                @if (session('status'))
+                @if (is_array(session('status')))
                     <input type="hidden" id="status_span" data-status="{{ session('status.success') }}" data-msg="{{ session('status.msg') }}">
                 @endif
                 @if(!$pos_layout && auth()->check() && auth()->user()->can('dashboard.data'))
