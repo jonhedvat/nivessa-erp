@@ -1245,7 +1245,7 @@
                     var $ok = $('#split_confirm');
                     var $err = $('#split_error');
                     if (raw === '' || isNaN(cash)) {
-                        $('#split_card_amt, #split_card_pretax').text('$0.00');
+                        $('#split_card_amt, #split_card_pretax, #split_cash_pretax, #split_cash_after').text('$0.00');
                         $('#split_summary').text('');
                         $err.text('');
                         $ok.prop('disabled', true);
@@ -1254,7 +1254,7 @@
                     cash = Math.round(cash * 100) / 100;
                     var card = Math.round((total - cash) * 100) / 100;
                     if (cash <= 0 || card <= 0) {
-                        $('#split_card_amt, #split_card_pretax').text('$0.00');
+                        $('#split_card_amt, #split_card_pretax, #split_cash_pretax, #split_cash_after').text('$0.00');
                         $('#split_summary').text('');
                         $err.text(cash <= 0 ? 'Enter the cash amount.' : 'Cash covers it all. Use the Cash button instead.');
                         $ok.prop('disabled', true);
@@ -1264,6 +1264,8 @@
                     var pre = rate > 0 ? Math.round(card / (1 + rate / 100) * 100) / 100 : card;
                     $('#split_card_amt').text(fmtMoney(card));
                     $('#split_card_pretax').text(fmtMoney(pre));
+                    $('#split_cash_pretax').text(fmtMoney(rate > 0 ? Math.round(cash / (1 + rate / 100) * 100) / 100 : cash));
+                    $('#split_cash_after').text(fmtMoney(cash));
                     $('#split_summary').text(fmtMoney(cash) + ' cash + ' + fmtMoney(card) + ' card = ' + fmtMoney(total));
                     $err.text('');
                     $ok.prop('disabled', false);
@@ -1755,7 +1757,16 @@
                                 style="width:100%;padding:12px 14px 12px 32px;font-size:26px;font-weight:700;border:1px solid #DFD2B3;border-radius:8px;background:#fff;color:#1F1B16;" />
                         </div>
                         <div id="split_error" style="color:#8A3A2E;font-weight:600;min-height:18px;margin-bottom:8px;"></div>
-                        <div class="cash-input-label">2. Put the rest on the card</div>
+                        {{-- Cash part goes on Clover too, as its own Cash payment (Sarah 2026-12-30). --}}
+                        <div class="cash-input-label">2. Enter the cash part in Clover as <u>Cash</u></div>
+                        <div class="card-clover-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;">
+                            <div>
+                                <div class="card-instr">Key this into Clover, tap Cash</div>
+                                <div class="card-amt-tag" style="margin:0;">pre-tax. Clover should show <strong id="split_cash_after">$0.00</strong></div>
+                            </div>
+                            <div class="card-amt" id="split_cash_pretax" style="font-size:30px;">$0.00</div>
+                        </div>
+                        <div class="cash-input-label">3. Put the rest on the card</div>
                         <div class="card-clover-row" style="text-align:center;">
                             <div class="card-instr">Key this into Clover</div>
                             <div class="card-amt" id="split_card_pretax">$0.00</div>
@@ -1767,7 +1778,7 @@
                             <div class="card-amt-tag">after tax</div>
                         </div>
                         <div id="split_summary" style="text-align:center;font-weight:700;font-size:15px;color:#235530;margin-bottom:10px;"></div>
-                        <div class="card-reminder" style="text-align:center;">Take the cash, run the card, then tap <strong>Card approved</strong>.</div>
+                        <div class="card-reminder" style="text-align:center;">Enter both payments in Clover, then tap <strong>Card approved</strong>.</div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-link" data-dismiss="modal">Cancel</button>
