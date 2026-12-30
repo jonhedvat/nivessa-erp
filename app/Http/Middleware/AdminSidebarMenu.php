@@ -386,6 +386,14 @@ class AdminSidebarMenu
                                 ['icon' => 'fa fas fa-hand-point-right', 'active' => request()->segment(1) == 'customer-wants']
                             );
 
+                            if (auth()->user()->can('product.create') || auth()->user()->can('sell.create')) {
+                                $sub->url(
+                                    route('wa.wishlists'),
+                                    'Wishlists',
+                                    ['icon' => 'fa fas fa-heart', 'active' => request()->segment(1) == 'wishlists']
+                                );
+                            }
+
                             $sub->url(
                                 action('CustomerPickupController@index'),
                                 'Customer Pickups & Holds',

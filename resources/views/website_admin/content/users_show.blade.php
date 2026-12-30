@@ -22,6 +22,31 @@
   </div>
 
   <div class="wc-card">
+    <div class="wc-card-head"><h2>Wishlist</h2></div>
+    @if($wishlistError)
+      <div class="wc-empty">{{ $wishlistError }}</div>
+    @elseif(count($wishlist) === 0)
+      <div class="wc-empty">Nothing on their wishlist.</div>
+    @else
+    <div class="wc-scroll">
+      <table class="wc-tbl">
+        <thead><tr><th>Wants</th><th>Format</th><th>Asked</th><th>In stock</th></tr></thead>
+        <tbody>
+        @foreach($wishlist as $r)
+          <tr>
+            <td><div style="font-weight:600;">{{ \App\Http\Controllers\WebsiteAdmin\WishlistsController::label($r) }}</div>@if(!empty($r['notes']))<div class="wc-muted">{{ $r['notes'] }}</div>@endif</td>
+            <td>{{ ($r['format'] ?? '') !== '' ? $r['format'] : 'Any' }}</td>
+            <td style="white-space:nowrap;">{{ $H::fmtDate($r['createdAt'] ?? null) }}@if(!empty($r['notifiedAt']))<div class="wc-muted">Emailed {{ $H::fmtDate($r['notifiedAt']) }}</div>@endif</td>
+            <td>{{ !empty($r['match']) ? (!empty($r['match']['preorder']) ? 'Preorder' : 'Yes') : 'No' }}</td>
+          </tr>
+        @endforeach
+        </tbody>
+      </table>
+    </div>
+    @endif
+  </div>
+
+  <div class="wc-card">
     <div class="wc-card-head"><h2>Order history</h2></div>
     @if($ordersError)
       <div class="wc-empty">{{ $ordersError }}</div>

@@ -65,8 +65,11 @@ class WebsiteUsersController extends Controller
         }
         // The orders route answers 404 when there are none.
         $o = WebsiteBridge::admin('GET', '/order/user/' . rawurlencode($id), null, 30);
+        $w = ($user['email'] ?? '') !== '' ? WebsiteBridge::erp('GET', '/wishlists?email=' . rawurlencode($user['email'])) : ['success' => true];
         return view('website_admin.content.users_show', [
             'user' => $user,
+            'wishlist' => $w['rows'] ?? [],
+            'wishlistError' => empty($w['success']) ? ($w['message'] ?? 'Could not load the wishlist.') : null,
             'orders' => !empty($o['success']) ? $this->listFrom($o) : [],
             'ordersError' => (empty($o['success']) && ($o['_http'] ?? 0) !== 404) ? ($o['message'] ?? 'Could not load orders.') : null,
         ]);

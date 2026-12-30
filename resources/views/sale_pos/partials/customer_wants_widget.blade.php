@@ -246,6 +246,10 @@
                     '    <div id="cwl-list"></div>',
                     '    <div class="cwl-empty" id="cwl-empty" style="display:none;">No open wishes. Ask what they\'re looking for and add it below.</div>',
                     '  </div>',
+                    '  <div class="cwl-section" id="cwl-web-section" style="display:none;">',
+                    '    <div class="cwl-section-head"><span>Website wishlist</span><span class="cwl-count" id="cwl-web-count">0</span></div>',
+                    '    <div id="cwl-web-list"></div>',
+                    '  </div>',
                     '  <div class="cwl-section">',
                     '    <div class="cwl-section-head"><span>Recent purchases</span><span class="cwl-count" id="cwl-tx-count">0</span></div>',
                     '    <div id="cwl-tx-list"></div>',
@@ -369,6 +373,29 @@
             });
         }
 
+        // nivessa.com wishlist, matched by the customer's email. Loaded on its
+        // own so a slow website never holds up the rest of the panel.
+        function loadWebsiteWishlist(cid) {
+            $('#cwl-web-section').hide();
+            $.get('/wishlists/for-contact/' + cid).done(function (data) {
+                if (currentContactId() !== cid) return;
+                var rows = data.rows || [];
+                var $list = $('#cwl-web-list').empty();
+                $('#cwl-web-count').text(rows.length);
+                rows.forEach(function (r) {
+                    var $label = $('<div class="cwl-label"></div>').text(r.label + (r.format ? ' (' + r.format + ')' : ''));
+                    if (r.in_stock) $label.append(' ').append($('<span class="cwl-match-stock"></span>').text(r.preorder ? 'Preorder' : 'In stock'));
+                    $list.append($('<div class="cwl-item"></div>').append($label));
+                });
+                $('#cwl-web-section').toggle(rows.length > 0);
+                if (rows.length) {
+                    var $hint = $('#cwl-trigger-hint');
+                    var had = $hint.text() === 'No history yet' ? '' : $hint.text() + ' · ';
+                    $hint.text(had + rows.length + ' on website wishlist');
+                }
+            });
+        }
+
         function updateTriggerSummary(active, txs) {
             var badge = active.length;
             $('#cwl-trigger-badge').text(badge).toggle(badge > 0);
@@ -391,6 +418,7 @@
                 renderRecentPurchases(txs);
                 renderPast(past);
                 updateTriggerSummary(active, txs);
+                loadWebsiteWishlist(cid);
                 $('#cwl-trigger-row').addClass('cwl-visible');
             }).fail(hidePreview);
         }
