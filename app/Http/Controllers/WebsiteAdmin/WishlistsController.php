@@ -126,6 +126,25 @@ class WishlistsController extends Controller
         return $artist . ', ' . $title;
     }
 
+    /** Staff type "LP", "45", "cd"; the website groups them as Vinyl, CD... Blank = any. */
+    protected static function websiteFormat(string $format): string
+    {
+        $f = mb_strtolower($format);
+        if (preg_match('/vinyl|\blp\b|\b45\b|7"|12"/', $f)) {
+            return 'Vinyl';
+        }
+        if (preg_match('/cassette|tape/', $f)) {
+            return strpos($f, 'vhs') !== false ? 'VHS' : 'Cassette';
+        }
+        if (preg_match('/dvd|blu/', $f)) {
+            return 'DVD / Blu-ray';
+        }
+        if (strpos($f, 'vhs') !== false) {
+            return 'VHS';
+        }
+        return preg_match('/\bcds?\b/', $f) ? 'CD' : '';
+    }
+
     protected static function tabOf(array $r): string
     {
         if (!in_array($r['status'], ['open', 'notified'], true)) {
@@ -149,7 +168,7 @@ class WishlistsController extends Controller
             return [];
         }
         $resp = WebsiteBridge::erp('POST', '/wishlists/match', ['wants' => $wants->map(function ($w) {
-            return ['artist' => (string) $w->artist, 'title' => (string) $w->title];
+            return ['artist' => (string) $w->artist, 'title' => (string) $w->title, 'format' => self::websiteFormat((string) $w->format)];
         })->values()->all()], 20);
         $matches = $resp['matches'] ?? [];
 

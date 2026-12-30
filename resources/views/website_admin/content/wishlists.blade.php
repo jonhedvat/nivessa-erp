@@ -15,7 +15,7 @@
       <h1>Wishlists</h1>
       <p class="sub">What customers want, online and in store. Online requests are emailed automatically when the item comes in.</p>
     </div>
-    <a class="wc-btn wc-btn-primary" href="{{ action('CustomerWantController@create') }}">Add one for a customer</a>
+    <a class="wc-btn wc-btn-primary" style="color:#fff;" href="{{ action('CustomerWantController@create') }}">Add one for a customer</a>
   </div>
 
   @if(session('status') && is_string(session('status')))<div class="alert-ok">{{ session('status') }}</div>@endif
