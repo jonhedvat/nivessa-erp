@@ -66,7 +66,7 @@ jobs:
             $host = parse_url(config('app.url'), PHP_URL_HOST);
             $fails = 0;
             function ok($what, $pass, $more = '') { global $fails; if (!$pass) { $fails++; } echo ($pass ? 'PASS ' : 'FAIL ') . $what . ($more !== '' ? ' | ' . $more : '') . "\n"; }
-            $jars = ['A' => [], 'B' => []];
+            $jars = ['A' => [], 'B' => [], 'C' => []];
             function go($jar, $method, $path, $data = [], $ajax = false) {
                 global $app, $kernel, $jars, $host;
                 foreach (['auth', 'auth.driver', 'session', 'session.store', 'cookie', 'redirect', Illuminate\Session\Middleware\StartSession::class, Illuminate\Contracts\Routing\ResponseFactory::class] as $k) { $app->forgetInstance($k); }
@@ -99,6 +99,7 @@ jobs:
                 ok('login B', strpos(at(login('B', $name, $pw)), '/login') === false);
                 $r = go('A', 'GET', '/pos/select-duty'); ok('role page shows face', strpos($r->getContent(), 'staff-face') !== false, at($r));
                 $page = $r->getContent();
+                login('C', $name, $pw);
                 ok('page has sign-out check', preg_match('#still-signed-in\?t=([^"]+)"#', str_replace('\/', '/', $page), $m) === 1);
                 $t = $m[1] ?? '';
                 ok('check says live before close', go('A', 'GET', '/still-signed-in?t=' . $t)->getContent() === '{"live":true}');
@@ -113,8 +114,9 @@ jobs:
 
                 $saved = $jars['B'];
                 $x = go('B', 'GET', '/pos/select-duty', [], true); ok('B background request refused', $x->getStatusCode() === 401 && strpos($x->getContent(), 'signed_out') !== false, at($x));
-                $jars['B'] = $saved; $x = go('B', 'GET', '/pos/select-duty'); ok('B page goes to login', at($x) === '302 /login', at($x));
-                $x = go('B', 'GET', '/login'); ok('B login page says why', strpos($x->getContent(), 'You were signed out because') !== false);
+                $x = go('B', 'GET', '/login?closed=1'); ok('B login page says why', strpos($x->getContent(), 'You were signed out because') !== false);
+                $x = go('C', 'GET', '/pos/select-duty'); ok('C page goes to login', at($x) === '302 /login', at($x));
+                $x = go('C', 'GET', '/login'); ok('C login page says why', strpos($x->getContent(), 'You were signed out because') !== false);
                 $rem = array_filter($saved, function ($k) { return strpos($k, 'remember_') === 0; }, ARRAY_FILTER_USE_KEY);
                 ok('had a remember-me cookie', count($rem) === 1);
                 $jars['B'] = $rem; $x = go('B', 'GET', '/pos/select-duty'); ok('old remember-me cookie refused', at($x) === '302 /login', at($x));
@@ -131,7 +133,7 @@ jobs:
                 ok('number goes up by one', DB::table('users')->where('id', $id)->value('session_epoch') == $e0 + 1);
 
                 // Pages with the new header, as this cashier.
-                login('A', $name, $pw);
+                $jars['A'] = []; login('A', $name, $pw);
                 $h = go('A', 'GET', '/pos/select-duty');
                 // Warehouse duty: draws the POS screen without a drawer count.
                 $x = go('A', 'POST', '/pos/duty', ['_token' => tok($h->getContent()), 'duty' => 'warehouse']);
