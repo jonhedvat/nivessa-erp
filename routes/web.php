@@ -1060,6 +1060,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::get('/sells/pos/get_product_row/{variation_id}/{location_id}', 'SellPosController@getProductRow');
     Route::post('/sells/pos/get_manual_product_row', [SellPosController::class, 'getManualProductRow']);
     Route::post('/sells/pos/get_manual_product_rows', [SellPosController::class, 'getManualProductRows']);
+    Route::post('/sells/pos/basement-event/check', 'BasementEventController@check');
+    Route::post('/sells/pos/basement-event/photo', 'BasementEventController@photo');
     Route::post('/sells/pos/get_plastic_bag_row', [SellPosController::class, 'getPlasticBagRow']);
     Route::get('/sells/pos/get-customer-account-info', [SellPosController::class, 'getCustomerAccountInfo']);
     Route::get('/sells/pos/customer-credit-history/{contact_id}', 'StoreCreditLogController@contactHistory');

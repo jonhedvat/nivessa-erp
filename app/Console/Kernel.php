@@ -415,6 +415,12 @@ class Kernel extends ConsoleKernel
             ->everyFiveMinutes()
             ->withoutOverlapping(10);
 
+        // Basement events sold at the register: retry website holds, and take
+        // events down when their sale was voided or refunded.
+        $schedule->command('basement:sync')
+            ->everyFiveMinutes()
+            ->withoutOverlapping(10);
+
         // Text RSVP guests the giveaway check-in link when an event starts
         // (SendEventCheckinTexts). Sends once per guest per event.
         $schedule->command('events:send-checkin-texts')

@@ -2143,8 +2143,10 @@ class EventsController extends Controller
                 $json = json_decode((string) file_get_contents($file), true);
                 if (is_array($json) && isset($json['items']) && is_array($json['items'])) {
                     foreach ($json['items'] as $it) {
+                        // Private basement rental: staff see it, the website doesn't.
+                        if (!empty($it['private'])) { continue; }
                         // Public feed: drop internal staff-only fields (11/15/26 audit).
-                        unset($it['createdBy'], $it['lastModifiedBy']);
+                        unset($it['createdBy'], $it['lastModifiedBy'], $it['posSaleId']);
                         if (isset($it['prepDetails']) && is_array($it['prepDetails'])) {
                             unset($it['prepDetails']['staffInstructions']);
                         }

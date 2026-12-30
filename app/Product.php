@@ -166,7 +166,9 @@ class Product extends Model
             return false;
         }
         return stripos($name, 'drink') !== false
-            || stripos($name, 'snack') !== false;
+            || stripos($name, 'snack') !== false
+            // Renting the basement is a room rental, not a sale of goods.
+            || strcasecmp(trim($name), \App\Services\BasementEvents::CATEGORY) === 0;
     }
 
     // Carbonated drinks (incl. energy drinks) are taxable in CA. Detect by

@@ -113,6 +113,8 @@
     </button>
 </div>
 
+@include('sale_pos.partials.basement_event')
+
 <div class="pos-quick-grid-title">Quick Add — Snacks & Drinks</div>
 <div class="pos-quick-grid">
     <button type="button" class="pos-quick-tile pos-quick-preset" data-preset-name="Energy Drink" data-preset-price="4.50" data-preset-category="Snacks &amp; Drinks">

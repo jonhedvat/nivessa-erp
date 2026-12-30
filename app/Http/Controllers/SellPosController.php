@@ -3559,6 +3559,7 @@ class SellPosController extends Controller
             \Log::error('voidDuplicateSale failed: ' . $e->getMessage());
             return redirect($back)->with('error', 'Void failed: ' . $e->getMessage());
         }
+        \App\Services\BasementEvents::saleChanged($business_id, $txId);
 
         return redirect($back)->with('status', '✓ #' . $tx->invoice_no . ' voided as duplicate (set to draft, stock restored). Snapshot saved, undo at /admin/admin-action-history.');
     }
@@ -5899,6 +5900,15 @@ class SellPosController extends Controller
                     \Log::warning('pos_online_gift_card_settle_failed: ' . $e->getMessage());
                 }
 
+                // Basement event on this sale: hold the slot on nivessa.com and
+                // put it on the Events page. basement:sync retries failures.
+                $basement_note = '';
+                try {
+                    $basement_note = \App\Services\BasementEvents::saleSaved($transaction, $input['products'] ?? []);
+                } catch (\Throwable $e) {
+                    \Log::warning('pos_basement_event_failed: ' . $e->getMessage());
+                }
+
                 // Nivessa (real-time stock): the sale is committed, so push its
                 // stock changes to nivessa.com now — the storefront updates in
                 // seconds instead of on the website's nightly POS stock sync.
@@ -5960,6 +5970,9 @@ class SellPosController extends Controller
 
                     if ($gift_card_warning !== '') {
                         $msg .= ' ' . $gift_card_warning;
+                    }
+                    if ($basement_note !== '') {
+                        $msg .= ' ' . $basement_note;
                     }
                     $output = ['success' => 1, 'msg' => $msg, 'receipt' => $receipt ];
                     $output['transaction_id'] = $transaction->id ?? null;
@@ -6804,6 +6817,7 @@ class SellPosController extends Controller
                 $output = $this->transactionUtil->deleteSale($business_id, $id);
                 
                 DB::commit();
+                \App\Services\BasementEvents::saleChanged((int) $business_id, (int) $id);
             } catch (\Exception $e) {
                 DB::rollBack();
                 \Log::emergency("File:" . $e->getFile(). "Line:" . $e->getLine(). "Message:" . $e->getMessage());

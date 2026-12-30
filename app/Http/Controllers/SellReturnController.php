@@ -328,6 +328,8 @@ class SellReturnController extends Controller
 
                 DB::commit();
 
+                \App\Services\BasementEvents::saleChanged((int) $business_id, (int) $input['transaction_id']);
+
                 // Audit the approval after the return is safely committed. A
                 // logging failure must never roll back or break the return.
                 $this->logReturnApproval($business_id, $sell_return, $cashier, $approver, $reason);

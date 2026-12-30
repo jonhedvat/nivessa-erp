@@ -164,7 +164,7 @@
         <td>{{ $takingPreorders ? 'Yes' : 'No' }}</td>
         <td>
           @if($isLive === null)
-            <span class="prep-badge na">—</span>
+            <span class="prep-badge na">{{ empty($ev['private']) ? '—' : 'Private' }}</span>
           @elseif($isLive)
             <span class="prep-badge done">Live</span>
           @else
