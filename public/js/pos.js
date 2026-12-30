@@ -4285,7 +4285,10 @@ function update_clover_split() {
     try {
         shown = __number_uf($('span#pre_tax_amount').text(), false) || 0;
     } catch (e) {}
-    var taxed = rate > 0 && orderTax > 0;
+    // A basement rental on its own has no tax at all, but Clover would still
+    // add it, so it needs the adjusted number too.
+    var rental = notax >= 0.01 && $('#pos_table tr[data-basement-event="true"]').length > 0;
+    var taxed = rate > 0 && (orderTax > 0 || rental);
 
     if (notax < 0.01 || !taxed || due <= 0) {
         $bar.removeClass('has-split');
