@@ -58,6 +58,8 @@ jobs:
             require __DIR__ . '/vendor/autoload.php';
             $app = require __DIR__ . '/bootstrap/app.php';
             $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+            $_SERVER['HTTP_HOST'] = 'localhost'; $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; $_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['REQUEST_URI'] = '/';
+            $app->instance('request', Illuminate\Http\Request::capture());
             $kernel->bootstrap();
             if (strpos(storage_path(), 'signout-test.') === false) { exit("FAIL not isolated\n"); }
             config(['session.driver' => 'file', 'cache.default' => 'array', 'mail.driver' => 'array', 'queue.default' => 'null', 'nivessa.shift_notes_slack_webhook' => '', 'logging.default' => 'single']);
@@ -148,4 +150,4 @@ jobs:
             echo $fails ? "RESULT: $fails FAILED\n" : "RESULT: ALL PASSED\n";
             exit($fails ? 1 : 0);
             PHP
-            php signout_test.php
+            php signout_test.php || { echo "--- log"; grep -E 'ERROR|EMERGENCY|WARNING' storage/logs/*.log | cut -c1-300 | tail -8; exit 1; }
