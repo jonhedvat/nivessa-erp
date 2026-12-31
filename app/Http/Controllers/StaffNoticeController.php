@@ -13,17 +13,11 @@ class StaffNoticeController extends Controller
     /** True while this person still has to acknowledge the current notice. */
     public static function pendingFor($userId)
     {
-        if (session('staff_notice_ack') === self::CURRENT) {
-            return false;
-        }
         try {
             $done = DB::table('staff_notice_acks')
                 ->where('user_id', (int) $userId)->where('notice_key', self::CURRENT)->exists();
         } catch (\Throwable $e) {
             return false; // never let the pop-up take a page down
-        }
-        if ($done) {
-            session(['staff_notice_ack' => self::CURRENT]);
         }
         return !$done;
     }
@@ -39,8 +33,23 @@ class StaffNoticeController extends Controller
             'user_id' => (int) auth()->id(), 'notice_key' => self::CURRENT,
             'signature' => $signature, 'acknowledged_at' => now()->toDateTimeString(),
         ]);
-        session(['staff_notice_ack' => self::CURRENT]);
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Admins: clear a signature made by mistake (someone signed on a coworker's
+     * open login). The pop-up comes back for that login. The row is kept, voided.
+     */
+    public function clear($userId)
+    {
+        $n = DB::table('staff_notice_acks')
+            ->where('user_id', (int) $userId)->where('notice_key', self::CURRENT)
+            ->update(['notice_key' => self::CURRENT . ':void-' . time()]);
+        \Log::info('staff notice signature cleared', ['user_id' => (int) $userId, 'by' => (int) auth()->id(), 'rows' => $n]);
+        return redirect('/admin/staff-notice')->with('status', [
+            'success' => $n ? 1 : 0,
+            'msg' => $n ? 'Signature cleared. The message will show again on that login.' : 'There was no signature to clear.',
+        ]);
     }
 
     /** Admins: who has and hasn't acknowledged it. */
@@ -57,7 +66,7 @@ class StaffNoticeController extends Controller
             ->whereNull('u.deleted_at')
             ->orderByRaw('a.acknowledged_at IS NOT NULL')
             ->orderBy('u.first_name')
-            ->get(['u.first_name', 'u.last_name', 'a.signature', 'a.acknowledged_at']);
+            ->get(['u.id', 'u.first_name', 'u.last_name', 'a.signature', 'a.acknowledged_at']);
 
         return view('admin.staff_notice', ['people' => $people]);
     }

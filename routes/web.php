@@ -2146,6 +2146,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // tracked in storage/app/listing-commission-payouts.json (no migration).
     Route::post('/staff-notice/acknowledge', 'StaffNoticeController@acknowledge');
     Route::get('/admin/staff-notice', 'StaffNoticeController@index')->middleware('admin.only');
+    Route::post('/admin/staff-notice/{userId}/clear', 'StaffNoticeController@clear')->middleware('admin.only');
     Route::get('/admin/listing-commissions', 'ListingCommissionController@index');
     Route::post('/admin/listing-commissions/mark-paid', 'ListingCommissionController@markPaid')->middleware('admin.only');
     Route::post('/admin/listing-commissions/undo-payout', 'ListingCommissionController@undoPayout')->middleware('admin.only');

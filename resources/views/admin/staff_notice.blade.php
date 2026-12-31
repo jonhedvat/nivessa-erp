@@ -9,13 +9,21 @@
 <section class="content">
     <div class="box"><div class="box-body table-responsive">
         <table class="table">
-            <thead><tr><th>Login</th><th>E-signature</th><th>Signed</th></tr></thead>
+            <thead><tr><th>Login</th><th>E-signature</th><th>Signed</th><th></th></tr></thead>
             <tbody>
                 @foreach($people as $p)
                     <tr>
                         <td>{{ trim($p->first_name . ' ' . $p->last_name) }}</td>
                         <td>{{ $p->signature }}</td>
                         <td>{{ $p->acknowledged_at ? \Carbon::parse($p->acknowledged_at)->format('M j, Y g:i A') : 'Not yet' }}</td>
+                        <td>
+                            @if($p->acknowledged_at)
+                                <form method="POST" action="{{ url('/admin/staff-notice/' . $p->id . '/clear') }}" onsubmit="return confirm('Clear this signature? The message will show again on this login.');">
+                                    {{ csrf_field() }}
+                                    <button type="submit" class="btn btn-default btn-xs">Clear</button>
+                                </form>
+                            @endif
+                        </td>
                     </tr>
                 @endforeach
             </tbody>
