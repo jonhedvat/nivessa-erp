@@ -248,6 +248,11 @@ class Kernel extends ConsoleKernel
                     \Log::warning('search demand warm failed: ' . $e->getMessage());
                 }
             }
+            try {
+                app(\App\Services\WishlistDemandService::class)->get(1, true);
+            } catch (\Throwable $e) {
+                \Log::warning('wishlist demand warm failed: ' . $e->getMessage());
+            }
         })->name('warm-search-demand')->twiceDaily(7, 15)->timezone('America/Los_Angeles')->withoutOverlapping(30);
 
         // Keep the sales-bonus totals warm so My Earnings and the Commissions

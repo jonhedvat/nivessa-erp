@@ -185,7 +185,7 @@ class WishlistsController extends Controller
     }
 
     /** Staff type "LP", "45", "cd"; the website groups them as Vinyl, CD... Blank = any. */
-    protected static function websiteFormat(string $format): string
+    public static function websiteFormat(string $format): string
     {
         $f = mb_strtolower($format);
         if (preg_match('/vinyl|\blp\b|\b45\b|7"|12"/', $f)) {

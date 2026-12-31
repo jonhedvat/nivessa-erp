@@ -169,8 +169,64 @@
         body.innerHTML = html;
     }
 
+    // ── Wishlists from the last 2 weeks (Weekly Reorder) ──
+    var wishCard = document.getElementById('icd_wishlists');
+    var wish = null, wishShown = PAGE;
+    var KINDS = { request: 'Online request', heart: 'Hearted online', store: 'Asked in store' };
+
+    function loadWishes(fresh) {
+        var box = document.getElementById('icw_body');
+        box.innerHTML = '<div class="icd-msg"><i class="fa fa-spinner fa-spin"></i> Checking wishlists against stock and distributors…</div>';
+        fetch(window.ICD_WISHLIST_URL + (fresh ? '?fresh=1' : ''), {
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        }).then(function (r) { return r.json(); }).then(function (j) {
+            if (!j || !j.success) throw new Error((j && j.message) || 'no answer from the server');
+            wish = j;
+            renderWishes();
+        }).catch(function (e) {
+            box.innerHTML = '<div class="icd-msg">Couldn\'t load wishlists: ' + esc(e.message)
+                + ' <button type="button" class="btn btn-default btn-xs" data-icw-refresh>Try again</button></div>';
+        });
+    }
+
+    function renderWishes() {
+        if (!wish) return;
+        var have = document.getElementById('icw_have').checked;
+        var rows = wish.rows.filter(function (r) {
+            return (!r.format || !OPT.format || r.format === OPT.format) && (have || sum(r.have) <= 0);
+        });
+        var html = wish.web_error ? '<div class="alert alert-warning">Website wishlists didn\'t load, so only in-store wants are showing. <button type="button" class="btn btn-default btn-xs" data-icw-refresh>Try again</button></div>' : '';
+        if (!rows.length) {
+            html += '<div class="icd-msg">No wishlist items to order here.</div>';
+        } else {
+            html += '<div class="icd-scroll"><table class="icd-tbl"><thead><tr><th>Wanted</th><th>Format</th><th class="num">People</th><th>From</th><th>In stock</th><th>What to order</th></tr></thead><tbody>';
+            rows.slice(0, wishShown).forEach(function (r) {
+                var from = {}, notes = {};
+                r.asks.forEach(function (a) {
+                    from[KINDS[a.kind] + (a.store ? ', ' + a.store : '')] = 1;
+                    if (a.notes) notes[a.notes] = 1;
+                });
+                var stock = Object.keys(r.have).map(function (s) { return esc(s) + ' ' + r.have[s]; }).join('<br>');
+                html += '<tr><td><span class="icd-term">' + esc(r.label) + '</span><div class="icd-sub">last ' + day(r.last) + '</div>'
+                    + Object.keys(notes).map(function (n) { return '<div class="icd-sub">Note: ' + esc(n) + '</div>'; }).join('') + '</td>'
+                    + '<td>' + (r.format ? FORMATS[r.format] : '<span class="icd-sub">Any</span>') + '</td>'
+                    + '<td class="num">' + r.people + '</td>'
+                    + '<td>' + Object.keys(from).map(esc).join('<br>') + '</td>'
+                    + '<td>' + (stock || '<span class="icd-zero">None</span>') + '</td>'
+                    + '<td>' + titlesCell(r) + '</td></tr>';
+            });
+            html += '</tbody></table></div>';
+            if (rows.length > wishShown) html += '<div style="text-align:center;margin-top:10px;"><button type="button" class="btn btn-default btn-sm" data-icw-more>Show more (' + (rows.length - wishShown) + ' left)</button></div>';
+        }
+        html += '<div class="icd-note">' + rows.length + ' wishlist items · checked ' + esc(wish.loaded_at)
+            + ' <button type="button" class="btn btn-link btn-xs" data-icw-refresh>Refresh</button></div>';
+        document.getElementById('icw_body').innerHTML = html;
+    }
+
     function findListing(k) {
         var found = null;
+        if (wish) wish.rows.forEach(function (r) { r.listings.forEach(function (l) { if (!found && keyOf(l) === k) found = l; }); });
         Object.keys(data).forEach(function (days) {
             data[days].rows.forEach(function (r) {
                 r.listings.forEach(function (l) { if (!found && keyOf(l) === k) found = l; });
@@ -196,8 +252,9 @@
         if (e.target.closest('[data-icd-retry], [data-icd-refresh]')) load(true);
     });
 
-    card.addEventListener('change', function (e) {
+    function onChange(e) {
         var t = e.target;
+        if (t.id === 'icw_have') { wishShown = PAGE; renderWishes(); return; }
         if (t.id === 'icd_orderable' || t.id === 'icd_other') { shown = PAGE; render(); return; }
         var k = t.getAttribute('data-k') || t.getAttribute('data-q');
         if (!k) return;
@@ -210,10 +267,22 @@
         var n = Math.min(99, Math.max(1, parseInt(qty.value, 10) || 1));
         if (box.checked) picked[k] = { l: findListing(k), qty: n };
         else delete picked[k];
-        body.querySelectorAll('input[data-k]').forEach(function (i) { if (i.getAttribute('data-k') === k) i.checked = box.checked; });
-        body.querySelectorAll('input[data-q]').forEach(function (i) { if (i.getAttribute('data-q') === k) i.value = n; });
+        document.querySelectorAll('.icd-pick input[data-k]').forEach(function (i) { if (i.getAttribute('data-k') === k) i.checked = box.checked; });
+        document.querySelectorAll('.icd-pick input[data-q]').forEach(function (i) { if (i.getAttribute('data-q') === k) i.value = n; });
         changed();
-    });
+    }
+    card.addEventListener('change', onChange);
+
+    if (wishCard) {
+        wishCard.addEventListener('change', onChange);
+        wishCard.addEventListener('click', function (e) {
+            var more = e.target.closest('[data-more]');
+            if (more) { expanded[more.getAttribute('data-more')] = true; renderWishes(); return; }
+            if (e.target.closest('[data-icw-more]')) { wishShown += PAGE; renderWishes(); return; }
+            if (e.target.closest('[data-icw-refresh]')) loadWishes(true);
+        });
+        loadWishes(false);
+    }
 
     // Switching store changes what "this store" means (select2 fires jQuery events).
     if (window.jQuery) window.jQuery('#ica_location_id').on('change', function () { render(); });

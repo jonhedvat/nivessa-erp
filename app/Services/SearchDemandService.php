@@ -66,7 +66,7 @@ class SearchDemandService
      * Put the order date on titles already ordered but not here yet, so nobody
      * orders them twice. Done on every load: the cached list can be hours old.
      */
-    protected function markOrdered(array $data, int $business_id): array
+    public function markOrdered(array $data, int $business_id): array
     {
         $on = [];
         try {
@@ -207,6 +207,46 @@ class SearchDemandService
             'ms' => $ms,
             'loaded_at' => now()->setTimezone('America/Los_Angeles')->format('M j, g:i A'),
         ];
+    }
+
+    // ── Wishlists (WishlistDemandService) ─────────────────────────────
+
+    /** The words that identify a want, sorted, or '' when there are none. */
+    public function wantKey(string $artist, string $title): string
+    {
+        // "(2LP/Deluxe)" and "[LP]" are how we list it, not what it's called.
+        $clean = trim(preg_replace('/[(\[][^)\]]*[)\]]?/', ' ', $title));
+        $noise = $this->words(implode(' ', WantStock::NOISE) . ' deluxe');
+        $titleWords = array_diff($this->words($clean !== '' ? $clean : $title), $noise);
+        $words = array_merge($this->words(preg_replace('/\s*\(\d+\)$/', '', $artist)), $titleWords);
+        $words = array_values(array_diff(array_unique($words), self::SKIP_WORDS));
+        sort($words, SORT_STRING);
+        return implode(' ', $words);
+    }
+
+    /**
+     * Distributor titles for each want: ['key' => wantKey(), 'title' =>].
+     * With no title, only records by exactly that artist.
+     */
+    public function listingsFor(int $business_id, array $wants): array
+    {
+        $asks = [];
+        $byWord = [];
+        foreach ($wants as $w) {
+            $k = $w['key'];
+            if (isset($asks[$k])) continue;
+            $words = explode(' ', $k);
+            $asks[$k] = ['words' => $words, 'exact' => false, 'upc_format' => null, 'upc_name' => null, 'listings' => [[], []]];
+            $long = $words[0];
+            foreach ($words as $x) {
+                if (strlen($x) > strlen($long)) $long = $x;
+            }
+            $byWord[$long][] = $k;
+        }
+        $this->matchDistributors($asks, $byWord, [], $business_id);
+        return array_map(function ($w) use ($asks) {
+            return $this->tidyListings($asks[$w['key']]['listings'][$w['title'] === '' ? 0 : 1]);
+        }, $wants);
     }
 
     // ── The two want-lists ────────────────────────────────────────────

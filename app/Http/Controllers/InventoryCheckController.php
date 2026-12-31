@@ -428,6 +428,22 @@ class InventoryCheckController extends Controller
         }
     }
 
+    /** Weekly Reorder: wishlists from the last 2 weeks, with stock and distributor titles. */
+    public function wishlistDemand(Request $request, \App\Services\WishlistDemandService $wishlists)
+    {
+        $business_id = (int) $request->session()->get('user.business_id');
+        $request->session()->save();
+        try {
+            return response()->json(['success' => true] + $wishlists->get($business_id, (bool) $request->input('fresh')));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Wishlist demand failed', [
+                'message' => $e->getMessage(),
+                'file' => $e->getFile() . ':' . $e->getLine(),
+            ]);
+            return response()->json(['success' => false, 'message' => 'something went wrong on the server']);
+        }
+    }
+
     /**
      * "What people asked for": website searches + register searches with no
      * result, checked against stock, sales and distributor lists.

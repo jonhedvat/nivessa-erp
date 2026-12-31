@@ -117,8 +117,8 @@
                 <div class="box-body" style="font-size:15px; line-height:1.55;">
                     <ol class="ro-steps" style="padding-left:22px;">
                         <li><b>Pick your store and Sealed vinyl or Sealed CDs</b> at the top.</li>
-                        <li><b>Check what people asked for that we don't have</b>, right below. Tick the ones worth getting.</li>
-                        <li><b>Go through the reorder list under it.</b> These are the records to reorder, in bin order. Counting is optional: if a bin looks wrong, type what's there in <b>Counted</b> and the order fixes itself. If you skip it, we just order back what sold.</li>
+                        <li><b>Check what people asked for that we don't have, and the wishlists</b>, right below. Tick the ones worth getting.</li>
+                        <li><b>Go through the reorder list under them.</b> These are the records to reorder, in bin order. Counting is optional: if a bin looks wrong, type what's there in <b>Counted</b> and the order fixes itself. If you skip it, we just order back what sold.</li>
                         <li><b>At the bottom, copy each distributor's list into its site.</b> Don't check out, Jon reviews and buys. The ERP records the order by itself.</li>
                     </ol>
                     <p class="ro-muted" style="margin:8px 0 0;">Something look wrong? Tell Sarah.</p>
@@ -130,6 +130,7 @@
     {{-- Website + register searches we can't fill, in this page's format (Sarah 2026-12-30). --}}
     @if(empty($section))
         @include('report._ica_search_demand', ['icdReorder' => true])
+        @include('report._icd_wishlists')
     @endif
 
     <div class="box box-solid">
@@ -655,7 +656,7 @@
 })();
 </script>
 @if(empty($section))
-<script>window.ICA_DEMAND_URL = "{{ action('InventoryCheckController@searchDemand') }}";</script>
+<script>window.ICA_DEMAND_URL = "{{ action('InventoryCheckController@searchDemand') }}"; window.ICD_WISHLIST_URL = "{{ action('InventoryCheckController@wishlistDemand') }}";</script>
 <script src="{{ asset('js/ica_search_demand.js?v=' . $asset_v) }}"></script>
 @endif
 @endsection
