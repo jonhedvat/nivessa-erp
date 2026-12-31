@@ -1,0 +1,42 @@
+# Read-only: every walk-in style contact and what is attached to it.
+# Phones/emails are never printed (this repo's logs are public).
+name: Diag walk-in contacts (read-only)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script_stop: false
+          command_timeout: 5m
+          script: |
+            cd /www/playlist.nivessa.com/app
+            cat > /tmp/diag-walkin.php <<'PHP'
+            <?php
+            require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $mask = fn($s) => preg_replace(['/\S+@\S+/', '/\d{3,}/'], ['[email]', '###'], (string) $s);
+            $rows = DB::table('contacts')->where('business_id', 1)->whereNull('deleted_at')->where(function ($q) {
+              $q->where('is_default', 1)
+                ->orWhereRaw("REPLACE(REPLACE(REPLACE(REPLACE(LOWER(CONCAT_WS(' ', name, supplier_business_name)), ' ', ''), '-', ''), '_', ''), '.', '') LIKE '%walkin%'")
+                ->orWhereRaw("REPLACE(REPLACE(LOWER(name), ' ', ''), '-', '') LIKE '%wal%in%cust%'")
+                ->orWhereRaw("LOWER(TRIM(name)) IN ('customer','guest','guest customer','cash','cash customer','unknown','no name','none','n/a','na','anonymous','no account','walk','walkins','walk inn','random','customer customer','store customer','in store','in-store','instore')");
+            })->orderBy('id')->get();
+            $tables = array_map(fn($r) => $r->t, DB::select("SELECT DISTINCT TABLE_NAME AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND COLUMN_NAME = 'contact_id' AND TABLE_NAME <> 'contacts'", [DB::getDatabaseName()]));
+            foreach ($rows as $r) {
+              echo "OUT #$r->id [$r->contact_id] \"{$mask($r->name)}\" biz=\"{$mask($r->supplier_business_name)}\" type=$r->type default=$r->is_default status=$r->contact_status credit=$r->balance points=" . ($r->loyalty_points ?? '-') . " rp=$r->total_rp phone=" . (trim((string) $r->mobile, " 0") !== '' ? 'yes' : 'no') . " email=" . (trim((string) $r->email) !== '' ? 'yes' : 'no') . " by=$r->created_by made=$r->created_at\n";
+              foreach ($tables as $t) { $n = DB::table($t)->where('contact_id', $r->id)->count(); if ($n) echo "OUT      $t: $n\n"; }
+              foreach (DB::table('transactions')->where('contact_id', $r->id)->selectRaw('type, status, COUNT(*) n, MAX(transaction_date) last')->groupBy('type', 'status')->get() as $x) echo "OUT      tx $x->type/$x->status $x->n last $x->last\n";
+            }
+            echo "OUT total " . count($rows) . "\n";
+            foreach (DB::select("SELECT TABLE_NAME t, COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND (COLUMN_NAME LIKE '%contact%id%' OR COLUMN_NAME LIKE '%customer_id%' OR COLUMN_NAME = 'supplier_id')", [DB::getDatabaseName()]) as $c) echo "OUT col $c->t.$c->c\n";
+            PHP
+            php /tmp/diag-walkin.php; rc=$?; rm -f /tmp/diag-walkin.php; exit $rc
