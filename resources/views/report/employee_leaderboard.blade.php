@@ -316,7 +316,7 @@
                                 <th>Item</th>
                                 <th class="text-right">Units sold</th>
                                 <th class="text-right">Revenue</th>
-                                <th class="text-right">Listing pay (2%)</th>
+                                <th class="text-right">Listing pay</th>
                             </tr>
                         </thead>
                         <tbody id="lb-listed-body"></tbody>

@@ -490,8 +490,8 @@
   <div style="background:var(--pos-accent-soft);border:1px solid var(--pos-accent-deep);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13px;">
     <strong>How commission works</strong>
     <ul style="margin:6px 0 0 18px;">
-      <li><strong>Sales bonus</strong> — 2% of your register sales above your daily goal, or <strong>4% during peak hours</strong>, added up day by day (since {{ \Carbon::parse($LC::SALES_BONUS_FROM)->format('M j, Y') }}).</li>
-      <li><strong>Listing commission</strong> — 2% of the sale price of each <strong>used</strong> item you listed/barcoded that has since sold (listings since {{ \Carbon::parse($LC::DEFAULT_FROM)->format('M j, Y') }}; excludes sealed/new stock, gear, apparel, etc.).</li>
+      <li><strong>Sales bonus</strong> — 2.5% of your register sales above your daily goal, added up day by day; before Jan 1, 2027 it was 2%, or 4% during peak hours (since {{ \Carbon::parse($LC::SALES_BONUS_FROM)->format('M j, Y') }}).</li>
+      <li><strong>Listing commission</strong> — 3% of the sale price of each <strong>used</strong> item you listed/barcoded that has since sold, 2% if it sold before Jan 1, 2027 (listings since {{ \Carbon::parse($LC::DEFAULT_FROM)->format('M j, Y') }}; excludes sealed/new stock, gear, apparel, etc.).</li>
     </ul>
   </div>
   @if (empty($memoPeople))

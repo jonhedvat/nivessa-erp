@@ -47,7 +47,7 @@ body.role-picker .li-genre .d { font-size:12px; color:#6B5E2E; margin-top:2px; }
 
 <section class="content-header">
     <h1>{{ $is_self ? 'Items I listed' : $target_name . "'s listed items" }}</h1>
-    <p>Every item {{ $is_self ? 'you' : $target_name }} listed since {{ \Carbon::parse($from)->format('M j, Y') }} — {{ number_format($total) }} total. "Sold" items earn {{ rtrim(rtrim(number_format($rate_pct,2),'0'),'.') }}% commission; items in non-commission categories (sealed/new/gear/etc.) are marked.</p>
+    <p>Every item {{ $is_self ? 'you' : $target_name }} listed since {{ \Carbon::parse($from)->format('M j, Y') }} — {{ number_format($total) }} total. "Sold" items earn {{ rtrim(rtrim(number_format($rate_pct,2),'0'),'.') }}% commission (2% if sold before Jan 1, 2027); items in non-commission categories (sealed/new/gear/etc.) are marked.</p>
     @if($is_self)
         <p style="margin-top:8px;"><a class="li-back" href="{{ url('/my-earnings') }}">&larr; Back to My Earnings</a></p>
     @endif

@@ -1619,7 +1619,7 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
 
     // Employee self-service: each logged-in staff member sees only their own
     // listing commission (earned / paid out / still owed) + productivity stats.
-    // Same 2% formula + payout ledger as /admin/listing-commissions.
+    // Same formula + payout ledger as /admin/listing-commissions.
     Route::get('/my-earnings', 'EmployeeEarningsController@index');
     // Admin overview: every employee's day-by-day sales + commission earned.
     Route::get('/my-earnings/daily', 'EmployeeEarningsController@daily');
@@ -2142,6 +2142,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // Listing commissions owed to staff for items they listed. Derived live
     // from products.created_by + users.cmmsn_percent × sell price; "paid" is
     // tracked in storage/app/listing-commission-payouts.json (no migration).
+    Route::post('/staff-notice/acknowledge', 'StaffNoticeController@acknowledge');
+    Route::get('/admin/staff-notice', 'StaffNoticeController@index')->middleware('admin.only');
     Route::get('/admin/listing-commissions', 'ListingCommissionController@index');
     Route::post('/admin/listing-commissions/mark-paid', 'ListingCommissionController@markPaid')->middleware('admin.only');
     Route::post('/admin/listing-commissions/undo-payout', 'ListingCommissionController@undoPayout')->middleware('admin.only');

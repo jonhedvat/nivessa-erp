@@ -34,7 +34,7 @@
 <section class="content">
     <div class="gb-wrap">
         <div class="gb-card gb-explain">
-            <strong>How each hour's number is set:</strong> the store rate is what the floor has <em>historically rung</em> in that weekday+hour (last 12 weeks, not counting Record Store Day). From Dec 19 to 31, starting 2027, it is raised 30% for the holidays. If more than one person is on the clock that hour, it's split between them (your share). Your day's goal = the sum of your hours' shares, +{{ rtrim(rtrim(number_format($stretch_pct,1),'0'),'.') }}%. You earn 2% of sales above that day's goal.
+            <strong>How each hour's number is set:</strong> the store rate is what the floor has <em>historically rung</em> in that weekday+hour (last 12 weeks, not counting Record Store Day). From Dec 19 to 31, starting 2027, it is raised 30% for the holidays. If more than one person is on the clock that hour, it's split between them (your share). Your day's goal = the sum of your hours' shares, +{{ rtrim(rtrim(number_format($stretch_pct,1),'0'),'.') }}%. You earn 2.5% of sales above that day's goal (before Jan 1, 2027: 2%, or 4% in peak hours).
         </div>
 
         @forelse($rows as $r)

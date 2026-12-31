@@ -241,7 +241,7 @@
         </div>
     @endif
 
-    {{-- Your earnings (2% commission on USED items sold from products you barcoded).
+    {{-- Your earnings (commission on USED items sold from products you barcoded).
          Sealed vinyl/CD/cassettes and new equipment are excluded. Counts forward
          from 2026-05-15 — legacy inventory is not eligible. --}}
     <div class="pp-card">
@@ -298,8 +298,8 @@
             </div>
         </div>
         <div class="pp-micro" style="margin-top:10px;">
-            <strong>Listing pay</strong> = 2% of used items sold from products you barcoded (excludes sealed/new stock; since 2026-05-15).
-            <strong>Sales bonus</strong> = 2% of what you ring over your daily sales target, 4% on the peak-hour share.
+            <strong>Listing pay</strong> = 3% of used items sold from products you barcoded (2% if sold before Jan 1, 2027; excludes sealed/new stock; since 2026-05-15).
+            <strong>Sales bonus</strong> = 2.5% of what you ring over your daily sales target. Before Jan 1, 2027 it was 2%, 4% on the peak-hour share.
             @unless($sales_bonus_live) *Sales bonus isn't live yet — that figure is a projection. @endunless
             See <a href="{{ url('/my-earnings') }}">My Earnings</a> for the day-by-day breakdown.
         </div>
@@ -313,7 +313,7 @@
     <div class="pp-card">
         <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:14px;">
             <div style="font-size:14px; font-weight:600;">Barcoding & earnings — {{ $last_month_label }}</div>
-            <div class="pp-muted">2% commission on used items sold</div>
+            <div class="pp-muted">3% commission on used items sold (2% before Jan 1, 2027)</div>
         </div>
         @if($used_barcoded_last_month->isEmpty())
             <div class="pp-micro" style="padding:6px 0;">Nobody's barcoded a used item since the {{ $last_month_label }} rollout yet. This populates as items get tagged from today on.</div>
@@ -326,7 +326,7 @@
                         <th style="padding:6px 8px; text-align:right;">Items barcoded</th>
                         <th style="padding:6px 8px; text-align:right;">Items sold</th>
                         <th style="padding:6px 8px; text-align:right;">Sale value</th>
-                        <th style="padding:6px 8px; text-align:right;">Earnings (2%)</th>
+                        <th style="padding:6px 8px; text-align:right;">Earnings</th>
                     </tr>
                 </thead>
                 <tbody>

@@ -383,7 +383,7 @@ HTML,
 <p>Jon sets the focus each week — specific categories, genres, or items to promote to customers. Watch Slack for that callout at the start of the week. If you're not sure what's prioritized, check in with Jon.</p>
 
 <div class="help-tip">
-    <strong>How you're paid to sell:</strong> you earn <strong>2% listing commission</strong> on items that you sell in store, plus a <strong>sales goal bonus</strong> when you hit your goal for the period. See your own numbers anytime at <a href="/my-earnings" target="_blank">My Earnings</a>. (See <a href="/help/earning-at-nivessa" target="_blank">Earning at Nivessa</a> for the full breakdown.)
+    <strong>How you're paid to sell:</strong> you earn <strong>3% listing commission</strong> on used items you listed that sell, plus a <strong>sales goal bonus</strong> when you hit your goal for the period. See your own numbers anytime at <a href="/my-earnings" target="_blank">My Earnings</a>. (See <a href="/help/earning-at-nivessa" target="_blank">Earning at Nivessa</a> for the full breakdown.)
 </div>
 
 <hr>
@@ -441,8 +441,8 @@ HTML,
 
 <h3>Sales &amp; Listing Commissions — How We Reward Both</h3>
 <ul>
-    <li><strong>Sales goal bonus:</strong> hit your <strong>daily</strong> sales goal on the floor and you earn a bonus on top of that — <strong>2% or 4%</strong> depending on the goal you hit. This rewards selling well in the moment, not just listing.</li>
-    <li><strong>Listing commission:</strong> you earn <strong>2% of the sale price on items you listed that sell in store</strong>. The more great products you list, the more this grows over time as it sells.</li>
+    <li><strong>Sales goal bonus:</strong> hit your <strong>daily</strong> sales goal on the floor and you earn a bonus on top of that — <strong>2.5%</strong> of what you ring over the goal, all day. This rewards selling well in the moment, not just listing.</li>
+    <li><strong>Listing commission:</strong> you earn <strong>3% of the sale price on used items you listed that sell</strong>. The more great products you list, the more this grows over time as it sells.</li>
 </ul>
 <div class="help-tip">
     The "labeled / put-out" count is a stat we track. You're paid on listing commission + sales goal bonus.
@@ -1653,7 +1653,7 @@ HTML,
     <li><strong>Give clear goals and follow up.</strong> People should always know what "doing well" looks like this week, and whether they hit it. A goal with no follow-up is a wish.</li>
 </ul>
 <div class="help-tip">
-    <strong>How the team is paid to sell:</strong> a <strong>daily sales-goal bonus</strong> (2% or 4% depending on the goal hit) goes to whoever rings the sale, plus <strong>2% listing commission</strong> on items they listed that later sell in store. Make sure everyone knows this - it is why ringing your own closes matters.
+    <strong>How the team is paid to sell:</strong> a <strong>daily sales-goal bonus</strong> (2.5% of what is rung over the goal) goes to whoever rings the sale, plus <strong>3% listing commission</strong> on used items they listed that later sell. Make sure everyone knows this - it is why ringing your own closes matters.
 </div>
 
 <hr>

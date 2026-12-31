@@ -1,0 +1,25 @@
+@extends('layouts.app')
+@section('title', 'Pay change message')
+
+@section('content')
+<section class="content-header">
+    <h1>Pay change message</h1>
+    <p class="text-muted">{{ $people->whereNotNull('acknowledged_at')->count() }} of {{ $people->count() }} people have signed.</p>
+</section>
+<section class="content">
+    <div class="box"><div class="box-body table-responsive">
+        <table class="table">
+            <thead><tr><th>Login</th><th>E-signature</th><th>Signed</th></tr></thead>
+            <tbody>
+                @foreach($people as $p)
+                    <tr>
+                        <td>{{ trim($p->first_name . ' ' . $p->last_name) }}</td>
+                        <td>{{ $p->signature }}</td>
+                        <td>{{ $p->acknowledged_at ? \Carbon::parse($p->acknowledged_at)->format('M j, Y g:i A') : 'Not yet' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div></div>
+</section>
+@endsection

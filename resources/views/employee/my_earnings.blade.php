@@ -44,7 +44,7 @@ body.role-picker .me-hero .sub { font-size:14px; color:#6B5E2E; margin-top:8px; 
     @if($viewing_other)
         <p style="background:#FBF6E6;border:1px solid #EADFBE;border-radius:10px;padding:10px 14px;color:#6B5E2E;font-weight:600;">Admin preview — this is exactly what {{ $name }} sees on their own My Earnings page.</p>
     @else
-        <p>Hi {{ $name }} — here's your listing commission since {{ \Carbon::parse($from)->format('M j, Y') }}. You earn {{ rtrim(rtrim(number_format($rate_pct,2),'0'),'.') }}% of the sale value of every item you listed that has since sold.</p>
+        <p>Hi {{ $name }} — here's your listing commission since {{ \Carbon::parse($from)->format('M j, Y') }}. You earn {{ rtrim(rtrim(number_format($rate_pct,2),'0'),'.') }}% of the sale value of used items you listed when they sell. Items sold before January 1, 2027 earned 2%.</p>
     @endif
 </section>
 
@@ -109,7 +109,7 @@ body.role-picker .me-hero .sub { font-size:14px; color:#6B5E2E; margin-top:8px; 
                     <div class="sub">{{ $salesOwed < -0.004 ? 'overpaid $' . number_format(abs($salesOwed), 2) . ' (credit)' : ($salesOwed > 0.004 ? 'still owed $' . number_format($salesOwed, 2) : 'fully paid') }}</div>
                 </div>
             </div>
-            <p class="me-note" style="margin-top:14px;"><strong>How it works:</strong> you earn <strong>2% of your register sales above your daily goal</strong> (4% during peak hours). On a listening party, that day's bonus is split evenly with whoever worked the floor alongside you.@unless($sales_bonus['live']) This bonus isn't live yet — the figure above is a projection.@endunless</p>
+            <p class="me-note" style="margin-top:14px;"><strong>How it works:</strong> you earn <strong>2.5% of your register sales above your daily goal</strong>. Before January 1, 2027 it was 2%, or 4% during peak hours. On a listening party, that day's bonus is split evenly with whoever worked the floor alongside you.@unless($sales_bonus['live']) This bonus isn't live yet — the figure above is a projection.@endunless</p>
             @if(count($sales_bonus['per_location']) > 1)
                 <table class="me-table" style="margin-top:12px;">
                     <thead><tr><th>Store</th><th>Sales</th><th>Bonus</th></tr></thead>
@@ -128,7 +128,7 @@ body.role-picker .me-hero .sub { font-size:14px; color:#6B5E2E; margin-top:8px; 
             <div class="me-stat">
                 <div class="lbl">Earned all-time</div>
                 <div class="val">${{ number_format($earned, 2) }}</div>
-                <div class="sub">2% of {{ $sold_count }} of your listed items that have sold</div>
+                <div class="sub">From {{ $sold_count }} of your listed items that have sold</div>
             </div>
             <div class="me-stat paid">
                 <div class="lbl">Paid out to you</div>
@@ -320,7 +320,7 @@ body.role-picker .me-hero .sub { font-size:14px; color:#6B5E2E; margin-top:8px; 
                     <a href="{{ url('/my-earnings/daily') }}" style="font-size:13px;font-weight:700;text-decoration:none;color:#6B5E2E;">All employees, day by day &rarr;</a>
                 @endif
             </div>
-            <p class="me-muted" style="margin:2px 0 12px;">Each day's sales and what you earned. Sales bonus = 2% of your sales over goal (4% peak), split with your floor partner on party days. Listing = 2% of items you listed that sold.</p>
+            <p class="me-muted" style="margin:2px 0 12px;">Each day's sales and what you earned. Sales bonus = 2.5% of your sales over goal, split with your floor partner on party days. Listing = 3% of used items you listed that sold. Before January 1, 2027: 2% over goal (4% peak) and 2% listing.</p>
             @if(empty($daily))
                 <p class="me-muted">No sales or listed-item sales in this window yet.</p>
             @else

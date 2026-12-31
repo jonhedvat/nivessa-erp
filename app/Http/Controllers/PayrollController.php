@@ -1424,11 +1424,11 @@ class PayrollController extends Controller
         $parts = [];
         if ($listingOwed > 0) {
             $parts[] = 'Listing commission $' . number_format($listingOwed, 2)
-                . ' - 2% of the sale price of each used item you listed/barcoded that has since sold (listings since ' . $listFrom . ').';
+                . ' - 3% of the sale price of each used item you listed/barcoded that has since sold, 2% if it sold before Jan 1, 2027 (listings since ' . $listFrom . ').';
         }
         if ($salesOwed > 0) {
             $parts[] = 'Sales bonus $' . number_format($salesOwed, 2)
-                . ' - 2% of your register sales above your daily goal, or 4% during peak hours, added up day by day (since ' . $salesFrom . ').';
+                . ' - 2.5% of your register sales above your daily goal, added up day by day (since ' . $salesFrom . '). Before Jan 1, 2027 it was 2%, or 4% during peak hours.';
         }
         return implode('  ', $parts);
     }

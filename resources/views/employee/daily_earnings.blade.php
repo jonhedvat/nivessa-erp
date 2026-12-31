@@ -189,8 +189,8 @@ body.role-picker .de-filter { flex-wrap:wrap; }
 
         <div class="de-note">
             Listed (used) / List value = how many used items each person listed that day and their total sticker value - what they put into the system (not yet paid).
-            Listing pay = 2% of the pre-tax sale value of items each person listed that SOLD that day (used items, since May 15) - this is only paid once an item sells.
-            Sales bonus = 2% of dollars rung over that day's target, 4% on the peak-hour share.
+            Listing pay = 3% (2% before Jan 1, 2027) of the pre-tax sale value of items each person listed that SOLD that day (used items, since May 15) - this is only paid once an item sells.
+            Sales bonus = 2.5% of dollars rung over that day's target. Before Jan 1, 2027 it was 2%, 4% on the peak-hour share.
             @unless($live) *Sales bonus isn't live yet — those figures are projections and aren't included in total commission. @endunless
         </div>
     </div>

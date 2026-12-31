@@ -86,6 +86,9 @@
                 @if(!$pos_layout && auth()->check())
                     @include('layouts.partials.window-task-alert')
                     @include('layouts.partials.put_out_reminder')
+                    @if(!$erpEmbed)
+                        @include('layouts.partials.staff-notice')
+                    @endif
                 @endif
                 @yield('content')
 
