@@ -111,7 +111,7 @@
 
     function titlesCell(r) {
         var list = titles(r);
-        if (!list.length) return '<span class="icd-sub">No distributor lists it' + (OPT.format && r.listings.length ? ' on ' + (OPT.format === 'cd' ? 'CD' : FORMATS[OPT.format].toLowerCase()) : '') + '</span>';
+        if (!list.length) return '<span class="icd-sub">No distributor has it' + (OPT.format && r.listings.length ? ' on ' + (OPT.format === 'cd' ? 'CD' : FORMATS[OPT.format].toLowerCase()) : '') + '</span>';
         var all = expanded[r.term];
         var html = list.slice(0, all ? 99 : 3).map(function (l) {
             var k = keyOf(l), p = picked[k];
