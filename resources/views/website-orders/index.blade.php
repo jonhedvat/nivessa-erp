@@ -194,6 +194,7 @@
   .wo-dialog { border:none; border-radius:12px; padding:0; max-width:420px; width:calc(100vw - 32px); box-shadow:0 10px 40px rgba(0,0,0,.2); }
   .wo-dialog::backdrop { background:rgba(17,24,39,.45); }
   .wo-dialog-body { padding:22px; }
+  #wo-partial-send:disabled { opacity:.45; cursor:not-allowed; }
   .wo-dialog-body h3 { margin:0 0 14px; font-size:16px; font-weight:700; color:#111827; }
   .wo-dialog-body label { display:block; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#000; margin:12px 0 5px; }
   .wo-dialog-body label:first-of-type { margin-top:0; }
@@ -1065,6 +1066,9 @@
                           <button type="submit" class="wo-more-item">{{ $isArchived ? 'Restore' : 'Archive' }}</button>
                         </form>
                         <button type="button" class="wo-more-item" onclick="woCloseMore(); woExtraOpen('{{ $o['_id'] }}')">Add extra payment</button>
+                        @if($status !== 'cancelled')
+                          <button type="button" class="wo-more-item" data-who="{{ $customerName }}" data-num="{{ $o['orderNumber'] ?? '' }}" data-total="{{ number_format((float) ($o['total_amount'] ?? 0), 2, '.', '') }}" onclick="woCloseMore(); woOpenPartial('{{ $o['_id'] }}', this)">Partial refund</button>
+                        @endif
                         @if(!$isArchived)
                           <button type="button" class="wo-more-item danger" data-order="{{ $o['_id'] }}" data-who="{{ $customerName }}" data-num="{{ $o['orderNumber'] ?? '' }}" data-total="{{ number_format((float) ($o['total_amount'] ?? 0), 2, '.', '') }}" data-split="{{ (!empty($o['ships_from_both_stores']) && ($o['ship_mode'] ?? 'separate') !== 'combine' && ($o['fulfillment_method'] ?? '') === 'shipping') ? '1' : '0' }}" data-lines="{{ json_encode($cancelLines) }}" onclick="woCloseMore(); woOpenCancel('{{ $o['_id'] }}', this)">Cancel order</button>
                         @endif
@@ -1698,7 +1702,141 @@
       </form>
     </dialog>
 
+    {{-- Partial refund: money back on an item or shipping, order stays open (Sarah, 2026-12-31: like Discogs) --}}
+    <dialog id="wo-partial-dialog" class="wo-dialog">
+      <form id="wo-partial-form" class="wo-dialog-body" onsubmit="woSendPartial(this); return false;">
+        <h3>Partial refund</h3>
+        <div id="wo-partial-who" style="margin:0 0 10px;padding:8px 10px;background:#f3f4f6;border-radius:6px;font-size:14px;color:#000;"></div>
+        <div style="margin:0 0 12px;font-size:13px;color:#000;">The money goes back the way they paid, right away. The order stays open and still ships. To take an item off the order, use Cancel order.</div>
+        <div id="wo-partial-lines" style="margin-bottom:10px;font-size:14px;color:#000;"></div>
+        <div id="wo-partial-total" style="margin:0 0 12px;font-size:16px;font-weight:700;color:#000;">Refund total: $0.00</div>
+        <label>Reason for the customer (optional, goes in their email)</label>
+        <input type="text" name="reason" maxlength="500" placeholder="e.g. The sleeve had a crease we missed">
+        <label>Reason for Jon, Luis and Fatteen (internal, NOT sent to the customer)</label>
+        <textarea name="internal_note" rows="2" placeholder="What happened and why we refunded" oninput="woPartialReady()" style="width:100%;font-size:14px;padding:8px;border:1px solid #d1d5db;border-radius:6px;color:#000;box-sizing:border-box;"></textarea>
+        <label class="wo-dialog-checkline" style="text-transform:none;">
+          <input type="checkbox" name="notify_customer" value="1" checked> Email the customer about this refund
+        </label>
+        <div id="wo-partial-msg" role="alert" style="display:none;margin-top:8px;font-size:14px;font-weight:700;color:#b91c1c;"></div>
+        <div class="wo-dialog-actions">
+          <button type="button" class="wo-btn" onclick="document.getElementById('wo-partial-dialog').close()">Close</button>
+          <button type="submit" class="wo-btn wo-btn-primary" id="wo-partial-send" disabled>Send refund</button>
+        </div>
+      </form>
+    </dialog>
+
     <script>
+      // Partial refund box
+      var woPartialState = null;
+      function woPartialMsg(text, ok) {
+        var m = document.getElementById('wo-partial-msg');
+        m.style.display = text ? '' : 'none';
+        m.style.color = ok ? '#166534' : '#b91c1c';
+        m.textContent = text || '';
+      }
+      function woPartialNewId() {
+        var a = new Uint8Array(12); window.crypto.getRandomValues(a);
+        return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      }
+      function woPartialMoney(c) { return '$' + (c / 100).toFixed(2); }
+      function woPartialRow(label, sub, line, key) {
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #e5e7eb;';
+        var name = document.createElement('div'); name.style.cssText = 'flex:1;min-width:0;';
+        var b = document.createElement('div'); b.style.fontWeight = '600'; b.textContent = label; name.appendChild(b);
+        var s = document.createElement('div'); s.style.fontSize = '12px'; s.textContent = sub; name.appendChild(s);
+        var all = document.createElement('button');
+        all.type = 'button'; all.className = 'wo-btn'; all.textContent = 'All'; all.style.cssText = 'flex:none;width:auto;'; all.title = 'Fill in ' + woPartialMoney(line.maxCents);
+        var wrap = document.createElement('div'); wrap.style.cssText = 'display:flex;align-items:center;gap:4px;'; wrap.appendChild(document.createTextNode('$'));
+        var inp = document.createElement('input');
+        inp.type = 'text'; inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.placeholder = '0.00';
+        inp.setAttribute('aria-label', 'Refund amount for ' + label);
+        inp.dataset.key = key; inp.dataset.max = String(line.maxCents);
+        inp.style.cssText = 'width:84px;margin:0;font-size:15px;padding:7px 8px;border:1px solid #9ca3af;border-radius:6px;color:#000;';
+        inp.disabled = all.disabled = line.maxCents <= 0;
+        inp.addEventListener('input', woPartialReady);
+        all.addEventListener('click', function () { inp.value = (line.maxCents / 100).toFixed(2); woPartialReady(); });
+        wrap.appendChild(inp);
+        row.appendChild(name); row.appendChild(all); row.appendChild(wrap);
+        return row;
+      }
+      function woPartialInputs() { return Array.prototype.slice.call(document.querySelectorAll('#wo-partial-lines input')); }
+      // Cents typed in a box, or null when it isn't an amount we can send
+      function woPartialCents(inp) {
+        var t = inp.value.trim();
+        if (t === '') return 0;
+        if (!/^\d{1,6}(\.\d{1,2})?$/.test(t)) return null;
+        return Math.round(parseFloat(t) * 100);
+      }
+      function woPartialReady() {
+        if (!woPartialState || woPartialState.busy || woPartialState.done) return;
+        var total = 0, problem = '';
+        woPartialInputs().forEach(function (inp) {
+          var c = woPartialCents(inp);
+          var bad = c === null || c > Number(inp.dataset.max);
+          inp.style.borderColor = bad ? '#b91c1c' : '#9ca3af';
+          if (c === null) problem = 'Enter amounts like 5 or 5.50.';
+          else if (bad) problem = 'The most you can refund there is ' + woPartialMoney(Number(inp.dataset.max)) + '.';
+          total += c || 0;
+        });
+        if (!problem && total > woPartialState.left) problem = 'Only ' + woPartialMoney(woPartialState.left) + ' of this order is left to refund.';
+        document.getElementById('wo-partial-total').textContent = 'Refund total: ' + woPartialMoney(total);
+        woPartialMsg(problem);
+        var note = document.querySelector('#wo-partial-form [name=internal_note]').value.trim();
+        var btn = document.getElementById('wo-partial-send');
+        btn.disabled = !!problem || total <= 0 || note.length < 10;
+        btn.title = note.length < 10 ? 'Write the internal reason first' : '';
+        btn.textContent = total > 0 ? 'Send refund of ' + woPartialMoney(total) : 'Send refund';
+      }
+      function woOpenPartial(orderId, src) {
+        if (!WO_CAN_MANAGE) { alert('Only Jon or Fatteen can refund orders. Ask one of them.'); return; }
+        var form = document.getElementById('wo-partial-form');
+        form.reset();
+        var state = woPartialState = { id: orderId, requestId: woPartialNewId(), left: 0, busy: true, done: false };
+        document.getElementById('wo-partial-who').textContent = 'Customer: ' + (src.dataset.who || '?') + (src.dataset.num ? '  ·  Order #' + src.dataset.num : '') + '  ·  Paid $' + src.dataset.total;
+        document.getElementById('wo-partial-total').textContent = 'Refund total: $0.00';
+        var btn = document.getElementById('wo-partial-send'); btn.disabled = true; btn.style.display = ''; btn.textContent = 'Send refund';
+        var box = document.getElementById('wo-partial-lines'); box.textContent = 'Loading what they paid...';
+        woPartialMsg('');
+        document.getElementById('wo-partial-dialog').showModal();
+        fetch('{{ url('/website-orders') }}/' + orderId + '/partial-refund', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (woPartialState !== state) return;
+            if (!res.success) { box.textContent = ''; woPartialMsg(res.message || 'Could not load this order.'); return; }
+            var d = res.data; box.textContent = '';
+            var sub = function (l) { return 'Paid ' + woPartialMoney(l.paidCents) + (d.withTax ? ' with tax' : '') + (l.refundedCents > 0 ? ', ' + woPartialMoney(l.refundedCents) + ' already refunded' : ''); };
+            d.items.forEach(function (l) { box.appendChild(woPartialRow(l.name + (l.qty > 1 ? ' x' + l.qty : ''), sub(l), l, l.id)); });
+            box.appendChild(woPartialRow('Shipping', 'Paid ' + woPartialMoney(d.shipping.paidCents) + (d.shipping.refundedCents > 0 ? ', ' + woPartialMoney(d.shipping.refundedCents) + ' already refunded' : ''), d.shipping, 'shipping'));
+            state.left = d.leftCents; state.busy = false;
+            woPartialReady();
+          })
+          .catch(function () { if (woPartialState === state) { box.textContent = ''; woPartialMsg('Could not load this order. Close this and try again.'); } });
+      }
+      function woSendPartial(form) {
+        var state = woPartialState;
+        var btn = document.getElementById('wo-partial-send');
+        if (!state || state.busy || state.done || btn.disabled) return;
+        var items = [], shipping = '';
+        woPartialInputs().forEach(function (inp) {
+          if (!woPartialCents(inp)) return;
+          if (inp.dataset.key === 'shipping') shipping = inp.value.trim(); else items.push({ id: inp.dataset.key, amount: inp.value.trim() });
+        });
+        var label = btn.textContent;
+        state.busy = true; btn.disabled = true; btn.textContent = 'Refunding...'; woPartialMsg('');
+        var retry = function (msg) { state.busy = false; btn.disabled = false; btn.textContent = label; woPartialMsg(msg); };
+        fetch('{{ url('/website-orders') }}/' + state.id + '/partial-refund', { method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+          body: JSON.stringify({ request_id: state.requestId, items: items, shipping: shipping, reason: form.reason.value, internal_note: form.internal_note.value, notify_customer: form.notify_customer.checked }) })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (!res.success) { retry(res.message || 'The refund failed.'); return; }
+            state.done = true; btn.style.display = 'none';
+            woPartialMsg(res.message, !res.partial);
+            document.getElementById('wo-partial-dialog').addEventListener('close', function () { location.reload(); }, { once: true });
+          })
+          .catch(function () { retry('No answer, so the refund may have gone through. Press the button again without changing the amounts: it will not refund twice.'); });
+      }
       var WO_CANCEL_ADMIN = {{ $cancelIsAdmin ? 'true' : 'false' }};
       var WO_CAN_MANAGE = {{ !empty($canManageOrders) ? 'true' : 'false' }};
       function woCopyAddr(btn) {
@@ -2080,6 +2218,8 @@
       setInterval(function () {
         var statusDialog = document.getElementById('wo-status-dialog');
         var cancelDialog = document.getElementById('wo-cancel-dialog');
+        var partialDialog = document.getElementById('wo-partial-dialog');
+        if (partialDialog && partialDialog.open) return;
         if ((statusDialog && statusDialog.open) || (cancelDialog && cancelDialog.open)) return;
         var active = document.activeElement;
         if (active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) return;

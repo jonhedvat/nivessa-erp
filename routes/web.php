@@ -1216,6 +1216,8 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     // A bot flipped 49 orders in minutes; staff never click this fast.
     Route::post('/website-orders/discogs/{id}/ship', 'WebsiteOrdersController@shipDiscogs')->name('website-orders.shipDiscogs')->middleware('throttle:40,1');
     Route::post('/website-orders/{id}/cancel', 'WebsiteOrdersController@cancel')->name('website-orders.cancel')->middleware('throttle:40,1');
+    Route::get('/website-orders/{id}/partial-refund', 'WebsiteOrdersController@partialRefundOptions')->name('website-orders.partialRefundOptions')->where('id', '[a-fA-F0-9]{24}');
+    Route::post('/website-orders/{id}/partial-refund', 'WebsiteOrdersController@partialRefund')->name('website-orders.partialRefund')->where('id', '[a-fA-F0-9]{24}')->middleware('throttle:40,1');
     Route::post('/website-orders/{id}/status', 'WebsiteOrdersController@updateStatus')->name('website-orders.updateStatus')->middleware('throttle:40,1');
     Route::post('/website-orders/{id}/hw-check', 'WebsiteOrdersController@hwCheck')->name('website-orders.hwCheck');
     Route::post('/website-orders/{id}/archive', 'WebsiteOrdersController@archive')->name('website-orders.archive')->middleware('throttle:40,1');

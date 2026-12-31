@@ -2015,9 +2015,10 @@ class WebsiteOrdersController extends Controller
         // Same carve-out as the website: preorder orders only ever show up
         // in preorder_ship/preorder_pickup, never in the regular buckets.
         if ($tab === 'refunded') return self::isRefunded($order);
-        if ($tab === 'recheck_hw') return $statusOk && self::hwRecheckNames($order) && !self::isRefunded($order);
-        // Already refunded ones move to the Refunded tab
-        if ($tab === 'cant_find') return $statusOk && self::hasCantFind($order) && !self::isRefunded($order);
+        if ($tab === 'recheck_hw') return $statusOk && self::hwRecheckNames($order) && !self::isRefunded(self::withoutPartialRefunds($order));
+        // Already refunded ones move to the Refunded tab (a partial refund on
+        // an order that's still open doesn't settle the missing item)
+        if ($tab === 'cant_find') return $statusOk && self::hasCantFind($order) && !self::isRefunded(self::withoutPartialRefunds($order));
         $isPreorder = self::orderHasPreorderItem($order);
         if ($tab === 'preorder_ship' || $tab === 'preorder_pickup' || $tab === 'preorders') {
             return $isPreorder && $statusOk && $fulfillmentOk;
@@ -2265,6 +2266,15 @@ class WebsiteOrdersController extends Controller
         if (in_array($o['cancel_refund']['status'] ?? null, ['ok', 'manual'], true)) return true;
         foreach (($o['item_cancellations'] ?? []) as $c) if (in_array($c['refund_status'] ?? null, ['ok', 'manual'], true)) return true;
         return false;
+    }
+
+    /** The order without money sent through Partial refund (nothing was taken off the order). */
+    public static function withoutPartialRefunds(array $o): array
+    {
+        $o['refund_log'] = array_values(array_filter($o['refund_log'] ?? [], function ($r) {
+            return strpos((string) ($r['scope'] ?? ''), 'partial_') !== 0;
+        }));
+        return $o;
     }
 
     /** Some money went back but at least one item is still on the order. */
@@ -2687,6 +2697,62 @@ class WebsiteOrdersController extends Controller
         $needsAttention = $refundReason !== '' && !in_array($refundReason, ['ok', 'not_charged', 'free_order', 'already_refunded'], true);
 
         return redirect()->route('website-orders.index', ['order' => $id])->with($needsAttention ? 'error' : 'status', $message);
+    }
+
+    /** What can still be refunded on each line and on shipping (fills the Partial refund box). */
+    public function partialRefundOptions(string $id)
+    {
+        if (!self::canManageOrders()) {
+            return response()->json(['success' => false, 'message' => 'Only Jon or Fatteen can refund orders. Ask one of them.'], 403);
+        }
+        $resp = $this->websiteApi('GET', "/erp/orders/{$id}/partial-refund", null, 20);
+        $ok = ($resp['success'] ?? false) === true;
+        return response()->json([
+            'success' => $ok,
+            'data' => $ok ? $resp['data'] : null,
+            'message' => $ok ? null : (($resp['message'] ?? null) ?: 'Could not reach the website. Try again.'),
+        ], $ok ? 200 : 422);
+    }
+
+    /**
+     * Refund part of a website order; the order stays open (Sarah,
+     * 2026-12-31: like Discogs). Same people as Cancel & refund. The website
+     * moves the money, saves the reason, emails the customer and posts to
+     * #shipping. request_id makes a retry safe: it never pays twice.
+     */
+    public function partialRefund(Request $request, string $id)
+    {
+        if (!self::canManageOrders()) {
+            return response()->json(['success' => false, 'message' => 'Only Jon or Fatteen can refund orders. Nothing was refunded.'], 403);
+        }
+        $internal = trim((string) $request->input('internal_note'));
+        if (mb_strlen($internal) < 10) {
+            return response()->json(['success' => false, 'message' => 'Write what happened and why (at least 10 letters). Nothing was refunded.'], 422);
+        }
+        $items = [];
+        foreach ((array) $request->input('items', []) as $it) {
+            if (!is_array($it)) continue;
+            $items[] = ['id' => (string) ($it['id'] ?? ''), 'amount' => trim((string) ($it['amount'] ?? ''))];
+        }
+        $u = auth()->user();
+        $resp = $this->websiteApi('POST', "/erp/orders/{$id}/partial-refund", [
+            'requestId' => (string) $request->input('request_id'),
+            'items' => $items,
+            'shipping' => trim((string) $request->input('shipping', '')),
+            'reason' => mb_substr(trim((string) $request->input('reason', '')), 0, 500),
+            'internalNote' => mb_substr($internal, 0, 4000),
+            'refundedBy' => trim(($u->first_name ?? '') . ' ' . ($u->last_name ?? '')) ?: $u->username,
+            'notifyCustomer' => $request->boolean('notify_customer'),
+        ], 45);
+        if ($resp === null || !empty($resp['timedOut'])) {
+            return response()->json(['success' => false, 'message' => 'The website did not answer in time, so the refund may have gone through. Press the button again without changing the amounts: it will not refund twice.'], 422);
+        }
+        $ok = ($resp['success'] ?? false) === true;
+        return response()->json([
+            'success' => $ok,
+            'partial' => !empty($resp['partial']),
+            'message' => ($resp['message'] ?? null) ?: ($ok ? 'Refunded.' : 'The refund failed.'),
+        ], $ok ? 200 : 422);
     }
 
     /**
