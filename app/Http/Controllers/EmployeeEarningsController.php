@@ -23,7 +23,7 @@ class EmployeeEarningsController extends Controller
     const PAYOUTS_FILE = 'listing-commission-payouts.json';
     const SALES_PAYOUTS_FILE = 'sales-commission-payouts.json';
     const DEFAULT_FROM = '2026-05-15';
-    const RATE = 0.02;
+    // Commission rates live in App\Support\PayRates, by sale date.
 
     private $excludedCategoryPatterns = ['%sealed%', '%new vinyl%', '%new cd%', '%new cassette%'];
     private $excludedCategoryNames = [
@@ -71,12 +71,14 @@ class EmployeeEarningsController extends Controller
         }
 
         $earnedSales = 0.0;
+        $earnedComm = 0.0;
         $owedSales = 0.0;
         $soldCount = 0;
         $owedCount = 0;
         foreach ($lines as $row) {
             $amt = (float) $row->sale_amount;
             $earnedSales += $amt;
+            $earnedComm += $amt * \App\Support\PayRates::listing($row->transaction_date);
             $soldCount++;
             if (!isset($paidLineIds[(int) $row->line_id])) {
                 $owedSales += $amt;
@@ -84,7 +86,7 @@ class EmployeeEarningsController extends Controller
             }
         }
 
-        $earned = round($earnedSales * self::RATE, 2);
+        $earned = round($earnedComm, 2);
         $paidOut = round($myPayouts->sum('amount'), 2);
         // Listing still owed = earned minus what's actually been paid on listing
         // (dollar-based so manual payments reconcile; negative when overpaid).
@@ -288,7 +290,7 @@ class EmployeeEarningsController extends Controller
             'manager_bonus_live' => \App\Http\Controllers\ManagerBonusController::liveForUser($businessId, $userId),
             'name'         => trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? '')) ?: ($user->username ?? 'You'),
             'from'         => $from,
-            'rate_pct'     => self::RATE * 100,
+            'rate_pct'     => \App\Support\PayRates::listing(now()->toDateString()) * 100,
             'earned'       => $earned,
             'paid_out'     => $paidOut,
             'owed'         => $owed,
@@ -453,9 +455,10 @@ class EmployeeEarningsController extends Controller
 
         $saleExpr  = 'COALESCE(s.sale_value, 0)';
         $unitsExpr = 'COALESCE(s.units, 0)';
-        $commExpr  = "CASE WHEN NOT {$ineligible} AND {$saleExpr} > 0 THEN {$saleExpr} * " . self::RATE . " ELSE 0 END";
+        $commExpr  = "CASE WHEN NOT {$ineligible} AND {$saleExpr} > 0 THEN COALESCE(s.comm_value, 0) ELSE 0 END";
 
-        $soldSub = "(SELECT tsl.product_id, SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) units, MAX(t.transaction_date) last_sold, SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0))) sale_value"
+        $soldSub = "(SELECT tsl.product_id, SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) units, MAX(t.transaction_date) last_sold, SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0))) sale_value,"
+            . " SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0)) * " . \App\Support\PayRates::listingSql() . ") comm_value"
             . " FROM transaction_sell_lines tsl JOIN transactions t ON t.id = tsl.transaction_id"
             . " WHERE t.type = 'sell' AND t.status = 'final' AND t.import_source IS NULL AND t.business_id = {$bizId}"
             . " AND t.transaction_date >= '{$start}' AND t.transaction_date <= '{$end}' GROUP BY tsl.product_id) s";
@@ -550,7 +553,7 @@ class EmployeeEarningsController extends Controller
             'is_admin'    => $isAdmin,
             'user_id'     => $targetId,
             'from'        => $from,
-            'rate_pct'    => self::RATE * 100,
+            'rate_pct'    => \App\Support\PayRates::listing(now()->toDateString()) * 100,
             'rows'        => $rows,
             'total'       => $totalListed,
             'page'        => $page,
@@ -611,6 +614,7 @@ class EmployeeEarningsController extends Controller
             })
             ->select(
                 'tsl.id as line_id',
+                't.transaction_date',
                 // PRE-TAX, net of returns — identical to the leaderboard's
                 // barcodingCommissionByUser, so /my-earnings matches the board
                 // and /admin/listing-commissions to the penny.

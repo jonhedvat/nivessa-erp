@@ -14860,11 +14860,11 @@ class ReportController extends Controller
             $sold = (float) ($daySales[$d] ?? 0);
             $bonus = 0.0;
             if ($sold > $target && $day['expected'] > 0) {
-                // 4% on the peak share of over-target dollars, 2% off-peak —
+                // Rates by date live in App\Support\PayRates —
                 // matches attachHourTargets so the leaderboard and this drill-down agree.
                 $over = $sold - $target;
                 $peakShare = min(1.0, max(0.0, $day['peak_expected'] / $day['expected']));
-                $bonus = $over * $peakShare * 0.04 + $over * (1 - $peakShare) * 0.02;
+                $bonus = \App\Support\PayRates::goalBonus($over, $peakShare, $d);
             }
             if (in_array($d, self::RSD_NO_BONUS_DATES, true)) { $bonus = 0.0; }
             $rows[] = (object) [
@@ -14947,7 +14947,7 @@ class ReportController extends Controller
         }
 
         $items = $q
-            ->selectRaw('p.name as product, COALESCE(SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)), 0) as units, COALESCE(SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0))), 0) as revenue')
+            ->selectRaw('p.name as product, COALESCE(SUM(tsl.quantity - COALESCE(tsl.quantity_returned, 0)), 0) as units, COALESCE(SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0))), 0) as revenue, COALESCE(SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0)) * ' . \App\Support\PayRates::listingSql() . '), 0) as commission')
             ->groupBy('p.id', 'p.name')
             ->orderByDesc('revenue')
             ->limit(200)
@@ -14958,7 +14958,7 @@ class ReportController extends Controller
                     'product'    => $r->product,
                     'units'      => (int) $r->units,
                     'revenue'    => $revenue,
-                    'commission' => round($revenue * 0.02, 2),
+                    'commission' => round((float) $r->commission, 2),
                 ];
             });
 
@@ -14967,7 +14967,7 @@ class ReportController extends Controller
             'items'            => $items,
             'total_units'      => (int) $items->sum('units'),
             'total_revenue'    => $totalRevenue,
-            'total_commission' => round($totalRevenue * 0.02, 2),
+            'total_commission' => round($items->sum('commission'), 2),
         ]);
     }
 
@@ -15608,7 +15608,7 @@ class ReportController extends Controller
                     if ($exp > 0 && $sold > $dayTarget) {
                         $over = $sold - $dayTarget;
                         $peakShare = min(1.0, max(0.0, ($dayPeakExpected[$date] ?? 0) / $exp));
-                        $dayBonus = $over * $peakShare * 0.04 + $over * (1 - $peakShare) * 0.02;
+                        $dayBonus = \App\Support\PayRates::goalBonus($over, $peakShare, $date);
                     }
                     if (strcmp($date, $bonus_start_date) < 0) { $dayBonus = 0.0; }
                 }
@@ -15866,7 +15866,7 @@ class ReportController extends Controller
                 ->groupBy('p.created_by', \DB::raw('DATE(t.transaction_date)'))
                 ->get() as $row) {
                 $listed[$row->uid][$row->d] = (float) $row->sales;
-                $listingComm[$row->uid][$row->d] = round((float) $row->sales * 0.02, 2);
+                $listingComm[$row->uid][$row->d] = round((float) $row->sales * \App\Support\PayRates::listing($row->d), 2);
             }
 
             // What each person LISTED per day (products they created that day),
@@ -16010,7 +16010,7 @@ class ReportController extends Controller
         // before sales tax, less any returned quantity. Whatnot sales DO earn
         // listing pay — the lister did the work and the item sold.
         return $q
-            ->selectRaw('p.created_by, ROUND(SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0))) * 0.02, 2) as commission')
+            ->selectRaw('p.created_by, ROUND(SUM((tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0)) * ' . \App\Support\PayRates::listingSql() . '), 2) as commission')
             ->groupBy('p.created_by')
             ->get()
             ->keyBy('created_by');

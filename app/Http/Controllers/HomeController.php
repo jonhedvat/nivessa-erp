@@ -393,7 +393,7 @@ class HomeController extends Controller
                     $q->whereNotIn(\DB::raw('LOWER(TRIM(c.name))'), $excludedCategoryNames)
                       ->whereNotIn(\DB::raw('LOWER(TRIM(COALESCE(sc.name, \'\')))'), $excludedCategoryNames);
                 })
-                ->sum(\DB::raw('tsl.quantity * tsl.unit_price_inc_tax')) * 0.02;
+                ->sum(\DB::raw('tsl.quantity * tsl.unit_price_inc_tax * ' . \App\Support\PayRates::listingSql()));
         };
 
         $my_earnings_today = round($earningsQueryFor($today_start, $today_end), 2);
@@ -511,6 +511,7 @@ class HomeController extends Controller
             })
             ->selectRaw("p.created_by,
                 SUM(tsl.quantity * tsl.unit_price_inc_tax) as gross,
+                SUM(tsl.quantity * tsl.unit_price_inc_tax * " . \App\Support\PayRates::listingSql() . ") as commission,
                 SUM(tsl.quantity) as items_sold")
             ->groupBy('p.created_by')
             ->get()
@@ -520,7 +521,7 @@ class HomeController extends Controller
             $e = $sales_since_rollout->get($row->created_by);
             $row->gross = $e ? (float) $e->gross : 0.0;
             $row->items_sold = $e ? (int) $e->items_sold : 0;
-            $row->earnings = round($row->gross * 0.02, 2);
+            $row->earnings = round($e ? (float) $e->commission : 0.0, 2);
             return $row;
         })->sortByDesc('earnings')->sortByDesc('cnt')->values();
         }

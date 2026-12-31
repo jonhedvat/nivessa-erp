@@ -28,7 +28,7 @@ class ListingCommissionController extends Controller
     const FREEZE_FILE = 'commission-freeze.json';
     const DEFAULT_FROM = '2026-05-15';
     const SALES_BONUS_FROM = '2026-06-15'; // sales-goal bonus go-live (matches leaderboard)
-    const RATE = 0.02; // flat 2%, matches barcodingCommissionByUser
+    // Commission rates live in App\Support\PayRates, by sale date.
     const PARTY_NET_PRETAX = '(tsl.quantity - COALESCE(tsl.quantity_returned, 0)) * (tsl.unit_price_inc_tax - COALESCE(tsl.item_tax, 0))';
     const PARTY_DEFAULT_PERCENT = 3.0; // Sarah 2026-11-12: 3% of party-window sales when guests checked in
     const PARTY_DEFAULT_FROM = '18:00'; // 6 PM, matches the from_h/to_h defaults above
@@ -162,7 +162,7 @@ class ListingCommissionController extends Controller
                 ];
             }
             $amt = (float) $row->sale_amount;
-            $comm = $amt * self::RATE;
+            $comm = $amt * \App\Support\PayRates::listing($row->transaction_date);
             $people[$uid]->sold_count++;
             $people[$uid]->sale_total += $amt;
             $people[$uid]->earned += $comm;
@@ -439,7 +439,7 @@ class ListingCommissionController extends Controller
             'bonus_person' => $bonusPerson,
             'day_rows'     => $dayRows,
             'from'        => $from,
-            'rate_pct'    => self::RATE * 100,
+            'rate_pct'    => \App\Support\PayRates::listing(now()->toDateString()) * 100,
             'people'      => $people,
             'history'     => $history,
             'sales_history' => $salesHistory,
@@ -540,7 +540,7 @@ class ListingCommissionController extends Controller
         // which recorded the wrong amount and drifted to a phantom overpayment.
         $listingEarned = 0.0;
         foreach ($this->ownedSoldLines($businessId, $from, [])->where('user_id', $userId) as $row) {
-            $listingEarned += (float) $row->sale_amount * self::RATE;
+            $listingEarned += (float) $row->sale_amount * \App\Support\PayRates::listing($row->transaction_date);
         }
         $listingPaid = 0.0;
         foreach ($this->loadPayouts() as $p) {
@@ -2153,7 +2153,7 @@ class ListingCommissionController extends Controller
         foreach ($this->ownedSoldLines($businessId, $from, []) as $row) {
             if (isset($paidSet[(int) $row->line_id])) { continue; }
             $uid = (int) $row->user_id;
-            $listing[$uid] = ($listing[$uid] ?? 0) + (float) $row->sale_amount * self::RATE;
+            $listing[$uid] = ($listing[$uid] ?? 0) + (float) $row->sale_amount * \App\Support\PayRates::listing($row->transaction_date);
             $names[$uid] = $this->personName($row);
         }
 
@@ -2495,7 +2495,7 @@ class ListingCommissionController extends Controller
         $amount = 0.0;
         $lineIds = [];
         foreach ($lines as $row) {
-            $amount += (float) $row->sale_amount * self::RATE;
+            $amount += (float) $row->sale_amount * \App\Support\PayRates::listing($row->transaction_date);
             $lineIds[] = (int) $row->line_id;
         }
 
@@ -2558,7 +2558,7 @@ class ListingCommissionController extends Controller
         $earned = [];
         foreach ($this->ownedSoldLines($businessId, self::DEFAULT_FROM, []) as $row) {
             $uid = (int) $row->user_id;
-            $earned[$uid] = ($earned[$uid] ?? 0) + (float) $row->sale_amount * self::RATE;
+            $earned[$uid] = ($earned[$uid] ?? 0) + (float) $row->sale_amount * \App\Support\PayRates::listing($row->transaction_date);
         }
         $out = [];
         foreach (array_unique(array_merge(array_keys($earned), array_keys($paidByUser))) as $uid) {
@@ -2584,7 +2584,7 @@ class ListingCommissionController extends Controller
         $owedByUser = [];
         foreach ($this->ownedSoldLines($businessId, $from, $paidLineIds) as $row) {
             $uid = (int) $row->user_id;
-            $owedByUser[$uid] = ($owedByUser[$uid] ?? 0) + (float) $row->sale_amount * self::RATE;
+            $owedByUser[$uid] = ($owedByUser[$uid] ?? 0) + (float) $row->sale_amount * \App\Support\PayRates::listing($row->transaction_date);
         }
 
         $paidByUser = [];
