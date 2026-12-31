@@ -36,6 +36,15 @@ jobs:
               foreach ($tables as $t) { $n = DB::table($t)->where('contact_id', $r->id)->count(); if ($n) echo "OUT      $t: $n\n"; }
               foreach (DB::table('transactions')->where('contact_id', $r->id)->selectRaw('type, status, COUNT(*) n, MAX(transaction_date) last')->groupBy('type', 'status')->get() as $x) echo "OUT      tx $x->type/$x->status $x->n last $x->last\n";
             }
+            // What each active staff login gets when typing "walk" on the register and on purchases
+            $res = [];
+            foreach (App\User::where('business_id', 1)->where('status', 'active')->where('allow_login', 1)->whereNull('deleted_at')->get() as $u) {
+              auth()->setUser($u);
+              $pos = App\Contact::where('contacts.business_id', 1)->active()->whereIn('contacts.type', ['customer', 'both'])->where('contacts.name', 'like', '%walk%')->pluck('contacts.id')->implode(',');
+              try { $pur = App\Contact::where('business_id', 1)->active()->where('name', 'like', '%walk%')->onlySuppliers()->pluck('contacts.id')->implode(','); } catch (\Throwable $e) { $pur = 'no purchase access'; }
+              $res["register=[$pos] purchases=[$pur]"][] = $u->id;
+            }
+            foreach ($res as $k => $v) echo "OUT search $k: " . count($v) . " logins (" . implode(',', $v) . ")\n";
             echo "OUT total " . count($rows) . "\n";
             foreach (DB::select("SELECT TABLE_NAME t, COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND (COLUMN_NAME LIKE '%contact%id%' OR COLUMN_NAME LIKE '%customer_id%' OR COLUMN_NAME = 'supplier_id')", [DB::getDatabaseName()]) as $c) echo "OUT col $c->t.$c->c\n";
             PHP
