@@ -258,6 +258,9 @@
     .pos-pay-btn.pay-cash:hover, .pos-pay-btn.pay-cash:focus { background: #235530; color: #fff; }
     .pos-pay-btn.pay-card { background: #1F1B16; color: #FAF6EE; }
     .pos-pay-btn.pay-card:hover, .pos-pay-btn.pay-card:focus { background: #0F0A06; color: #FAF6EE; }
+    .pos-pay-row.has-split { grid-template-columns: 1fr 1fr 1fr auto; }
+    .pos-pay-btn.pay-split { background: #1F4E79; color: #fff; }
+    .pos-pay-btn.pay-split:hover, .pos-pay-btn.pay-split:focus { background: #163A5B; color: #fff; }
     .pos-pay-btn.pay-more { background: #fff; color: #1F1B16; border: 1px solid #DFD2B3; }
     .pos-pay-btn.pay-more:hover, .pos-pay-btn.pay-more:focus { background: #F7F1E3; color: #1F1B16; }
     .pos-pay-more { display: inline-block; }
@@ -277,6 +280,7 @@
     .pos-pay-row.channel-offregister { grid-template-columns: 1fr; }
     .pos-pay-row.channel-offregister .pay-cash,
     .pos-pay-row.channel-offregister .pay-card,
+    .pos-pay-row.channel-offregister .pay-split,
     .pos-pay-row.channel-offregister .pos-pay-more { display: none !important; }
     .pos-pay-row.channel-offregister .pos-complete-btn { display: inline-flex !important; }
 
@@ -291,6 +295,7 @@
     .pos-pay-row.store-credit-full { grid-template-columns: 1fr; }
     .pos-pay-row.store-credit-full .pay-cash,
     .pos-pay-row.store-credit-full .pay-card,
+    .pos-pay-row.store-credit-full .pay-split,
     .pos-pay-row.store-credit-full .pos-pay-more { display: none !important; }
     .pos-pay-row.store-credit-full .pos-storecredit-btn { display: inline-flex !important; }
     .pos-pay-more .dropdown-menu { min-width: 220px; padding: 4px; }
@@ -703,7 +708,10 @@
                 <span class="amt">$<span id="total_payable">0</span></span>
             </div>
         </div>
-        <div class="pos-pay-row">
+        @php
+            $has_split_btn = array_key_exists('cash', $payment_types) && array_key_exists('card', $payment_types);
+        @endphp
+        <div class="pos-pay-row @if($has_split_btn) has-split @endif">
             <button type="button"
                 class="pos-pay-btn pay-cash pos-express-finalize @if($pos_settings['disable_express_checkout'] != 0 || !array_key_exists('cash', $payment_types)) hide @endif"
                 data-pay_method="cash"
@@ -716,22 +724,19 @@
                 title="@lang('lang_v1.tooltip_express_checkout_card')">
                 <i class="fas fa-credit-card"></i> Card
             </button>
+            {{-- Split Cash + Card (2026-11-18, moved out of More 2026-12-30:
+                 cashiers missed it there and rang the whole sale on card).
+                 Opens a 1-box prompt: type the cash, the card part fills in. --}}
+            @if($has_split_btn)
+            <button type="button" class="pos-pay-btn pay-split" id="pos-split-cash-card" title="Customer pays part cash, rest on card">
+                <i class="fas fa-random"></i> Split
+            </button>
+            @endif
             <div class="dropup pos-pay-more">
                 <button type="button" class="pos-pay-btn pay-more dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                     <i class="fa fa-ellipsis-h"></i> More <span class="caret"></span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-right">
-                    {{-- Split Cash + Card (2026-11-18): the old "Multiple Pay"
-                         modal confused staff on the everyday split (some cash,
-                         rest on card). This opens a 1-box prompt: type the cash,
-                         the card amount fills in. --}}
-                    @if(array_key_exists('cash', $payment_types) && array_key_exists('card', $payment_types))
-                    <li style="list-style:none;">
-                        <button type="button" class="btn btn-link" id="pos-split-cash-card" title="Customer pays part cash, rest on card">
-                            <i class="fas fa-random text-success"></i> <strong>Split: Cash + Card</strong>
-                        </button>
-                    </li>
-                    @endif
                     {{-- Gift Card (2026-12-17): type 1-3 gift card codes; each is
                          checked live, the balances come off the total, and the
                          rest goes on cash or card. Writes one "Gift Card"
