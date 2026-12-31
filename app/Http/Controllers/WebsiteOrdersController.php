@@ -2742,7 +2742,7 @@ class WebsiteOrdersController extends Controller
             'reason' => mb_substr(trim((string) $request->input('reason', '')), 0, 500),
             'internalNote' => mb_substr($internal, 0, 4000),
             'refundedBy' => trim(($u->first_name ?? '') . ' ' . ($u->last_name ?? '')) ?: $u->username,
-            'notifyCustomer' => $request->boolean('notify_customer'),
+            'notifyCustomer' => filter_var($request->input('notify_customer'), FILTER_VALIDATE_BOOLEAN), // Laravel 5.8 has no $request->boolean()
         ], 45);
         if ($resp === null || !empty($resp['timedOut'])) {
             return response()->json(['success' => false, 'message' => 'The website did not answer in time, so the refund may have gone through. Press the button again without changing the amounts: it will not refund twice.'], 422);
