@@ -125,7 +125,12 @@ class WantStock
     /** @return string[] lowercase plain-letter words; always strings, "1984" included */
     protected static function words($s): array
     {
-        $s = strtolower(Str::ascii(str_replace('&', ' and ', (string) $s)));
+        $s = str_replace('&', ' and ', (string) $s);
+        // Str::ascii is slow, and this runs on every product in stock.
+        if (preg_match('/[^\x00-\x7F]/', $s)) {
+            $s = Str::ascii($s);
+        }
+        $s = strtolower($s);
         return preg_split('/[^a-z0-9]+/', str_replace("'", '', $s), -1, PREG_SPLIT_NO_EMPTY);
     }
 }
