@@ -889,7 +889,7 @@ HTML;
                                     @php $bfcRowTypes = isset($itemTypes[$line['item_type'] ?? '']) || empty($line['item_type']) ? $itemTypes : $itemTypes + [$line['item_type'] => $bfcAllTypes[$line['item_type']] ?? $line['item_type']]; $bfcRowDemand = $bfcDemand[$i] ?? null; $bfcRowGenres = $bfcGenres[$line['item_type'] ?? ''] ?? []; $bfcRowGenre = (string) ($line['genre'] ?? ''); @endphp
                                     <tr @if($bfcRowDemand) data-demand-mult="{{ (float) ($bfcRowDemand['demand_multiplier'] ?? 1) }}" @if(($bfcRowDemand['demand_level'] ?? '') === 'margin') data-pay-pct="{{ round((100 - (float) ($bfcRowDemand['demand_base_margin'] ?? $bfcRowDemand['demand_margin'] ?? 65)) / 100, 4) }}" data-super-fast="{{ !empty($bfcRowDemand['demand_super_fast']) ? 1 : 0 }}" data-tier="{{ $bfcRowDemand['demand_tier'] ?? 'normal' }}" @endif @endif>
                                         <td>{!! Form::select("lines[$i][item_type]", $bfcRowTypes, $line['item_type'] ?? null, ['class' => 'form-control']) !!}</td>
-                                        <td><div class="bfc-scan-wrap"><input type="text" class="form-control bfc-scan" placeholder="UPC or Discogs ID" title="Scan a UPC barcode, or type/paste a Discogs release ID or link" autocomplete="off"><label class="bfc-sealed-toggle"><input type="checkbox" class="bfc-sealed" @if(strpos((string) ($line['item_type'] ?? ''), 'sealed') !== false) checked @endif> Sealed</label><div class="bfc-scan-info"></div></div><input type="hidden" name="lines[{{ $i }}][upc]" value="{{ $line['upc'] ?? '' }}" class="bfc-upc">@if(!empty($line['added_by']))<input type="hidden" name="lines[{{ $i }}][added_by]" value="{{ (int) $line['added_by'] }}">@endif
+                                        <td><div class="bfc-scan-wrap"><input type="text" class="form-control bfc-scan" placeholder="UPC or Discogs ID" title="Scan a UPC barcode, or type/paste a Discogs release ID or link" autocomplete="off"><label class="bfc-sealed-toggle"><input type="checkbox" class="bfc-sealed" @if(strpos((string) ($line['item_type'] ?? ''), 'sealed') !== false || ($line['condition_grade'] ?? '') === 'Mint') checked @endif> Sealed</label><div class="bfc-scan-info"></div></div><input type="hidden" name="lines[{{ $i }}][upc]" value="{{ $line['upc'] ?? '' }}" class="bfc-upc">@if(!empty($line['added_by']))<input type="hidden" name="lines[{{ $i }}][added_by]" value="{{ (int) $line['added_by'] }}">@endif
                                         {!! Form::text("lines[$i][title]", $line['title'] ?? null, ['class' => 'form-control']) !!}
                                         @if($bfcBeta)
                                             <select name="lines[{{ $i }}][genre]" class="form-control bfc-genre" @if(empty($bfcRowGenres)) style="display:none;" @endif>
@@ -2247,7 +2247,21 @@ HTML;
         $(document).on('select2:select', '#offer_lines_table select.bfc-grade', function () { $(this).data('manual', true); });
         $(document).on('change', '#offer_lines_table select[name$="[item_type]"]', function () {
             var $g = $(this).closest('tr').find('select.bfc-grade');
-            if (!$g.data('manual')) $g.val(bfcDefaultGrade($(this).val())).trigger('change');
+            if (!$g.data('manual')) $g.val(bfcRowGrade($(this).closest('tr'))).trigger('change');
+        });
+        // Sealed ticked = Mint, no second pick. The box only shows in scan mode,
+        // so a hidden one never sets a grade.
+        function bfcRowGrade($row) {
+            if ($('body').hasClass('bfc-scan-on') && $row.find('.bfc-sealed').prop('checked')) return 'Mint';
+            return bfcDefaultGrade($row.find('select[name$="[item_type]"]').val());
+        }
+        // Runs before the scan-mode handler that flips the type to its SEALED / USED version.
+        // Unticking keeps a grade the cashier picked, other than Mint.
+        $(document).on('change', '#offer_lines_table .bfc-sealed', function () {
+            var $row = $(this).closest('tr');
+            var $g = $row.find('select.bfc-grade');
+            if (!this.checked && $g.data('manual') && $g.val() !== 'Mint') return;
+            $g.data('manual', false).val(bfcRowGrade($row)).trigger('change');
         });
         function bfcPercentForValue(v, tiers) {
             v = parseFloat(v) || 0;
