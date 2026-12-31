@@ -1,0 +1,82 @@
+# Set an employee's ERP profile photo from a picture on nivessa.com (/team/...).
+# mode=check only shows the user and current photo; mode=apply saves it.
+name: Set staff photo
+
+on:
+  workflow_dispatch:
+    inputs:
+      user_id:
+        description: "ERP user id"
+        required: true
+      username:
+        description: "Their username (must match the id)"
+        required: true
+      photo:
+        description: "File name under nivessa.com/team/, e.g. dayna-f.jpg"
+        required: true
+      mode:
+        description: "check or apply"
+        required: true
+        default: check
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  photo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve SSH port
+        id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - name: Set photo
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          SP_ID: ${{ github.event.inputs.user_id }}
+          SP_USER: ${{ github.event.inputs.username }}
+          SP_PHOTO: ${{ github.event.inputs.photo }}
+          SP_MODE: ${{ github.event.inputs.mode }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: SP_ID,SP_USER,SP_PHOTO,SP_MODE
+          script_stop: false
+          command_timeout: 120s
+          script: |
+            set +e
+            cd /www/playlist.nivessa.com/app
+            export SP_ID SP_USER SP_PHOTO SP_MODE
+            cat > /tmp/set-staff-photo.php <<'PHP'
+            <?php
+            $run = function () {
+                $u = \App\User::where('id', (int) getenv('SP_ID'))->where('username', getenv('SP_USER'))->first();
+                if (!$u) { return 'STOP no user with that id and username'; }
+                $old = $u->media;
+                echo 'USER ' . $u->id . ' ' . $u->first_name . ' ' . $u->last_name . ' current photo: ' . ($old ? $old->file_name : 'none') . "\n";
+                $f = getenv('SP_PHOTO');
+                if (!preg_match('/^[A-Za-z0-9_\-]+\.jpg$/', $f)) { return 'STOP bad file name'; }
+                $bytes = @file_get_contents('https://nivessa.com/team/' . $f, false, stream_context_create(['http' => ['timeout' => 15, 'header' => "User-Agent: Mozilla/5.0 (Nivessa ERP)\r\n"]]));
+                $info = $bytes ? @getimagesizefromstring($bytes) : false;
+                if (!$info || $info[2] !== IMAGETYPE_JPEG) { return 'STOP photo is not a readable JPEG'; }
+                echo 'PHOTO ' . $info[0] . 'x' . $info[1] . "\n";
+                if (getenv('SP_MODE') !== 'apply') { return 'CHECK ONLY nothing saved'; }
+                $dir = public_path('uploads/media');
+                $name = time() . '_' . mt_rand() . '_' . $f;
+                if (file_put_contents($dir . '/' . $name, $bytes) === false) { return 'STOP could not write file'; }
+                @chmod($dir . '/' . $name, 0644);
+                @chown($dir . '/' . $name, fileowner($dir));
+                \App\Media::attachMediaToModel($u, $u->business_id, $name, (object) ['uploaded_by' => $u->id]);
+                // Next page load re-reads the About Us faces.
+                $p = storage_path('app/staff-photos.json');
+                if (is_file($p)) { $j = json_decode(file_get_contents($p), true) ?: []; $j['next'] = 0; file_put_contents($p, json_encode($j)); }
+                return 'SAVED ' . \App\User::find($u->id)->media->display_url . ' | shown in ERP: ' . \App\Services\StaffPhotos::url($u->id);
+            };
+            echo $run() . "\n";
+            PHP
+            echo 'require "/tmp/set-staff-photo.php";' | php artisan tinker --no-ansi
+            rm -f /tmp/set-staff-photo.php
