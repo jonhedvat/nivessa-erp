@@ -1,9 +1,9 @@
 @extends('layouts.app')
-@section('title', 'Pay change message')
+@section('title', 'Pay Change Signatures')
 
 @section('content')
 <section class="content-header">
-    <h1>Pay change message</h1>
+    <h1>Pay Change Signatures</h1>
     <p class="text-muted">{{ $people->filter(function ($p) { return $p->acknowledged_at; })->count() }} of {{ $people->count() }} people have signed.</p>
 </section>
 <section class="content">
