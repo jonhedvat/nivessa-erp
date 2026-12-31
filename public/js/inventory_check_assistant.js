@@ -1228,7 +1228,7 @@
         return `
             <div class="ica-step-card" data-step="${card.step}">
                 <div class="ica-step-head">
-                    <span class="ica-step-badge">Step ${card.step + 1}</span>
+                    <span class="ica-step-badge">Step ${card.step}</span>
                     <h2 class="ica-step-title">${escapeHtml(card.title)}</h2>
                 </div>
                 <div class="ica-step-note">${card.note}</div>
@@ -2739,7 +2739,6 @@
     // non-destructive — "Show all" drops back to the classic full scroll,
     // and every bucket / handler keeps working untouched. Resets each Monday.
     const WIZARD_SLIDES = [
-        { key: 'search_demand',   label: 'What people asked for', sel: () => document.getElementById('ica_search_demand') },
         { key: 'fast_oos',        label: 'Fast movers',  sel: () => $root.querySelector('.ica-step-card[data-step="1"]') },
         { key: 'abc_a_restock',   label: 'A-class restock', sel: () => $root.querySelector('.ica-step-card[data-step="2"]') },
         { key: 'events_upcoming', label: 'Events',       sel: () => $root.querySelector('.ica-step-card[data-step="3"]') },
@@ -2751,6 +2750,7 @@
         { key: 'other_lists',     label: 'Other lists',  sel: () => $root.querySelector('.ica-secondary-disclosure:not(.ica-frozen-disclosure)') },
         { key: 'frozen_review',   label: "Frozen — don't reorder", sel: () => $root.querySelector('.ica-frozen-disclosure') },
         { key: 'manual_nonmusic', label: 'Other categories', sel: () => document.getElementById('ica_manual_reorder_step') },
+        { key: 'search_demand',   label: 'What people asked for', sel: () => document.getElementById('ica_search_demand') },
         { key: 'place_order',     label: 'Place order',  sel: () => document.getElementById('ica_export_strip') },
     ];
 

@@ -22,10 +22,10 @@
 </style>
 <div class="ica-step-card" id="ica_search_demand">
     <div class="ica-step-head">
-        <span class="ica-step-badge">Step 1</span>
+        <span class="ica-step-badge">Before you order</span>
         <h2 class="ica-step-title">What people asked for that we don't have</h2>
     </div>
-    <div class="ica-step-note">Searches on nivessa.com, plus searches at the register that found nothing. Tick a title to add it to your order.</div>
+    <div class="ica-step-note">Searches on nivessa.com, plus searches at the register that found nothing. Tick a title and it goes on your order list, UPC included.</div>
     <div class="icd-bar">
         <span class="icd-pills" data-icd="days">
             <button type="button" data-v="30" class="on">Last month</button>

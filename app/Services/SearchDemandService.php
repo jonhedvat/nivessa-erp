@@ -52,7 +52,7 @@ class SearchDemandService
     public function get(int $business_id, int $days, bool $fresh = false): array
     {
         $days = $days === 60 ? 60 : 30;
-        $key = 'search_demand_v4_' . $business_id . '_' . $days;
+        $key = 'search_demand_v5_' . $business_id . '_' . $days;
         if (!$fresh && ($hit = Cache::get($key))) {
             return $hit;
         }
@@ -75,7 +75,7 @@ class SearchDemandService
         };
 
         $asks = [];
-        $webError = $this->addWebsiteSearches($asks, $days);
+        [$webError, $webAsOf] = $this->addWebsiteSearches($asks, $days);
         $this->addRegisterMisses($asks, $business_id, $days);
         $lap('searches');
 
@@ -157,6 +157,7 @@ class SearchDemandService
         return [
             'days' => $days,
             'web_error' => $webError,
+            'web_as_of' => $webAsOf,
             'locations' => $locations,
             'rows' => $rows,
             'ms' => $ms,
@@ -166,22 +167,39 @@ class SearchDemandService
 
     // ── The two want-lists ────────────────────────────────────────────
 
-    /** @return string|null why the website list is missing, or null when it loaded */
-    protected function addWebsiteSearches(array &$asks, int $days): ?string
+    /**
+     * When the website doesn't answer, the last list that loaded is used.
+     *
+     * @return array [why today's list is missing or null, date of the older list used instead or null]
+     */
+    protected function addWebsiteSearches(array &$asks, int $days): array
     {
+        $lastKey = 'search_demand_web_' . $days;
         $resp = WebsiteBridge::admin('GET', '/search-log/top-queries?' . http_build_query([
             'page' => 1,
             'limit' => self::MAX_WEB_QUERIES,
             'startDate' => now()->subDays($days)->format('Y-m-d'),
         ]), null, 45);
         if (empty($resp['success']) || !isset($resp['data']) || !is_array($resp['data'])) {
-            return (string) ($resp['message'] ?? 'Could not load website searches.');
+            $error = (string) ($resp['message'] ?? 'Could not load website searches.');
+            \Log::warning('search demand: website searches did not load: ' . $error);
+            $last = Cache::get($lastKey);
+            $searches = $last['searches'] ?? [];
+            $asOf = $last['at'] ?? null;
+        } else {
+            $error = $asOf = null;
+            $searches = array_map(function ($q) {
+                return [(string) ($q['_id'] ?? ''), (int) ($q['count'] ?? 0), strtotime((string) ($q['latestSearch'] ?? '')) ?: 0];
+            }, $resp['data']);
+            Cache::put($lastKey, [
+                'at' => now()->setTimezone('America/Los_Angeles')->format('M j, g:i A'),
+                'searches' => $searches,
+            ], now()->addDays(7));
         }
-        foreach ($resp['data'] as $q) {
-            $this->addAsk($asks, (string) ($q['_id'] ?? ''), 'web', (int) ($q['count'] ?? 0),
-                strtotime((string) ($q['latestSearch'] ?? '')) ?: 0);
+        foreach ($searches as [$text, $count, $latest]) {
+            $this->addAsk($asks, $text, 'web', $count, $latest);
         }
-        return null;
+        return [$error, $asOf];
     }
 
     protected function addRegisterMisses(array &$asks, int $business_id, int $days): void

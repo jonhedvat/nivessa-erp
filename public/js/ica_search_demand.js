@@ -124,7 +124,12 @@
         if (!d) return;
         var rows = visibleRows(d);
         var html = '';
-        if (d.web_error) html += '<div class="alert alert-warning">Website searches didn\'t load, so only register searches are showing: ' + esc(d.web_error) + '</div>';
+        if (d.web_error) {
+            html += '<div class="alert alert-warning">' + (d.web_as_of
+                ? 'Today\'s website searches didn\'t load, so these are from ' + esc(d.web_as_of) + '.'
+                : 'Website searches didn\'t load, so only register searches are showing.')
+                + ' <button type="button" class="btn btn-default btn-xs" data-icd-refresh>Try again</button></div>';
+        }
         if (!rows.length) {
             html += '<div class="icd-msg">Nothing here with these filters.</div>';
         } else {

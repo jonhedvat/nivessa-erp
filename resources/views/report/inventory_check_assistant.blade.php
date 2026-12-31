@@ -382,9 +382,6 @@ HTML;
         </div>
     </div>
 
-    {{-- What people asked for: website + register searches we can't fill (Sarah 2026-12-21). --}}
-    @include('report._ica_search_demand')
-
     {{-- ── Buckets render target ─────────────────────────────────── --}}
     <div class="row">
         <div class="col-md-12" id="ica_buckets_root">
@@ -394,6 +391,10 @@ HTML;
             </div>
         </div>
     </div>
+
+    {{-- What people asked for: website + register searches we can't fill (Sarah 2026-12-21).
+         Last thing before the order goes out (Sarah 2026-12-30). --}}
+    @include('report._ica_search_demand')
 
     {{-- ── Place this order footer ────────────────────────────────── --}}
     {{-- 2026-05-27 Sarah: the sticky "1068 units · order cost $21,942"
