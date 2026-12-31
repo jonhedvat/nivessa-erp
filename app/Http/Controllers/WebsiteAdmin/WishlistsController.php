@@ -66,8 +66,9 @@ class WishlistsController extends Controller
             $byTab[self::tabOf($r)][] = $r;
         }
         $list = $byTab[$tab];
+        // Asked in store first, then newest (Sarah, 2026-12-30).
         usort($list, function ($a, $b) {
-            return (strtotime($b['createdAt'] ?? '') ?: 0) <=> (strtotime($a['createdAt'] ?? '') ?: 0);
+            return [$b['kind'] === 'store', strtotime($b['createdAt'] ?? '') ?: 0] <=> [$a['kind'] === 'store', strtotime($a['createdAt'] ?? '') ?: 0];
         });
         $page = max(1, (int) $request->input('page', 1));
         $shown = $this->withStock(array_slice($list, ($page - 1) * self::PER_PAGE, self::PER_PAGE), $request);
