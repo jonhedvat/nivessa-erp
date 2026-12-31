@@ -80,3 +80,7 @@ jobs:
             PHP
             echo 'require "/tmp/set-staff-photo.php";' | php artisan tinker --no-ansi
             rm -f /tmp/set-staff-photo.php
+            # This runs as the deploy user; keep the shared cache file writable by the web app.
+            [ -f storage/app/staff-photos.json ] && chown --reference=storage/app storage/app/staff-photos.json
+            ls -la storage/app/staff-photos.json; ls -ld storage/app public/uploads/media
+            head -c 1500 storage/app/staff-photos.json; echo
