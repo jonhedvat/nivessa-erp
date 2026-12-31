@@ -25,7 +25,7 @@ class SearchDemandService
 {
     const CACHE_MINUTES = 1560; // 26h, so the morning rebuild always lands first
     const MAX_WEB_QUERIES = 5000;
-    const MAX_LISTINGS = 8;
+    const MAX_LISTINGS = 8; // per format
 
     /** Format / filler words that say nothing about which title was wanted (as words() returns them: doubled letters once). */
     const SKIP_WORDS = ['the', 'a', 'an', 'and', 'of', 'vinyl', 'vinyls', 'record', 'records', 'lp', 'lps', 'cd', 'cds',
@@ -52,13 +52,57 @@ class SearchDemandService
     public function get(int $business_id, int $days, bool $fresh = false): array
     {
         $days = $days === 60 ? 60 : 30;
-        $key = 'search_demand_v5_' . $business_id . '_' . $days;
+        $key = 'search_demand_v6_' . $business_id . '_' . $days;
         if (!$fresh && ($hit = Cache::get($key))) {
-            return $hit;
+            return $this->markOrdered($hit, $business_id);
         }
         $data = $this->build($business_id, $days);
         // A failed website call shouldn't stick around for half an hour.
         Cache::put($key, $data, now()->addMinutes($data['web_error'] ? 2 : self::CACHE_MINUTES));
+        return $this->markOrdered($data, $business_id);
+    }
+
+    /**
+     * Put the order date on titles already ordered but not here yet, so nobody
+     * orders them twice. Done on every load: the cached list can be hours old.
+     */
+    protected function markOrdered(array $data, int $business_id): array
+    {
+        $on = [];
+        try {
+            $add = function ($code, $at) use (&$on) {
+                foreach (preg_split('/[,\s;|]+/', (string) $code) as $tok) {
+                    $u = strlen($tok) >= 10 && ctype_digit($tok) ? $this->ica->upcKey($tok) : '';
+                    if ($u !== '') $on[$u] = max($on[$u] ?? '', substr((string) $at, 0, 10));
+                }
+            };
+            // Weekly Reorder: marked as ordered in the last 3 weeks.
+            $since = now()->subDays(21)->toDateTimeString();
+            foreach (app(ReorderService::class)->loadState($business_id)['orders'] ?? [] as $o) {
+                if (($o['at'] ?? '') < $since) continue;
+                foreach ($o['lines'] ?? [] as $l) $add($l['upc'] ?? '', $o['at']);
+            }
+            // Distributor invoices in the ERP that haven't been received.
+            $lines = DB::table('purchase_lines as pl')
+                ->join('transactions as t', 't.id', '=', 'pl.transaction_id')
+                ->join('variations as v', 'v.id', '=', 'pl.variation_id')
+                ->where('t.business_id', $business_id)
+                ->where('t.type', 'purchase')
+                ->whereIn('t.status', ['ordered', 'pending'])
+                ->where('t.transaction_date', '>=', now()->subDays(45)->toDateTimeString())
+                ->select('v.sub_sku', 't.transaction_date')
+                ->get();
+            foreach ($lines as $l) $add($l->sub_sku, $l->transaction_date);
+        } catch (\Throwable $e) {
+            \Log::warning('search demand: could not read open orders: ' . $e->getMessage());
+        }
+        foreach ($data['rows'] as &$row) {
+            foreach ($row['listings'] as &$l) {
+                $u = $l['upc'] !== '' ? $this->ica->upcKey($l['upc']) : '';
+                $l['ordered'] = $u !== '' ? ($on[$u] ?? null) : null;
+            }
+            unset($l);
+        }
         return $data;
     }
 
@@ -475,7 +519,10 @@ class SearchDemandService
             return [$b['n'], $rank[$a['format']], $a['cost']] <=> [$a['n'], $rank[$b['format']], $b['cost']];
         });
         $total = count($list);
-        $list = array_slice($list, 0, self::MAX_LISTINGS);
+        $kept = [];
+        $list = array_values(array_filter($list, function ($l) use (&$kept) {
+            return ($kept[$l['format']] = ($kept[$l['format']] ?? 0) + 1) <= self::MAX_LISTINGS;
+        }));
         foreach ($list as &$l) {
             unset($l['n']);
             $l['total'] = $total;

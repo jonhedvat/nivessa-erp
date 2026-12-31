@@ -2,13 +2,18 @@
  * "What people asked for that we don't have" on Order for this Week.
  * Loads /search-demand once per period and filters in the browser. Ticked
  * titles are read by inventory_check_assistant.js through ICA_DEMAND.picks().
+ *
+ * Weekly Reorder shows it too, with window.ICD_OPTS = { store, format, page,
+ * onList(upc) }: one store and one format, and titles its own list already
+ * orders can't be ticked twice.
  */
 (function () {
     'use strict';
     var card = document.getElementById('ica_search_demand');
     if (!card) return;
     var body = document.getElementById('icd_body');
-    var PAGE = 25;
+    var OPT = window.ICD_OPTS || {};
+    var PAGE = OPT.page || 25;
     var FORMATS = { lp: 'Vinyl', cd: 'CD', cassette: 'Cassette' };
     var state = { days: '30', source: 'all', stock: 'none' };
     var data = {};      // days -> payload
@@ -31,8 +36,11 @@
     }
     function keyOf(l) { return l.upc || (l.supplier_key + '|' + l.title); }
     function sum(o) { return Object.keys(o).reduce(function (t, k) { return t + o[k]; }, 0); }
+    // Titles in the format being ordered (all of them on Order for this Week).
+    function titles(r) { return OPT.format ? r.listings.filter(function (l) { return l.format === OPT.format; }) : r.listings; }
     function hits(r) { return state.source === 'web' ? r.web : (state.source === 'pos' ? r.pos : r.web + r.pos); }
     function storeId() {
+        if (OPT.store) return String(OPT.store);
         var el = document.getElementById('ica_location_id');
         return el ? el.value : '';
     }
@@ -64,7 +72,8 @@
         var orderable = document.getElementById('icd_orderable').checked;
         var other = document.getElementById('icd_other').checked;
         return d.rows.filter(function (r) {
-            if (!hits(r) || (!r.music && !other) || (orderable && !r.listings.length)) return false;
+            if (!hits(r) || (!r.music && !other) || (orderable && !titles(r).length)) return false;
+            if (OPT.format && r.upc_format && r.upc_format !== OPT.format) return false;
             if (state.stock === 'none' || !store) return sum(r.stock) <= 0;
             return !((state.stock === 'store' ? r.stock : r.sealed)[store] > 0);
         }).sort(function (a, b) {
@@ -101,20 +110,26 @@
     }
 
     function titlesCell(r) {
-        if (!r.listings.length) return '<span class="icd-sub">No distributor lists it</span>';
+        var list = titles(r);
+        if (!list.length) return '<span class="icd-sub">No distributor lists it' + (OPT.format && r.listings.length ? ' on ' + (OPT.format === 'cd' ? 'CD' : FORMATS[OPT.format].toLowerCase()) : '') + '</span>';
         var all = expanded[r.term];
-        var html = r.listings.slice(0, all ? 99 : 3).map(function (l) {
+        var html = list.slice(0, all ? 99 : 3).map(function (l) {
             var k = keyOf(l), p = picked[k];
             var price = '$' + Number(l.cost).toFixed(2) + ' ' + esc(l.supplier);
             if (/^https?:/i.test(l.url || '')) price = '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + price + '</a>';
+            var ordered = l.ordered ? ' <b class="icd-ordered">Ordered ' + day(l.ordered) + '</b>' : '';
+            if (!p && OPT.onList && OPT.onList(l.upc)) {
+                return '<div class="icd-pick"><span class="icd-fmt">' + FORMATS[l.format] + '</span><span>' + esc(l.title) + ' <span class="icd-sub">' + esc(l.artist)
+                    + '</span> <b class="icd-ordered">Already in the order below</b>' + ordered + '</span></div>';
+            }
             return '<div class="icd-pick"><input type="checkbox" id="icd_' + esc(k) + '" data-k="' + esc(k) + '"' + (p ? ' checked' : '') + '>'
                 + '<input type="number" class="form-control" min="1" max="99" aria-label="Quantity" data-q="' + esc(k) + '" value="' + (p ? p.qty : 1) + '">'
                 + '<span class="icd-fmt">' + FORMATS[l.format] + '</span>'
-                + '<label for="icd_' + esc(k) + '" style="margin:0;font-weight:400;">' + esc(l.title) + ' <span class="icd-sub">' + esc(l.artist) + '</span></label>'
+                + '<label for="icd_' + esc(k) + '" style="margin:0;font-weight:400;">' + esc(l.title) + ' <span class="icd-sub">' + esc(l.artist) + '</span>' + ordered + '</label>'
                 + '<span class="icd-sub" style="white-space:nowrap;">' + price + '</span></div>';
         }).join('');
-        if (!all && r.listings.length > 3) {
-            html += '<button type="button" class="btn btn-link btn-xs" style="padding:0;" data-more="' + esc(r.term) + '">Show ' + (r.listings.length - 3) + ' more titles</button>';
+        if (!all && list.length > 3) {
+            html += '<button type="button" class="btn btn-link btn-xs" style="padding:0;" data-more="' + esc(r.term) + '">Show ' + (list.length - 3) + ' more titles</button>';
         }
         return html;
     }

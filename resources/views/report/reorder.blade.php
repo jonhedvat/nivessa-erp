@@ -117,7 +117,8 @@
                 <div class="box-body" style="font-size:15px; line-height:1.55;">
                     <ol class="ro-steps" style="padding-left:22px;">
                         <li><b>Pick your store and Sealed vinyl or Sealed CDs</b> at the top.</li>
-                        <li><b>Go through the list below.</b> These are the records to reorder, in bin order. Counting is optional: if a bin looks wrong, type what's there in <b>Counted</b> and the order fixes itself. If you skip it, we just order back what sold.</li>
+                        <li><b>Check what people asked for that we don't have</b>, right below. Tick the ones worth getting.</li>
+                        <li><b>Go through the reorder list under it.</b> These are the records to reorder, in bin order. Counting is optional: if a bin looks wrong, type what's there in <b>Counted</b> and the order fixes itself. If you skip it, we just order back what sold.</li>
                         <li><b>At the bottom, copy each distributor's list into its site.</b> Don't check out, Jon reviews and buys. The ERP records the order by itself.</li>
                     </ol>
                     <p class="ro-muted" style="margin:8px 0 0;">Something look wrong? Tell Sarah.</p>
@@ -125,6 +126,11 @@
             </div>
         </div>
     </div>
+
+    {{-- Website + register searches we can't fill, in this page's format (Sarah 2026-12-30). --}}
+    @if(empty($section))
+        @include('report._ica_search_demand', ['icdReorder' => true])
+    @endif
 
     <div class="box box-solid">
         <div class="box-body">
@@ -419,6 +425,17 @@
         render();
     });
 
+    // Titles ticked under "What people asked for".
+    function short(u) { return String(u || '').replace(/\D+/g, '').replace(/^0+/, ''); }
+    var rowByUpc = {};
+    rows.forEach(function (tr) { var u = short(tr.dataset.upc); if (u) rowByUpc[u] = tr; });
+    function inTable(upc) { var tr = rowByUpc[short(upc)]; return !!tr && orderOf(tr) > 0; }
+    function asked() {
+        return (window.ICA_DEMAND ? window.ICA_DEMAND.picks() : []).filter(function (p) { return !inTable(p.upc); });
+    }
+    window.ICD_OPTS = { store: Q.location_id, format: { cd: 'cd', cassette: 'cassette' }[Q.format] || 'lp', page: 10, onList: inTable };
+    document.addEventListener('ica:demand-picks', function () { totals(); });
+
     // Full redraw (filter, sort, genre headers): only when those change.
     function render() {
         var genre = document.getElementById('ro-genre').value;
@@ -474,6 +491,14 @@
                     L.cost += q * (+d.cost || 0);
                 } else noUpc++;
             }
+        });
+        asked().forEach(function (p) {
+            titles++; copies += p.qty; cost += p.qty * (+p.cost || 0);
+            if (!p.upc) { noUpc++; return; }
+            var L = lists[p.supplier] = lists[p.supplier] || { lines: [], copies: 0, cost: 0 };
+            L.lines.push(p.upc + ' ' + p.qty);
+            L.copies += p.qty;
+            L.cost += p.qty * (+p.cost || 0);
         });
         Object.keys(counts).forEach(function (k) {
             var el = document.querySelector('[data-count="' + k + '"]');
@@ -590,6 +615,9 @@
             var q = orderOf(tr);
             if (q > 0) lines.push({ product_id: tr.dataset.pid, upc: tr.dataset.upc, title: tr.dataset.title, qty: q, supplier: tr.dataset.supplier });
         });
+        asked().forEach(function (p) {
+            lines.push({ product_id: '', upc: p.upc, title: (p.artist ? p.artist + ' - ' : '') + p.title, qty: p.qty, supplier: p.supplier });
+        });
         if (!lines.length) { toastr.warning('Nothing to order.'); return; }
         var btn = this;
         if (!btn.dataset.armed) {
@@ -626,4 +654,8 @@
     render();
 })();
 </script>
+@if(empty($section))
+<script>window.ICA_DEMAND_URL = "{{ action('InventoryCheckController@searchDemand') }}";</script>
+<script src="{{ asset('js/ica_search_demand.js?v=' . $asset_v) }}"></script>
+@endif
 @endsection

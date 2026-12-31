@@ -16,16 +16,19 @@
 .icd-pick input[type=checkbox] { margin: 0; flex: none; }
 .icd-pick input[type=number] { width: 52px; height: 26px; padding: 2px 6px; flex: none; }
 .icd-fmt { flex: none; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: #F7F1E3; color: #5A4410; }
+.icd-ordered { color: #2e7d32; font-size: 12px; white-space: nowrap; }
 .icd-msg { padding: 24px 0; text-align: center; color: #6f6457; }
 .icd-note { margin: 8px 0 0; font-size: 12px; color: #6f6457; }
+.icd-box { padding: 14px 15px; }
+.icd-box .ica-step-title { font-size: 20px; margin: 0 0 4px; }
 @media print { #ica_search_demand { display: none; } }
 </style>
-<div class="ica-step-card" id="ica_search_demand">
+<div class="{{ empty($icdReorder) ? 'ica-step-card' : 'box box-solid icd-box' }}" id="ica_search_demand">
     <div class="ica-step-head">
-        <span class="ica-step-badge">Before you order</span>
+        @if(empty($icdReorder))<span class="ica-step-badge">Before you order</span>@endif
         <h2 class="ica-step-title">What people asked for that we don't have</h2>
     </div>
-    <div class="ica-step-note">Searches on nivessa.com, plus searches at the register that found nothing. Tick a title and it goes on your order list, UPC included.</div>
+    <div class="ica-step-note">Searches on nivessa.com, plus searches at the register that found nothing. {{ empty($icdReorder) ? 'Tick a title and it goes on your order list, UPC included.' : 'Tick a title and it goes into the order lists at the bottom, UPC included.' }}</div>
     <div class="icd-bar">
         <span class="icd-pills" data-icd="days">
             <button type="button" data-v="30" class="on">Last month</button>
@@ -41,7 +44,7 @@
             <button type="button" data-v="store">None at this store</button>
             <button type="button" data-v="sealed">No sealed at this store</button>
         </span>
-        <label style="margin:0; font-weight:400;"><input type="checkbox" id="icd_orderable"> Only what a distributor has</label>
+        <label style="margin:0; font-weight:400;"><input type="checkbox" id="icd_orderable" @if(!empty($icdReorder)) checked @endif> Only what a distributor has</label>
         <label style="margin:0; font-weight:400;"><input type="checkbox" id="icd_other"> Include non-music</label>
     </div>
     <div id="icd_body"><div class="icd-msg"><i class="fa fa-spinner fa-spin"></i> Checking searches against stock and distributors…</div></div>
