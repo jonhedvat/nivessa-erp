@@ -33,11 +33,11 @@ jobs:
             cat > /tmp/merge-walkin.php <<'PHP'
             <?php
             require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            $keep = 1; $dups = [28 => 'Walkin Customer', 37 => 'Walk-In', 316 => 'Walk-In', 317 => 'Walk-In'];
+            $keep = 1; $dups = [7 => 'Customer', 20 => 'Customer', 22 => 'GEORGE WALKIN'];
             $k = DB::table('contacts')->where('business_id', 1)->whereNull('deleted_at')->find($keep);
             if (!$k || !$k->is_default || $k->type !== 'both') { echo "RES REFUSED: #1 is not the default walk-in\n"; exit(1); }
             $sum = function ($ids) { $r = DB::table('transactions')->whereIn('contact_id', $ids)->where('type', 'like', 'purchase%')->selectRaw('COUNT(*) n, COALESCE(SUM(final_total),0) t')->first(); return "$r->n purchases, total $r->t"; };
-            $list = function () { foreach (DB::table('contacts')->where('business_id', 1)->whereNull('deleted_at')->where('contact_status', 'active')->where(function ($q) { $q->where('name', 'like', '%walk%in%'); })->orderBy('id')->get(['id', 'name', 'type']) as $r) echo "RES   shows: #$r->id " . preg_replace('/\d{3,}/', '###', $r->name) . " ($r->type)\n"; };
+            $list = function () { foreach (DB::table('contacts')->where('business_id', 1)->whereNull('deleted_at')->where('contact_status', 'active')->where(function ($q) { $q->where('name', 'like', '%walk%in%')->orWhere('name', 'Customer'); })->orderBy('id')->get(['id', 'name', 'type']) as $r) echo "RES   shows: #$r->id " . preg_replace('/\d{3,}/', '###', $r->name) . " ($r->type)\n"; };
             foreach ($dups as $id => $name) {
               $r = DB::table('contacts')->where('business_id', 1)->whereNull('deleted_at')->find($id);
               if (!$r || $r->name !== $name || $r->is_default || (float) $r->balance != 0 || (int) $r->loyalty_points !== 0) { echo "RES REFUSED: #$id changed or already merged\n"; $list(); exit(1); }
@@ -47,14 +47,14 @@ jobs:
             $tables = $call('refTables');
             if (!in_array('transactions', $tables, true)) { echo "RES REFUSED: no transactions table\n"; exit(1); }
             $all = array_merge([$keep], array_keys($dups));
-            echo "RES before, all 5 together: " . $sum($all) . "; on #1 only: " . $sum([$keep]) . "\n"; $list();
+            echo "RES before, all together: " . $sum($all) . "; on #1 only: " . $sum([$keep]) . "\n"; $list();
             if (getenv('APPLY') !== 'yes') { echo "RES check only, nothing written\n"; exit(0); }
             $entry = $call('mergeInto', $keep, array_keys($dups), $tables, 'duplicate walk-in');
             $file = $call('saveLog', ['at' => date('c'), 'by' => 0, 'merges' => [$entry]]);
             $p = storage_path('app/customer-merges/' . $file);
             echo "RES undo file $file " . (is_file($p) ? filesize($p) . ' bytes' : 'MISSING ' . json_encode($entry)) . "\n";
             foreach ($entry['dups'] as $d) echo "RES moved #{$d['id']}: " . json_encode(array_map('count', $d['moved'])) . "\n";
-            echo "RES after, all 5 together: " . $sum($all) . "; on #1 only: " . $sum([$keep]) . "\n"; $list();
+            echo "RES after, all together: " . $sum($all) . "; on #1 only: " . $sum([$keep]) . "\n"; $list();
             foreach ($tables as $t) if ($n = DB::table($t)->whereIn('contact_id', array_keys($dups))->count()) echo "RES LEFT BEHIND $t $n\n";
             $w = DB::table('contacts')->find($keep); echo "RES #1 now: $w->name, credit $w->balance, points $w->loyalty_points, default $w->is_default\n";
             PHP
