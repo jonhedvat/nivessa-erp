@@ -7,7 +7,10 @@
   $H = \App\Http\Controllers\WebsiteAdmin\WishlistsController::class;
   $tabs = ['waiting' => 'Waiting', 'here' => 'We have it', 'emailed' => 'Emailed, sold since', 'closed' => 'Closed'];
   $sources = ['request' => 'Asked online', 'heart' => 'Hearted online', 'store' => 'Asked in store'];
-  $keep = array_filter(['from' => $from, 'q' => $q]);
+  $keep = array_filter(['from' => $from, 'q' => $q, 'artist' => $artist]);
+  $many = function ($a) {
+      return $a['requests'] . ' requests from ' . $a['customers'] . ($a['customers'] === 1 ? ' customer' : ' customers');
+  };
 @endphp
 <div class="ev-wrap ev-wrap-wide">
   <div class="ev-head">
@@ -28,8 +31,22 @@
     @endforeach
   </div>
 
+  @if($artist !== '')
+    <p>Showing <b>{{ $artists[$artist]['name'] ?? $artist }}</b> only. <a href="{{ route('wa.wishlists', array_filter(['tab' => $tab, 'from' => $from, 'q' => $q])) }}">Show every artist</a></p>
+  @elseif(count($artists))
+    <details style="margin-bottom:14px;">
+      <summary style="cursor:pointer; font-weight:600;">Artists with more than one request ({{ number_format(count($artists)) }})</summary>
+      <div style="columns:260px; margin-top:8px; max-height:320px; overflow:auto;">
+        @foreach($artists as $key => $a)
+          <div style="break-inside:avoid; padding:2px 0;"><a href="{{ route('wa.wishlists', ['tab' => $tab, 'artist' => $key]) }}">{{ $a['name'] }}</a> <span class="wc-muted">{{ $many($a) }}</span></div>
+        @endforeach
+      </div>
+    </details>
+  @endif
+
   <form method="GET" action="{{ route('wa.wishlists') }}" class="wc-filters">
     <input type="hidden" name="tab" value="{{ $tab }}">
+    @if($artist !== '')<input type="hidden" name="artist" value="{{ $artist }}">@endif
     <div class="wc-field" style="flex:1; min-width:220px;"><label for="wl-q">Search</label><input id="wl-q" type="text" name="q" value="{{ $q }}" placeholder="Customer, artist or title"></div>
     <div class="wc-field" style="min-width:170px;"><label for="wl-from">From</label>
       <select id="wl-from" name="from">
@@ -49,13 +66,17 @@
     @else
     <div class="wc-scroll">
       <table class="wc-tbl">
-        <thead><tr><th>Wants</th><th>Format</th><th>Customer</th><th>From</th><th>Asked</th><th>In stock</th><th></th></tr></thead>
+        <thead><tr><th>Wants</th><th>Format</th><th>Customer</th><th>From</th><th>Asked</th><th>Do we have it?</th><th></th></tr></thead>
         <tbody>
         @foreach($rows as $r)
           <tr>
             <td>
               <div style="font-weight:600;">{{ $H::label($r) }}</div>
               @if(!empty($r['notes']))<div class="wc-muted">{{ $r['notes'] }}</div>@endif
+              @php $ak = \App\Services\WantStock::artistKey($r['artist'] ?? ''); @endphp
+              @if($artist === '' && isset($artists[$ak]))
+                <div><a href="{{ route('wa.wishlists', ['tab' => $tab, 'artist' => $ak]) }}">{{ $artists[$ak]['name'] }}: {{ $many($artists[$ak]) }}</a></div>
+              @endif
             </td>
             <td>{{ ($r['format'] ?? '') !== '' ? $r['format'] : 'Any' }}</td>
             <td>
@@ -74,14 +95,29 @@
               @if(!empty($r['notifiedAt']))<div class="wc-muted">Emailed {{ $H::fmtDate($r['notifiedAt']) }}</div>@endif
             </td>
             <td>
-              @if(!empty($r['match']))
-                <span class="wc-pill {{ !empty($r['match']['preorder']) ? 'blue' : 'green' }}">{{ !empty($r['match']['preorder']) ? 'Preorder' : 'In stock' }}</span>
-                <div><a href="{{ $site . $r['match']['path'] }}" target="_blank" rel="noopener">{{ $r['match']['name'] }}</a>, ${{ number_format((float) ($r['match']['price'] ?? 0), 2) }}</div>
-              @elseif($r['status'] === 'unsubscribed')
-                Stopped emails
+              @php
+                $have = $r['have'];
+                $match = $r['match'] ?? null;
+                $preorder = !empty($match['preorder']);
+                // The website can know a copy the word match misses (posters, shirts).
+                $qty = $have['total'] > 0 ? $have['total'] : ($match && !$preorder ? (float) ($match['qty'] ?? 0) : 0);
+              @endphp
+              @if($qty > 0)
+                <span class="wc-pill green">Yes, {{ number_format($qty) }}</span>
+                @foreach($have['stores'] as $store => $n)
+                  <div style="white-space:nowrap;">{{ $store }}: {{ number_format($n) }}</div>
+                @endforeach
+              @elseif($preorder)
+                <span class="wc-pill blue">Preorder</span>
               @else
                 No
               @endif
+              @if($match)
+                <div><a href="{{ $site . $match['path'] }}" target="_blank" rel="noopener">{{ $match['name'] }}</a>, ${{ number_format((float) ($match['price'] ?? 0), 2) }}</div>
+              @elseif($have['names'])
+                <div class="wc-muted">{{ $have['names'][0] }}@if(count($have['names']) > 1) and {{ count($have['names']) - 1 }} more @endif</div>
+              @endif
+              @if($r['status'] === 'unsubscribed')<div class="wc-muted">Stopped emails</div>@endif
             </td>
             <td>
               @if($r['kind'] === 'request' && $r['status'] !== 'unsubscribed')

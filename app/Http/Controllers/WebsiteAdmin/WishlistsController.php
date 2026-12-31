@@ -5,6 +5,7 @@ namespace App\Http\Controllers\WebsiteAdmin;
 use App\Contact;
 use App\CustomerWant;
 use App\Http\Controllers\Controller;
+use App\Services\WantStock;
 use App\Services\WebsiteBridge;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -32,7 +33,13 @@ class WishlistsController extends Controller
         $resp = WebsiteBridge::erp('GET', '/wishlists', null, 30);
         $rows = array_merge(!empty($resp['success']) ? ($resp['rows'] ?? []) : [], $this->inStoreRows($request));
 
-        $rows = array_filter($rows, function ($r) use ($from, $q) {
+        $artists = self::artistDemand($rows);
+        $artist = (string) $request->input('artist', '');
+
+        $rows = array_filter($rows, function ($r) use ($from, $q, $artist) {
+            if ($artist !== '' && WantStock::artistKey($r['artist'] ?? '') !== $artist) {
+                return false;
+            }
             if ($from === 'store' && $r['kind'] !== 'store') {
                 return false;
             }
@@ -63,9 +70,10 @@ class WishlistsController extends Controller
             return (strtotime($b['createdAt'] ?? '') ?: 0) <=> (strtotime($a['createdAt'] ?? '') ?: 0);
         });
         $page = max(1, (int) $request->input('page', 1));
+        $shown = $this->withStock(array_slice($list, ($page - 1) * self::PER_PAGE, self::PER_PAGE), $request);
         $pager = new LengthAwarePaginator(
-            array_slice($list, ($page - 1) * self::PER_PAGE, self::PER_PAGE), count($list), self::PER_PAGE, $page,
-            ['path' => url('/wishlists'), 'query' => array_filter(['tab' => $tab, 'from' => $from, 'q' => $q])]
+            $shown, count($list), self::PER_PAGE, $page,
+            ['path' => url('/wishlists'), 'query' => array_filter(['tab' => $tab, 'from' => $from, 'q' => $q, 'artist' => $artist])]
         );
 
         return view('website_admin.content.wishlists', [
@@ -74,9 +82,58 @@ class WishlistsController extends Controller
             'tab' => $tab,
             'from' => $from,
             'q' => $q,
+            'artist' => $artist,
+            'artists' => $artists,
             'site' => rtrim((string) ($resp['site'] ?? 'https://nivessa.com'), '/'),
             'bridgeError' => empty($resp['success']) ? ($resp['message'] ?? 'Could not load website wishlists.') : null,
         ]);
+    }
+
+    /**
+     * Artists with 2+ requests not closed yet, most customers first (Sarah, 2026-12-30).
+     * [artistKey => ['name' =>, 'requests' =>, 'customers' =>]]
+     */
+    protected static function artistDemand(array $rows): array
+    {
+        $by = [];
+        foreach ($rows as $r) {
+            $key = WantStock::artistKey($r['artist'] ?? '');
+            if ($key === '' || self::tabOf($r) === 'closed') {
+                continue;
+            }
+            $who = mb_strtolower(trim((string) ($r['email'] ?? ''))) ?: 'c' . ($r['contactId'] ?? $r['customerId'] ?? $r['id']);
+            $by[$key]['name'] = $by[$key]['name'] ?? trim((string) $r['artist']);
+            $by[$key]['requests'] = ($by[$key]['requests'] ?? 0) + 1;
+            $by[$key]['who'][$who] = true;
+        }
+        $out = [];
+        foreach ($by as $key => $a) {
+            if ($a['requests'] > 1) {
+                $out[$key] = ['name' => $a['name'], 'requests' => $a['requests'], 'customers' => count($a['who'])];
+            }
+        }
+        uasort($out, function ($a, $b) {
+            return [$b['customers'], $b['requests'], $a['name']] <=> [$a['customers'], $a['requests'], $b['name']];
+        });
+        return $out;
+    }
+
+    /** Adds 'have' = live units, in total and per store, to the rows on this page. */
+    protected function withStock(array $rows, Request $request): array
+    {
+        $stock = WantStock::forWants(
+            (int) $request->session()->get('user.business_id'),
+            array_map(function ($r) {
+                return ['artist' => $r['artist'] ?? '', 'title' => $r['title'] ?? '', 'format' => self::websiteFormat((string) ($r['format'] ?? ''))];
+            }, $rows),
+            function ($category) {
+                return self::websiteFormat($category);
+            }
+        );
+        foreach ($rows as $i => $r) {
+            $rows[$i]['have'] = $stock[$i];
+        }
+        return $rows;
     }
 
     /** Website wishlist for the customer pulled up at the register, matched by email. */
