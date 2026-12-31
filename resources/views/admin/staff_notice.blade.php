@@ -4,7 +4,7 @@
 @section('content')
 <section class="content-header">
     <h1>Pay change message</h1>
-    <p class="text-muted">{{ $people->whereNotNull('acknowledged_at')->count() }} of {{ $people->count() }} people have signed.</p>
+    <p class="text-muted">{{ $people->filter(function ($p) { return $p->acknowledged_at; })->count() }} of {{ $people->count() }} people have signed.</p>
 </section>
 <section class="content">
     <div class="box"><div class="box-body table-responsive">
