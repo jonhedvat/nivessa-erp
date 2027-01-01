@@ -99,35 +99,36 @@ jobs:
                 foreach (['A' => 'e', 'B' => 'm', 'C' => 'a'] as $jar => $sfx) { ok("login $sfx", strpos(at(login($jar, $tag . $sfx, $pw)), '/login') === false); }
                 $any = '/training';
 
-                $r = go('A', 'GET', '/spot-checks'); $h = $r->getContent(); $te = tok($h);
+                $r = go('A', 'GET', '/section-standards'); $h = $r->getContent(); $te = tok($h);
                 ok('employee gets own page', $r->getStatusCode() === 200 && strpos($h, 'My Section Standards') !== false && strpos($h, 'Not checked yet') !== false, at($r));
-                ok('employee menu link, no alert yet', strpos($h, '/spot-checks"') !== false && strpos($h, 'js-spot-new">') === false);
-                ok('employee cannot open grading', go('A', 'GET', '/spot-checks/grade?person=' . $emp)->getStatusCode() === 403);
+                ok('employee menu link, no alert yet', strpos($h, '/section-standards"') !== false && strpos($h, 'js-spot-new">') === false);
+                $r = go('A', 'GET', '/spot-checks/mine?x=1'); ok('old link forwards', $r->getStatusCode() === 302 && substr($r->headers->get('Location'), -27) === '/section-standards/mine?x=1', (string) $r->headers->get('Location'));
+                ok('employee cannot open grading', go('A', 'GET', '/section-standards/grade?person=' . $emp)->getStatusCode() === 403);
                 $good = ['cleanliness' => 9, 'alphabetization' => 7, 'tabs' => 4, 'browse' => 10, 'barcoded' => '1', 'fullness' => 'lack', 'note_tabs' => 'Need a tab for <b>Q</b>', 'comment' => 'Nice work', 'section' => 'sec_a', 'store' => 'hollywood'];
-                ok('employee cannot save a grade', go('A', 'POST', '/spot-checks', $good + ['_token' => $te], true)->getStatusCode() === 403);
+                ok('employee cannot save a grade', go('A', 'POST', '/section-standards', $good + ['_token' => $te], true)->getStatusCode() === 403);
 
-                $r = go('B', 'GET', '/spot-checks?store=pico'); $h = $r->getContent(); $tm = tok($h);
+                $r = go('B', 'GET', '/section-standards?store=pico'); $h = $r->getContent(); $tm = tok($h);
                 ok('manager overview, own store only', $r->getStatusCode() === 200 && strpos($h, 'Used Rock T') !== false && strpos($h, 'Pico Jazz T') === false, at($r));
                 ok('manager menu says 2 due', strpos($h, '2 due</span>') !== false);
-                $r = go('B', 'GET', '/spot-checks/grade?person=' . $emp); $h = $r->getContent();
+                $r = go('B', 'GET', '/section-standards/grade?person=' . $emp); $h = $r->getContent();
                 ok('by person lists both sections', $r->getStatusCode() === 200 && substr_count($h, 'class="card js-sec"') === 2, at($r));
-                $h = go('B', 'GET', '/spot-checks/grade?section=sec_b')->getContent(); ok('by section lists one', substr_count($h, 'class="card js-sec"') === 1);
+                $h = go('B', 'GET', '/section-standards/grade?section=sec_b')->getContent(); ok('by section lists one', substr_count($h, 'class="card js-sec"') === 1);
                 $bad = $good; unset($bad['tabs']); $bad['cleanliness'] = 11;
-                $r = go('B', 'POST', '/spot-checks', $bad + ['_token' => $tm], true); ok('unfinished grade refused', $r->getStatusCode() === 422 && strpos($r->getContent(), 'Cleanliness') !== false, $r->getContent());
-                ok('other store refused', go('B', 'POST', '/spot-checks', ['section' => 'sec_p', 'store' => 'pico'] + $good + ['_token' => $tm], true)->getStatusCode() === 404);
-                $r = go('B', 'POST', '/spot-checks/requirements', ['section' => 'sec_a', 'requirements' => 'Tab for every letter', '_token' => $tm], true); ok('requirements saved', $r->getStatusCode() === 200, $r->getContent());
-                $r = go('B', 'POST', '/spot-checks', $good + ['_token' => $tm], true); $d = json_decode($r->getContent(), true); ok('grade saved, person named', !empty($d['success']) && $d['told'] === ['Emp Spottest'], $r->getContent());
+                $r = go('B', 'POST', '/section-standards', $bad + ['_token' => $tm], true); ok('unfinished grade refused', $r->getStatusCode() === 422 && strpos($r->getContent(), 'Cleanliness') !== false, $r->getContent());
+                ok('other store refused', go('B', 'POST', '/section-standards', ['section' => 'sec_p', 'store' => 'pico'] + $good + ['_token' => $tm], true)->getStatusCode() === 404);
+                $r = go('B', 'POST', '/section-standards/requirements', ['section' => 'sec_a', 'requirements' => 'Tab for every letter', '_token' => $tm], true); ok('requirements saved', $r->getStatusCode() === 200, $r->getContent());
+                $r = go('B', 'POST', '/section-standards', $good + ['_token' => $tm], true); $d = json_decode($r->getContent(), true); ok('grade saved, person named', !empty($d['success']) && $d['told'] === ['Emp Spottest'], $r->getContent());
                 $id = $d['id'] ?? 0;
-                $h = go('B', 'GET', '/spot-checks')->getContent(); ok('now 1 due, next date shown', strpos($h, '1 due</span>') !== false && strpos($h, 'Next ' . date('M j', strtotime('+14 days'))) !== false && strpos($h, 'not opened yet') !== false);
+                $h = go('B', 'GET', '/section-standards')->getContent(); ok('now 1 due, next date shown', strpos($h, '1 due</span>') !== false && strpos($h, 'Next ' . date('M j', strtotime('+14 days'))) !== false && strpos($h, 'not opened yet') !== false);
 
-                $h = go('A', 'GET', $any)->getContent(); ok('employee alert on other pages', strpos($h, 'js-spot-new">1 new') !== false && strpos($h, '/spot-checks/mine"') !== false);
-                $h = go('A', 'GET', '/spot-checks/mine')->getContent();
+                $h = go('A', 'GET', $any)->getContent(); ok('employee alert on other pages', strpos($h, 'js-spot-new">1 new') !== false && strpos($h, '/section-standards/mine"') !== false);
+                $h = go('A', 'GET', '/section-standards/mine')->getContent();
                 ok('employee sees grades', strpos($h, '7.5/10') !== false && strpos($h, '4/10') !== false && strpos($h, 'Lack of product') !== false && strpos($h, 'Nice work') !== false && strpos($h, 'Tab for every letter') !== false);
                 ok('comment text is escaped', strpos($h, 'Need a tab for &lt;b&gt;Q&lt;/b&gt;') !== false);
                 ok('alert gone after reading', strpos(go('A', 'GET', $any)->getContent(), 'js-spot-new">') === false);
-                ok('manager sees it was read', strpos(go('B', 'GET', '/spot-checks')->getContent(), 'saw it') !== false);
+                ok('manager sees it was read', strpos(go('B', 'GET', '/section-standards')->getContent(), 'saw it') !== false);
 
-                $r = go('B', 'POST', '/spot-checks', ['tabs' => 8, 'id' => $id] + $good + ['_token' => $tm], true);
+                $r = go('B', 'POST', '/section-standards', ['tabs' => 8, 'id' => $id] + $good + ['_token' => $tm], true);
                 ok('change updates same check and alerts again', DB::table('spot_checks')->where('section_id', 'sec_a')->count() === 1 && (int) DB::table('spot_checks')->where('id', $id)->value('tabs') === 8 && strpos(go('A', 'GET', $any)->getContent(), '1 new') !== false);
 
                 $r = go('B', 'POST', '/manager-dashboard/sections', ['id' => 'sec_a', 'name' => 'Used Rock T2', 'rules' => [(string) $cat], 'employee_ids' => [$emp], '_token' => $tm]);
@@ -135,11 +136,11 @@ jobs:
 
                 DB::table('spot_checks')->where('id', $id)->update(['created_at' => now()->subDays(13)->toDateTimeString()]); ok('not due at 13 days', App\Utils\SpotChecks::dueCount(1, 'hollywood') === 1);
                 DB::table('spot_checks')->where('id', $id)->update(['created_at' => now()->subDays(14)->toDateTimeString()]); ok('due at 14 days', App\Utils\SpotChecks::dueCount(1, 'hollywood') === 2);
-                ok('manager cannot change schedule', go('B', 'POST', '/spot-checks/schedule', ['weeks' => 3, '_token' => $tm])->getStatusCode() === 403);
-                $r = go('C', 'GET', '/spot-checks?store=pico'); $h = $r->getContent(); $ta = tok($h); ok('admin sees Pico and schedule', $r->getStatusCode() === 200 && strpos($h, 'Pico Jazz T') !== false && strpos($h, 'name="weeks"') !== false, at($r));
-                go('C', 'POST', '/spot-checks/schedule', ['weeks' => 3, 'store' => 'pico', '_token' => $ta]); ok('admin changes schedule', App\Utils\SpotChecks::weeks() === 3 && App\Utils\SpotChecks::dueCount(1, 'hollywood') === 1);
-                go('B', 'POST', '/spot-checks/' . $id . '/delete', ['_token' => $tm]);
-                ok('removed check is gone for employee', strpos(go('A', 'GET', '/spot-checks/mine')->getContent(), 'Nice work') === false && App\Utils\SpotChecks::unseenCount(1, $emp) === 0);
+                ok('manager cannot change schedule', go('B', 'POST', '/section-standards/schedule', ['weeks' => 3, '_token' => $tm])->getStatusCode() === 403);
+                $r = go('C', 'GET', '/section-standards?store=pico'); $h = $r->getContent(); $ta = tok($h); ok('admin sees Pico and schedule', $r->getStatusCode() === 200 && strpos($h, 'Pico Jazz T') !== false && strpos($h, 'name="weeks"') !== false, at($r));
+                go('C', 'POST', '/section-standards/schedule', ['weeks' => 3, 'store' => 'pico', '_token' => $ta]); ok('admin changes schedule', App\Utils\SpotChecks::weeks() === 3 && App\Utils\SpotChecks::dueCount(1, 'hollywood') === 1);
+                go('B', 'POST', '/section-standards/' . $id . '/delete', ['_token' => $tm]);
+                ok('removed check is gone for employee', strpos(go('A', 'GET', '/section-standards/mine')->getContent(), 'Nice work') === false && App\Utils\SpotChecks::unseenCount(1, $emp) === 0);
                 foreach (['index', 'grade', 'mine', 'result'] as $v) { $f = storage_path('b.php'); file_put_contents($f, app('blade.compiler')->compileString(file_get_contents(resource_path("views/spot_checks/$v.blade.php")))); $o = []; exec('php -l ' . escapeshellarg($f) . ' 2>&1', $o, $rc); ok("compiles: $v", $rc === 0, $rc ? implode(' ', $o) : ''); }
             } catch (\Throwable $e) { ok('no crash', false, $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine()); }
             while (DB::transactionLevel() > 0) { DB::rollBack(); }
