@@ -2115,6 +2115,15 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/manager-dashboard/sections', 'StoreManagerDashboardController@saveSection')->name('manager-dashboard.sections.save');
     Route::post('/manager-dashboard/sections/delete', 'StoreManagerDashboardController@deleteSection')->name('manager-dashboard.sections.delete');
 
+    // Spot Checks: managers grade store sections, staff see their results.
+    Route::get('/spot-checks', 'SpotCheckController@index');
+    Route::get('/spot-checks/mine', 'SpotCheckController@mine');
+    Route::get('/spot-checks/grade', 'SpotCheckController@grade');
+    Route::post('/spot-checks', 'SpotCheckController@store');
+    Route::post('/spot-checks/requirements', 'SpotCheckController@requirements');
+    Route::post('/spot-checks/schedule', 'SpotCheckController@schedule');
+    Route::post('/spot-checks/{id}/delete', 'SpotCheckController@destroy')->where('id', '[0-9]+');
+
     // EOS: V/TO, Accountability Chart, Rocks, Scorecard, Issues, To-dos and
     // the weekly L10 for the leadership team. JSON sidecar storage/app/eos.json.
     Route::get('/eos', 'EosController@index')->name('eos.index');

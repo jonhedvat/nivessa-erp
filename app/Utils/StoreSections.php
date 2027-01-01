@@ -98,6 +98,9 @@ class StoreSections
             'updated_at' => date('Y-m-d H:i:s'),
             'updated_by' => $by,
         ];
+        if ($row !== null && isset($items[$row]['requirements'])) {
+            $data['requirements'] = $items[$row]['requirements'];
+        }
         if ($row === null) {
             $items[] = $data;
         } else {
@@ -105,6 +108,18 @@ class StoreSections
         }
         self::saveAll($items);
         return $data;
+    }
+
+    /** What a good section looks like, shown on Spot Checks to the manager and the people on it. */
+    public static function setRequirements($businessId, $id, $text)
+    {
+        $items = self::all();
+        foreach ($items as $i => $s) {
+            if (($s['id'] ?? '') === $id && (int) ($s['business_id'] ?? 0) === (int) $businessId) {
+                $items[$i]['requirements'] = $text;
+            }
+        }
+        self::saveAll($items);
     }
 
     public static function delete($businessId, $id)
