@@ -6,6 +6,10 @@
 @php
     $due = count(array_filter($sections, function ($s) { return $s['due']; }));
     $every = $weeks === 1 ? 'every week' : 'every ' . $weeks . ' weeks';
+    $open = array_values(array_filter($sections, function ($s) { return !$s['people']; }));
+    $assignUrl = function ($id = null) use ($store) {
+        return url('/manager-dashboard') . '?' . http_build_query(array_filter(['store' => $store, 'section' => $id])) . '#md-sections';
+    };
     $gradeUrl = function ($key, $val) use ($store) {
         return url('/section-standards/grade') . '?' . http_build_query(['store' => $store, $key => $val]);
     };
@@ -20,6 +24,7 @@
                 <a class="btn2 {{ $k === $store ? 'on' : '' }}" href="{{ url('/section-standards') }}?store={{ $k }}">{{ $label }}</a>
             @endforeach
         @endif
+        <a class="btn2" href="{{ $assignUrl() }}">Assign people to sections</a>
         <a class="btn2" href="{{ url('/section-standards/mine') }}">My own results</a>
         @if($canSchedule)
             <form method="POST" action="{{ url('/section-standards/schedule') }}" style="margin-left:auto;">
@@ -35,6 +40,17 @@
             </form>
         @endif
     </div>
+
+    @if($open)
+        <div class="card" id="sc-open" style="background:#FFF9DB;border-color:#E8CF68;">
+            <strong>{{ count($open) === 1 ? '1 section has' : count($open) . ' sections have' }} nobody assigned.</strong> Pick one to put someone on it:
+            <div class="bar" style="margin:10px 0 0;">
+                @foreach($open as $s)
+                    <a class="btn2" href="{{ $assignUrl($s['id']) }}">{{ $s['name'] }}</a>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     @if(!$sections)
         <div class="card">There are no sections for {{ $stores[$store] }} yet. <a href="{{ url('/manager-dashboard') }}?store={{ $store }}#md-sections">Add sections and put people on them</a>, then come back here to grade them.</div>

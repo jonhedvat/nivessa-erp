@@ -368,6 +368,13 @@
                 this.style.display = 'none';
                 document.getElementById('sec-delete').style.display = 'none';
             });
+            // Section Standards links here with ?section=<id>: open that one to assign people.
+            var want = new URLSearchParams(location.search).get('section');
+            if (want) {
+                document.querySelectorAll('.js-sec-edit').forEach(function (b) {
+                    if (JSON.parse(b.getAttribute('data-sec')).id === want) { b.click(); }
+                });
+            }
         }
         if (document.readyState === 'complete') { init(); } else { window.addEventListener('load', init); }
     })();
