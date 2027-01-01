@@ -12,6 +12,8 @@
 .sc .line > div:first-child { flex: 1 1 260px; min-width: 0; }
 .sc .btn2 { display: inline-block; min-height: 40px; padding: 9px 16px; border-radius: 8px; border: 1px solid #CDBF9C; background: #fff; color: #1F1B16; font-weight: 600; font-size: 14px; cursor: pointer; }
 .sc .btn2.on, .sc .btn2.go { background: #1F1B16; border-color: #1F1B16; color: #fff; }
+.sc a.btn2 { color: #1F1B16 !important; text-decoration: none; }
+.sc a.btn2.on, .sc a.btn2.go { color: #fff !important; }
 .sc .btn2:disabled { opacity: .55; }
 .sc .linkbtn { background: none; border: 0; padding: 4px 0; color: #1F5FA8; text-decoration: underline; font-size: 14px; cursor: pointer; }
 .sc .tag { display: inline-block; padding: 2px 9px; border-radius: 6px; font-size: 13px; font-weight: 600; background: #F0E9DA; color: #4A4136; }
