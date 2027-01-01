@@ -1,0 +1,151 @@
+# End-to-end check of Spot Checks (grade, alert, read, due again).
+# Runs on a separate copy of the app on the server with made-up sections; the
+# test people and checks live in a database transaction that is rolled back.
+# patch = gzip+base64 `git diff` to test before deploying (blank = live code).
+# migrate = yes creates the two Spot Checks tables first.
+name: Test spot checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch:
+        required: false
+        default: ''
+      migrate:
+        required: false
+        default: 'no'
+
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - uses: appleboy/ssh-action@v1.2.0
+        env:
+          PATCH: ${{ github.event.inputs.patch }}
+          MIGRATE: ${{ github.event.inputs.migrate }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          envs: PATCH,MIGRATE
+          command_timeout: 170s
+          script: |
+            LIVE=/www/playlist.nivessa.com/app
+            T=$(mktemp -d "$HOME/spot-test.XXXXXX") || exit 1
+            trap 'rm -rf "$T"' EXIT
+            tar -C $LIVE --exclude=./.git --exclude=./storage --exclude=./public/uploads --exclude=./node_modules -cf - . | tar -C $T -xf - || exit 1
+            cd $T || exit 1
+            rm -f bootstrap/cache/*.php
+            mkdir -p storage/app storage/logs storage/framework/{cache/data,sessions,views}
+            # Some old files have Windows line endings on the server only.
+            for f in app/Providers/EventServiceProvider.php app/Providers/RouteServiceProvider.php; do echo "CR lines in $f: $(grep -c $'\r' $f); repo diff: $(git -C $LIVE diff --stat -- $f | tail -1)"; sed -i 's/\r$//' $f; done
+            if [ -n "$PATCH" ]; then printf '%s' "$PATCH" | base64 -d | gunzip > p.diff && git apply --exclude='.github/*' p.diff || { echo "PATCH FAILED"; exit 1; }; fi
+            if [ "$MIGRATE" = "yes" ]; then php artisan migrate --force --no-interaction --path=database/migrations/2026_12_31_150000_create_spot_checks_tables.php || exit 1; fi
+            cat > spot_test.php <<'PHP'
+            <?php
+            require __DIR__ . '/vendor/autoload.php';
+            $app = require __DIR__ . '/bootstrap/app.php';
+            $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+            $_SERVER['HTTP_HOST'] = 'localhost'; $_SERVER['REMOTE_ADDR'] = '127.0.0.1'; $_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['REQUEST_URI'] = '/';
+            $app->instance('request', Illuminate\Http\Request::capture());
+            $kernel->bootstrap();
+            if (strpos(storage_path(), 'spot-test.') === false) { exit("FAIL not isolated\n"); }
+            config(['session.driver' => 'file', 'cache.default' => 'array', 'mail.driver' => 'array', 'queue.default' => 'null', 'nivessa.shift_notes_slack_webhook' => '', 'logging.default' => 'single']);
+            $host = parse_url(config('app.url'), PHP_URL_HOST);
+            $fails = 0;
+            function ok($what, $pass, $more = '') { global $fails; if (!$pass) { $fails++; } echo ($pass ? 'PASS ' : 'FAIL ') . $what . ($more !== '' ? ' | ' . $more : '') . "\n"; }
+            $jars = ['A' => [], 'B' => [], 'C' => []];
+            function go($jar, $method, $path, $data = [], $ajax = false) {
+                global $app, $kernel, $jars, $host;
+                foreach (['auth', 'auth.driver', 'session', 'session.store', 'cookie', 'redirect', Illuminate\Session\Middleware\StartSession::class, Illuminate\Contracts\Routing\ResponseFactory::class] as $k) { $app->forgetInstance($k); }
+                Illuminate\Support\Facades\Facade::clearResolvedInstances();
+                $srv = ['HTTP_HOST' => $host, 'HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1', 'HTTP_USER_AGENT' => 'spot-test', 'HTTP_ACCEPT' => 'text/html'];
+                if ($ajax) { $srv['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest'; $srv['HTTP_ACCEPT'] = '*/*'; }
+                foreach ($srv as $k => $v) { $_SERVER[$k] = $v; }
+                $_SERVER['REQUEST_METHOD'] = $method; $_SERVER['REQUEST_URI'] = $path;
+                $r = Illuminate\Http\Request::create("https://$host$path", $method, $data, $jars[$jar], [], $srv);
+                $res = $kernel->handle($r);
+                foreach ($res->headers->getCookies() as $c) { if ($c->isCleared()) { unset($jars[$jar][$c->getName()]); } else { $jars[$jar][$c->getName()] = $c->getValue(); } }
+                if (!empty($res->exception)) { echo '  exception on ' . $path . ': ' . $res->exception->getMessage() . ' ' . basename($res->exception->getFile()) . ':' . $res->exception->getLine() . "\n"; }
+                return $res;
+            }
+            function tok($html) { return preg_match('/csrf-token" content="([^"]+)"/', $html, $m) ? $m[1] : ''; }
+            function at($res) { return $res->getStatusCode() . ' ' . parse_url((string) $res->headers->get('Location'), PHP_URL_PATH); }
+            function login($jar, $user, $pw) { $h = go($jar, 'GET', '/login')->getContent(); return go($jar, 'POST', '/login', ['_token' => tok($h), 'username' => $user, 'password' => $pw, 'remember' => 'on']); }
+
+            $tag = 'spot_test_' . bin2hex(random_bytes(4)); $pw = bin2hex(random_bytes(12));
+            if (!Schema::hasTable('spot_checks') || !Schema::hasTable('spot_check_people')) { exit("FAIL tables missing\n"); }
+            $before = DB::table('spot_checks')->count();
+            DB::beginTransaction();
+            try {
+                $mk = function ($suffix, $first, $role) use ($tag, $pw) {
+                    $u = new App\User(); $u->business_id = 1; $u->username = $tag . $suffix; $u->first_name = $first; $u->last_name = 'Spottest';
+                    $u->password = Hash::make($pw); $u->status = 'active'; $u->allow_login = 1; $u->user_type = 'user'; $u->save(); $u->assignRole($role);
+                    return $u->id;
+                };
+                $emp = $mk('e', 'Emp', 'Cashier#1'); $mgr = $mk('m', 'Luis', 'Cashier#1'); $adm = $mk('a', 'Adm', 'Admin#1');
+                $cat = DB::table('categories')->where('business_id', 1)->where('parent_id', 0)->where('category_type', 'product')->whereNull('deleted_at')->value('id');
+                $sec = function ($id, $store, $name, $who) use ($cat) { return ['id' => $id, 'business_id' => 1, 'store' => $store, 'name' => $name, 'rules' => [(string) $cat], 'employee_ids' => $who]; };
+                Storage::put('store_sections.json', json_encode([$sec('sec_a', 'hollywood', 'Used Rock T', [$emp]), $sec('sec_b', 'hollywood', 'DVDs T', [$emp]), $sec('sec_p', 'pico', 'Pico Jazz T', [$emp])]));
+                foreach (['A' => 'e', 'B' => 'm', 'C' => 'a'] as $jar => $sfx) { ok("login $sfx", strpos(at(login($jar, $tag . $sfx, $pw)), '/login') === false); }
+                $any = '/training';
+
+                $r = go('A', 'GET', '/spot-checks'); $h = $r->getContent(); $te = tok($h);
+                ok('employee gets own page', $r->getStatusCode() === 200 && strpos($h, 'My Spot Checks') !== false && strpos($h, 'Not checked yet') !== false, at($r));
+                ok('employee menu link, no alert yet', strpos($h, '/spot-checks"') !== false && strpos($h, 'js-spot-new">') === false);
+                ok('employee cannot open grading', go('A', 'GET', '/spot-checks/grade?person=' . $emp)->getStatusCode() === 403);
+                $good = ['cleanliness' => 9, 'alphabetization' => 7, 'tabs' => 4, 'browse' => 10, 'barcoded' => '1', 'fullness' => 'lack', 'note_tabs' => 'Need a tab for <b>Q</b>', 'comment' => 'Nice work', 'section' => 'sec_a', 'store' => 'hollywood'];
+                ok('employee cannot save a grade', go('A', 'POST', '/spot-checks', $good + ['_token' => $te], true)->getStatusCode() === 403);
+
+                $r = go('B', 'GET', '/spot-checks?store=pico'); $h = $r->getContent(); $tm = tok($h);
+                ok('manager overview, own store only', $r->getStatusCode() === 200 && strpos($h, 'Used Rock T') !== false && strpos($h, 'Pico Jazz T') === false, at($r));
+                ok('manager menu says 2 due', strpos($h, '2 due</span>') !== false);
+                $r = go('B', 'GET', '/spot-checks/grade?person=' . $emp); $h = $r->getContent();
+                ok('by person lists both sections', $r->getStatusCode() === 200 && substr_count($h, 'class="card js-sec"') === 2, at($r));
+                $h = go('B', 'GET', '/spot-checks/grade?section=sec_b')->getContent(); ok('by section lists one', substr_count($h, 'class="card js-sec"') === 1);
+                $bad = $good; unset($bad['tabs']); $bad['cleanliness'] = 11;
+                $r = go('B', 'POST', '/spot-checks', $bad + ['_token' => $tm], true); ok('unfinished grade refused', $r->getStatusCode() === 422 && strpos($r->getContent(), 'Cleanliness') !== false, $r->getContent());
+                ok('other store refused', go('B', 'POST', '/spot-checks', ['section' => 'sec_p', 'store' => 'pico'] + $good + ['_token' => $tm], true)->getStatusCode() === 404);
+                $r = go('B', 'POST', '/spot-checks/requirements', ['section' => 'sec_a', 'requirements' => 'Tab for every letter', '_token' => $tm], true); ok('requirements saved', $r->getStatusCode() === 200, $r->getContent());
+                $r = go('B', 'POST', '/spot-checks', $good + ['_token' => $tm], true); $d = json_decode($r->getContent(), true); ok('grade saved, person named', !empty($d['success']) && $d['told'] === ['Emp Spottest'], $r->getContent());
+                $id = $d['id'] ?? 0;
+                $h = go('B', 'GET', '/spot-checks')->getContent(); ok('now 1 due, next date shown', strpos($h, '1 due</span>') !== false && strpos($h, 'Next ' . date('M j', strtotime('+14 days'))) !== false && strpos($h, 'not opened yet') !== false);
+
+                $h = go('A', 'GET', $any)->getContent(); ok('employee alert on other pages', strpos($h, 'js-spot-new">1 new') !== false && strpos($h, '/spot-checks/mine"') !== false);
+                $h = go('A', 'GET', '/spot-checks/mine')->getContent();
+                ok('employee sees grades', strpos($h, '7.5/10') !== false && strpos($h, '4/10') !== false && strpos($h, 'Lack of product') !== false && strpos($h, 'Nice work') !== false && strpos($h, 'Tab for every letter') !== false);
+                ok('comment text is escaped', strpos($h, 'Need a tab for &lt;b&gt;Q&lt;/b&gt;') !== false);
+                ok('alert gone after reading', strpos(go('A', 'GET', $any)->getContent(), 'js-spot-new">') === false);
+                ok('manager sees it was read', strpos(go('B', 'GET', '/spot-checks')->getContent(), 'saw it') !== false);
+
+                $r = go('B', 'POST', '/spot-checks', ['tabs' => 8, 'id' => $id] + $good + ['_token' => $tm], true);
+                ok('change updates same check and alerts again', DB::table('spot_checks')->where('section_id', 'sec_a')->count() === 1 && (int) DB::table('spot_checks')->where('id', $id)->value('tabs') === 8 && strpos(go('A', 'GET', $any)->getContent(), '1 new') !== false);
+
+                $r = go('B', 'POST', '/manager-dashboard/sections', ['id' => 'sec_a', 'name' => 'Used Rock T2', 'rules' => [(string) $cat], 'employee_ids' => [$emp], '_token' => $tm]);
+                $s = App\Utils\StoreSections::forStore(1, 'hollywood')[0]; ok('editing a section keeps its requirements', $s['name'] === 'Used Rock T2' && ($s['requirements'] ?? '') === 'Tab for every letter');
+
+                DB::table('spot_checks')->where('id', $id)->update(['created_at' => now()->subDays(13)->toDateTimeString()]); ok('not due at 13 days', App\Utils\SpotChecks::dueCount(1, 'hollywood') === 1);
+                DB::table('spot_checks')->where('id', $id)->update(['created_at' => now()->subDays(14)->toDateTimeString()]); ok('due at 14 days', App\Utils\SpotChecks::dueCount(1, 'hollywood') === 2);
+                ok('manager cannot change schedule', go('B', 'POST', '/spot-checks/schedule', ['weeks' => 3, '_token' => $tm])->getStatusCode() === 403);
+                $r = go('C', 'GET', '/spot-checks?store=pico'); $h = $r->getContent(); $ta = tok($h); ok('admin sees Pico and schedule', $r->getStatusCode() === 200 && strpos($h, 'Pico Jazz T') !== false && strpos($h, 'name="weeks"') !== false, at($r));
+                go('C', 'POST', '/spot-checks/schedule', ['weeks' => 3, 'store' => 'pico', '_token' => $ta]); ok('admin changes schedule', App\Utils\SpotChecks::weeks() === 3 && App\Utils\SpotChecks::dueCount(1, 'hollywood') === 1);
+                go('B', 'POST', '/spot-checks/' . $id . '/delete', ['_token' => $tm]);
+                ok('removed check is gone for employee', strpos(go('A', 'GET', '/spot-checks/mine')->getContent(), 'Nice work') === false && App\Utils\SpotChecks::unseenCount(1, $emp) === 0);
+                foreach (['index', 'grade', 'mine', 'result'] as $v) { $f = storage_path('b.php'); file_put_contents($f, app('blade.compiler')->compileString(file_get_contents(resource_path("views/spot_checks/$v.blade.php")))); $o = []; exec('php -l ' . escapeshellarg($f) . ' 2>&1', $o, $rc); ok("compiles: $v", $rc === 0, $rc ? implode(' ', $o) : ''); }
+            } catch (\Throwable $e) { ok('no crash', false, $e->getMessage() . ' ' . $e->getFile() . ':' . $e->getLine()); }
+            while (DB::transactionLevel() > 0) { DB::rollBack(); }
+            $left = DB::table('users')->where('username', 'like', $tag . '%')->count() + DB::table('spot_checks')->count() - $before;
+            ok('test people and checks rolled back', $left === 0);
+            echo $fails ? "RESULT: $fails FAILED\n" : "RESULT: ALL PASSED\n";
+            exit($fails ? 1 : 0);
+            PHP
+            php spot_test.php || { echo "--- log"; grep -E 'ERROR|EMERGENCY|WARNING' storage/logs/*.log | cut -c1-300 | tail -8; exit 1; }
