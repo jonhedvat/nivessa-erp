@@ -41,6 +41,13 @@ class SpotCheckController extends Controller
         abort(404, 'That section no longer exists.');
     }
 
+    /** Old /spot-checks links go to the same page at the new address. */
+    public function moved(Request $request, $page = '')
+    {
+        $query = $request->getQueryString();
+        return redirect('/section-standards' . ($page !== '' ? '/' . $page : '') . ($query ? '?' . $query : ''));
+    }
+
     /** Managers: what is due, by person and by section, and recent checks. */
     public function index(Request $request)
     {
@@ -98,7 +105,7 @@ class SpotCheckController extends Controller
             return $person ? in_array($person, $s['people'], true) : $s['id'] === $sectionId;
         }));
         if (!$sections) {
-            return redirect('/spot-checks?store=' . $store)->with('status', ['success' => 0, 'msg' => 'There are no sections to check there.']);
+            return redirect('/section-standards?store=' . $store)->with('status', ['success' => 0, 'msg' => 'There are no sections to check there.']);
         }
         // Due ones first, so the manager starts where it matters.
         usort($sections, function ($a, $b) { return $b['due'] <=> $a['due'] ?: strcasecmp($a['name'], $b['name']); });
@@ -186,7 +193,7 @@ class SpotCheckController extends Controller
         if (in_array($weeks, SpotChecks::WEEK_CHOICES, true)) {
             SpotChecks::setWeeks($weeks);
         }
-        return redirect('/spot-checks?store=' . $this->storeKey($request))
+        return redirect('/section-standards?store=' . $this->storeKey($request))
             ->with('status', ['success' => 1, 'msg' => 'Sections are now due every ' . ($weeks === 1 ? 'week.' : SpotChecks::weeks() . ' weeks.')]);
     }
 
@@ -196,7 +203,7 @@ class SpotCheckController extends Controller
         $store = $this->storeKey($request);
         $n = DB::table('spot_checks')->where('id', (int) $id)->where('business_id', $this->businessId($request))
             ->where('store', $store)->whereNull('deleted_at')->update(['deleted_at' => Carbon::now()->toDateTimeString()]);
-        return redirect('/spot-checks?store=' . $store)
+        return redirect('/section-standards?store=' . $store)
             ->with('status', ['success' => $n ? 1 : 0, 'msg' => $n ? 'Check removed.' : 'That check was already removed.']);
     }
 

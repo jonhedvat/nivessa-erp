@@ -2115,14 +2115,19 @@ Route::middleware(['setData', 'auth', 'SetSessionData', 'language', 'timezone', 
     Route::post('/manager-dashboard/sections', 'StoreManagerDashboardController@saveSection')->name('manager-dashboard.sections.save');
     Route::post('/manager-dashboard/sections/delete', 'StoreManagerDashboardController@deleteSection')->name('manager-dashboard.sections.delete');
 
-    // Spot Checks: managers grade store sections, staff see their results.
-    Route::get('/spot-checks', 'SpotCheckController@index');
-    Route::get('/spot-checks/mine', 'SpotCheckController@mine');
-    Route::get('/spot-checks/grade', 'SpotCheckController@grade');
-    Route::post('/spot-checks', 'SpotCheckController@store');
-    Route::post('/spot-checks/requirements', 'SpotCheckController@requirements');
-    Route::post('/spot-checks/schedule', 'SpotCheckController@schedule');
-    Route::post('/spot-checks/{id}/delete', 'SpotCheckController@destroy')->where('id', '[0-9]+');
+    // Section Standards (first called Spot Checks): managers grade store
+    // sections, staff see their results.
+    Route::get('/section-standards', 'SpotCheckController@index');
+    Route::get('/section-standards/mine', 'SpotCheckController@mine');
+    Route::get('/section-standards/grade', 'SpotCheckController@grade');
+    // The old address still saves, for pages that were open during the rename.
+    foreach (['/section-standards', '/spot-checks'] as $base) {
+        Route::post($base, 'SpotCheckController@store');
+        Route::post($base . '/requirements', 'SpotCheckController@requirements');
+        Route::post($base . '/schedule', 'SpotCheckController@schedule');
+        Route::post($base . '/{id}/delete', 'SpotCheckController@destroy')->where('id', '[0-9]+');
+    }
+    Route::get('/spot-checks/{page?}', 'SpotCheckController@moved')->where('page', 'mine|grade');
 
     // EOS: V/TO, Accountability Chart, Rocks, Scorecard, Issues, To-dos and
     // the weekly L10 for the leadership team. JSON sidecar storage/app/eos.json.

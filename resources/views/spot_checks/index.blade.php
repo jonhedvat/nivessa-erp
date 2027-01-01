@@ -7,7 +7,7 @@
     $due = count(array_filter($sections, function ($s) { return $s['due']; }));
     $every = $weeks === 1 ? 'every week' : 'every ' . $weeks . ' weeks';
     $gradeUrl = function ($key, $val) use ($store) {
-        return url('/spot-checks/grade') . '?' . http_build_query(['store' => $store, $key => $val]);
+        return url('/section-standards/grade') . '?' . http_build_query(['store' => $store, $key => $val]);
     };
 @endphp
 <div class="sc">
@@ -17,12 +17,12 @@
     <div class="bar">
         @if($canSwitch)
             @foreach($stores as $k => $label)
-                <a class="btn2 {{ $k === $store ? 'on' : '' }}" href="{{ url('/spot-checks') }}?store={{ $k }}">{{ $label }}</a>
+                <a class="btn2 {{ $k === $store ? 'on' : '' }}" href="{{ url('/section-standards') }}?store={{ $k }}">{{ $label }}</a>
             @endforeach
         @endif
-        <a class="btn2" href="{{ url('/spot-checks/mine') }}">My own results</a>
+        <a class="btn2" href="{{ url('/section-standards/mine') }}">My own results</a>
         @if($canSchedule)
-            <form method="POST" action="{{ url('/spot-checks/schedule') }}" style="margin-left:auto;">
+            <form method="POST" action="{{ url('/section-standards/schedule') }}" style="margin-left:auto;">
                 {{ csrf_field() }}
                 <input type="hidden" name="store" value="{{ $store }}">
                 <label class="dim" style="font-weight:400;margin:0;">How often, both stores:
@@ -86,7 +86,7 @@
                             <div>Nobody was on this section, so nobody was alerted.</div>
                         @endforelse
                     </div>
-                    <form method="POST" action="{{ url('/spot-checks/' . $c->id . '/delete') }}" onsubmit="return confirm('Remove this check? The people on the section will no longer see it.');">
+                    <form method="POST" action="{{ url('/section-standards/' . $c->id . '/delete') }}" onsubmit="return confirm('Remove this check? The people on the section will no longer see it.');">
                         {{ csrf_field() }}
                         <input type="hidden" name="store" value="{{ $store }}">
                         <button type="submit" class="linkbtn">Remove this check</button>

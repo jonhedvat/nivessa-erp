@@ -58,11 +58,11 @@ class AdminSidebarMenu
             $spotStore = \App\Http\Controllers\StoreManagerDashboardController::managerStore();
             $spotDue = $spotStore ? \App\Utils\SpotChecks::dueCount(session('user.business_id'), $spotStore) : 0;
             $menu->url(
-                url('/spot-checks' . ($spotNew > 0 ? '/mine' : '')),
+                url('/section-standards' . ($spotNew > 0 ? '/mine' : '')),
                 'Section Standards'
                     . ($spotNew > 0 ? ' <span class="label label-danger js-spot-new">' . $spotNew . ' new</span>' : '')
                     . ($spotDue > 0 ? ' <span class="label label-warning">' . $spotDue . ' due</span>' : ''),
-                ['icon' => 'fa fas fa-clipboard-check', 'active' => request()->segment(1) == 'spot-checks']
+                ['icon' => 'fa fas fa-clipboard-check', 'active' => request()->segment(1) == 'section-standards']
             )->order(6);
 
             //EOS: leadership team only (admins + store managers).

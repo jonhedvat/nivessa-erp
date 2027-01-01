@@ -4,7 +4,7 @@
 @section('content')
 @include('spot_checks.style')
 <div class="sc" id="sc-grade" data-store="{{ $store }}">
-    <div style="margin-top:12px;"><a href="{{ url('/spot-checks') }}?store={{ $store }}">Back to Section Standards</a></div>
+    <div style="margin-top:12px;"><a href="{{ url('/section-standards') }}?store={{ $store }}">Back to Section Standards</a></div>
     <h1>Section Standards: {{ $title }}</h1>
     <p class="lead">{{ $storeLabel }}. @if($byPerson && count($sections) > 1)Each section saves on its own, so you can stop and come back. @endif Comments are optional. Everyone on a section is alerted when you save it.</p>
 
@@ -64,7 +64,7 @@
             </form>
         </div>
     @endforeach
-    <a class="btn2" href="{{ url('/spot-checks') }}?store={{ $store }}">Done</a>
+    <a class="btn2" href="{{ url('/section-standards') }}?store={{ $store }}">Done</a>
 </div>
 <script>
 (function () {
@@ -95,7 +95,7 @@
             save.disabled = true;
             say(msg, 'Saving...');
             mark(false);
-            post('{{ url('/spot-checks') }}', new FormData(form)).then(function (d) {
+            post('{{ url('/section-standards') }}', new FormData(form)).then(function (d) {
                 form.elements.id.value = d.id;
                 save.textContent = 'Save changes';
                 say(msg, d.told.length ? 'Saved. Alert sent to ' + d.told.join(', ') + '.' : 'Saved. Nobody is on this section, so nobody was alerted.');
@@ -113,7 +113,7 @@
             data.append('section', form.elements.section.value);
             data.append('requirements', box.querySelector('textarea').value);
             btn.disabled = true;
-            post('{{ url('/spot-checks/requirements') }}', data).then(function (d) {
+            post('{{ url('/section-standards/requirements') }}', data).then(function (d) {
                 card.querySelector('.js-need-text').textContent = d.requirements;
                 card.querySelector('.js-need').style.display = d.requirements ? '' : 'none';
                 edit.textContent = d.requirements ? 'Edit requirements' : 'Add requirements for this section';
