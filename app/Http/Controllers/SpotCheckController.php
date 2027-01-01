@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Spot Checks (Sarah 2026-12-31). Store managers grade their own store's
+ * Section Standards, first called Spot Checks (Sarah 2026-12-31). Store managers grade their own store's
  * sections, admins and owners either store. Everyone else only ever sees the
  * results for sections they are on.
  */
@@ -24,7 +24,7 @@ class SpotCheckController extends Controller
     private function storeKey(Request $request)
     {
         if (!StoreManagerDashboardController::canView()) {
-            abort(403, 'Only store managers can do spot checks.');
+            abort(403, 'Only store managers can grade sections.');
         }
         $store = StoreManagerDashboardController::managerStore() ?: (string) $request->input('store', 'hollywood');
         return isset(StoreManagerDashboardController::STORES[$store]) ? $store : 'hollywood';
@@ -159,7 +159,7 @@ class SpotCheckController extends Controller
         $id = (int) $request->input('id') ?: null;
         if ($id && !DB::table('spot_checks')->where('id', $id)->where('business_id', $biz)->where('store', $store)
             ->where('section_id', $section['id'])->whereNull('deleted_at')->exists()) {
-            return response()->json(['success' => false, 'msg' => 'That spot check was removed. Reload the page to start again.'], 422);
+            return response()->json(['success' => false, 'msg' => 'That check was removed. Reload the page to start again.'], 422);
         }
         $id = SpotChecks::save($biz, $store, $section, $data, auth()->id(), $id);
         $told = SpotChecks::names($biz, array_map('intval', (array) ($section['employee_ids'] ?? [])));
@@ -197,7 +197,7 @@ class SpotCheckController extends Controller
         $n = DB::table('spot_checks')->where('id', (int) $id)->where('business_id', $this->businessId($request))
             ->where('store', $store)->whereNull('deleted_at')->update(['deleted_at' => Carbon::now()->toDateTimeString()]);
         return redirect('/spot-checks?store=' . $store)
-            ->with('status', ['success' => $n ? 1 : 0, 'msg' => $n ? 'Spot check removed.' : 'That spot check was already removed.']);
+            ->with('status', ['success' => $n ? 1 : 0, 'msg' => $n ? 'Check removed.' : 'That check was already removed.']);
     }
 
     /** The signed-in person's own results. Opening the page clears their alert. */

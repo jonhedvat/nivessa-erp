@@ -1,11 +1,11 @@
 @extends('layouts.app')
-@section('title', 'Spot Check')
+@section('title', 'Section Standards')
 
 @section('content')
 @include('spot_checks.style')
 <div class="sc" id="sc-grade" data-store="{{ $store }}">
-    <div style="margin-top:12px;"><a href="{{ url('/spot-checks') }}?store={{ $store }}">Back to Spot Checks</a></div>
-    <h1>Spot check: {{ $title }}</h1>
+    <div style="margin-top:12px;"><a href="{{ url('/spot-checks') }}?store={{ $store }}">Back to Section Standards</a></div>
+    <h1>Section Standards: {{ $title }}</h1>
     <p class="lead">{{ $storeLabel }}. @if($byPerson && count($sections) > 1)Each section saves on its own, so you can stop and come back. @endif Comments are optional. Everyone on a section is alerted when you save it.</p>
 
     @foreach($sections as $s)

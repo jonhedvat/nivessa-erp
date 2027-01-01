@@ -51,7 +51,7 @@ class AdminSidebarMenu
                 $menu->url(url('/manager-checkins'), 'Manager Check-ins', ['icon' => 'fa fas fa-comments', 'active' => request()->segment(1) == 'manager-checkins'])->order(6);
             }
 
-            //Spot Checks: managers grade store sections, staff see their results.
+            //Section Standards (first called Spot Checks): managers grade store sections, staff see their results.
             //Red number = results you haven't opened; yellow = sections a store
             //manager still has to check (Sarah 2026-12-31).
             $spotNew = \App\Utils\SpotChecks::unseenCount(session('user.business_id'), auth()->id());
@@ -59,7 +59,7 @@ class AdminSidebarMenu
             $spotDue = $spotStore ? \App\Utils\SpotChecks::dueCount(session('user.business_id'), $spotStore) : 0;
             $menu->url(
                 url('/spot-checks' . ($spotNew > 0 ? '/mine' : '')),
-                'Spot Checks'
+                'Section Standards'
                     . ($spotNew > 0 ? ' <span class="label label-danger js-spot-new">' . $spotNew . ' new</span>' : '')
                     . ($spotDue > 0 ? ' <span class="label label-warning">' . $spotDue . ' due</span>' : ''),
                 ['icon' => 'fa fas fa-clipboard-check', 'active' => request()->segment(1) == 'spot-checks']

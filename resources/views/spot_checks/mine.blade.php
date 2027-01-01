@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'My Spot Checks')
+@section('title', 'My Section Standards')
 
 @section('content')
 @include('spot_checks.style')
@@ -20,8 +20,8 @@
     });
 @endphp
 <div class="sc">
-    @if($canGrade)<div style="margin-top:12px;"><a href="{{ url('/spot-checks') }}">Back to Spot Checks</a></div>@endif
-    <h1>My Spot Checks</h1>
+    @if($canGrade)<div style="margin-top:12px;"><a href="{{ url('/spot-checks') }}">Back to Section Standards</a></div>@endif
+    <h1>My Section Standards</h1>
     <p class="lead">Your manager's grades for the sections you look after.</p>
 
     @forelse($blocks as $sid => $b)

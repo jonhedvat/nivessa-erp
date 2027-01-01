@@ -100,7 +100,7 @@ jobs:
                 $any = '/training';
 
                 $r = go('A', 'GET', '/spot-checks'); $h = $r->getContent(); $te = tok($h);
-                ok('employee gets own page', $r->getStatusCode() === 200 && strpos($h, 'My Spot Checks') !== false && strpos($h, 'Not checked yet') !== false, at($r));
+                ok('employee gets own page', $r->getStatusCode() === 200 && strpos($h, 'My Section Standards') !== false && strpos($h, 'Not checked yet') !== false, at($r));
                 ok('employee menu link, no alert yet', strpos($h, '/spot-checks"') !== false && strpos($h, 'js-spot-new">') === false);
                 ok('employee cannot open grading', go('A', 'GET', '/spot-checks/grade?person=' . $emp)->getStatusCode() === 403);
                 $good = ['cleanliness' => 9, 'alphabetization' => 7, 'tabs' => 4, 'browse' => 10, 'barcoded' => '1', 'fullness' => 'lack', 'note_tabs' => 'Need a tab for <b>Q</b>', 'comment' => 'Nice work', 'section' => 'sec_a', 'store' => 'hollywood'];

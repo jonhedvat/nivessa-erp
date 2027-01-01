@@ -1,5 +1,5 @@
 @extends('layouts.app')
-@section('title', 'Spot Checks')
+@section('title', 'Section Standards')
 
 @section('content')
 @include('spot_checks.style')
@@ -11,7 +11,7 @@
     };
 @endphp
 <div class="sc">
-    <h1>Spot Checks: {{ $stores[$store] }}</h1>
+    <h1>Section Standards: {{ $stores[$store] }}</h1>
     <p class="lead">Each section is graded {{ $every }}. {{ $due }} of {{ count($sections) }} {{ count($sections) === 1 ? 'section is' : 'sections are' }} due now.</p>
 
     <div class="bar">
@@ -86,7 +86,7 @@
                             <div>Nobody was on this section, so nobody was alerted.</div>
                         @endforelse
                     </div>
-                    <form method="POST" action="{{ url('/spot-checks/' . $c->id . '/delete') }}" onsubmit="return confirm('Remove this spot check? The people on the section will no longer see it.');">
+                    <form method="POST" action="{{ url('/spot-checks/' . $c->id . '/delete') }}" onsubmit="return confirm('Remove this check? The people on the section will no longer see it.');">
                         {{ csrf_field() }}
                         <input type="hidden" name="store" value="{{ $store }}">
                         <button type="submit" class="linkbtn">Remove this check</button>
