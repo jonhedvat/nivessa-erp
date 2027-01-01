@@ -109,6 +109,7 @@ jobs:
 
                 $r = go('B', 'GET', '/section-standards?store=pico'); $h = $r->getContent(); $tm = tok($h);
                 ok('manager overview, own store only', $r->getStatusCode() === 200 && strpos($h, 'Used Rock T') !== false && strpos($h, 'Pico Jazz T') === false, at($r));
+                ok('no unassigned note when all have someone', strpos($h, 'id="sc-open"') === false && strpos($h, 'Assign people to sections') !== false);
                 ok('manager menu says 2 due', strpos($h, '2 due</span>') !== false);
                 $r = go('B', 'GET', '/section-standards/grade?person=' . $emp); $h = $r->getContent();
                 ok('by person lists both sections', $r->getStatusCode() === 200 && substr_count($h, 'class="card js-sec"') === 2, at($r));
@@ -134,6 +135,7 @@ jobs:
                 $r = go('B', 'POST', '/manager-dashboard/sections', ['id' => 'sec_a', 'name' => 'Used Rock T2', 'rules' => [(string) $cat], 'employee_ids' => [$emp], '_token' => $tm]);
                 $s = App\Utils\StoreSections::forStore(1, 'hollywood')[0]; ok('editing a section keeps its requirements', $s['name'] === 'Used Rock T2' && ($s['requirements'] ?? '') === 'Tab for every letter');
 
+                $all = App\Utils\StoreSections::all(); $keep = $all; $all[1]['employee_ids'] = []; Storage::put('store_sections.json', json_encode($all)); $h = go('B', 'GET', '/section-standards')->getContent(); ok('unassigned section linked to dashboard', strpos($h, 'id="sc-open"') !== false && strpos($h, '1 section has nobody assigned') !== false); ok('link opens that section', strpos($h, 'store=hollywood&amp;section=sec_b#md-sections') !== false); Storage::put('store_sections.json', json_encode($keep));
                 DB::table('spot_checks')->where('id', $id)->update(['created_at' => now()->subDays(13)->toDateTimeString()]); ok('not due at 13 days', App\Utils\SpotChecks::dueCount(1, 'hollywood') === 1);
                 DB::table('spot_checks')->where('id', $id)->update(['created_at' => now()->subDays(14)->toDateTimeString()]); ok('due at 14 days', App\Utils\SpotChecks::dueCount(1, 'hollywood') === 2);
                 ok('manager cannot change schedule', go('B', 'POST', '/section-standards/schedule', ['weeks' => 3, '_token' => $tm])->getStatusCode() === 403);
