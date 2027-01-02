@@ -793,7 +793,16 @@ HTML,
     <li>Avoiding eye contact while holding merchandise.</li>
     <li>Moving between sections quickly without browsing.</li>
     <li>Carrying large stacks of items without buying anything.</li>
+    <li>Walking in very fast, and looking under the tables or bins.</li>
+    <li>Taking small items from the front toward the back of the store.</li>
+    <li>Holding more than 2 or 3 trading cards.</li>
+    <li>Laying t-shirts in a pile on top of the other shirts.</li>
+    <li>Standing near a blind spot, where employees cannot see them.</li>
 </ul>
+
+<p><strong>What to do:</strong> be super friendly. Ask if they would like to purchase what they are piling up, and offer to hold it at the register. You may ask people to keep totes and bags at the front of the store. When there are 5 or more people in the store, look up from your tasks and make sure customers know you see them.</p>
+
+<p>If you witness a theft, post it in <a href="https://nivessarecords.slack.com/archives/C090RGL1K5F" target="_blank">#incident-log</a> on Slack once it is safe. Never chase, grab or block anyone. The <a href="/training/loss-prevention">Loss prevention training</a> covers all of this.</p>
 
 <div class="help-tip">
     Stay attentive but don't confront. Acknowledge them with a hello — knowing they've been seen often deters theft on its own. If something feels wrong, get a coworker or manager involved discreetly.
