@@ -699,7 +699,7 @@ HTML,
 
 <h3>Hollywood — Opening Steps</h3>
 <ol>
-    <li>If you don't have a key, the lockbox key is at the front of the gate. The code is <code>1492</code>.</li>
+    <li>If you don't have a key, the lockbox key is at the front of the gate. Ask your store manager for the code.</li>
     <li>Use the key to unlock the front door.</li>
     <li>Turn on all main-room lights and the computer. Music up loud — outside too.</li>
     <li>Plug in the neon signs:
@@ -1773,7 +1773,7 @@ HTML,
 
 <h3>Opening - Hollywood</h3>
 <ol>
-    <li>If you do not have a key, the lockbox is at the front of the gate; code <code>1492</code>. Unlock the front door.</li>
+    <li>If you do not have a key, the lockbox is at the front of the gate. Ask your store manager for the code. Unlock the front door.</li>
     <li>Turn on all main-room lights and the computer. Music up loud, outside too.</li>
     <li>Plug in the neon signs: "Welcome to Digger's Paradise" (behind the listening station), "Have you heard it on vinyl" (behind the rock bins), "Disco es la cultura" (wall on stage).</li>
     <li>Check walls and bins; fix out-of-place sections. Refill end caps with featured albums.</li>
