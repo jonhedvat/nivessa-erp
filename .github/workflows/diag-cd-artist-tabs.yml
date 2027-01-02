@@ -1,0 +1,46 @@
+# Read-only: CD artists in stock and sold by store, to decide which need a tab.
+name: Diag CD artist tabs
+on: workflow_dispatch
+concurrency:
+  group: production-diag
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - id: flags
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: echo "ssh_port=${DEPLOY_PORT:-22}" >> "$GITHUB_OUTPUT"
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ steps.flags.outputs.ssh_port }}
+          command_timeout: 60s
+          script: |
+            cd /www/playlist.nivessa.com/app || exit 1
+            cat > /tmp/cdtabs_$$.php <<'PHP'
+            <?php
+            chdir('/www/playlist.nivessa.com/app');
+            require 'vendor/autoload.php';
+            $app = require 'bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $cats = DB::table('categories')->where('business_id', 1)->where('parent_id', 0)->whereNull('deleted_at')->where('name', 'like', 'CD%')->pluck('name', 'id')->all();
+            echo 'cats: ' . json_encode($cats) . "\n";
+            $key = function ($a) { return preg_replace('/[^a-z0-9]+/', '', strtolower((string) $a)); };
+            foreach (DB::table('business_locations')->where('business_id', 1)->get(['id', 'name']) as $l) {
+                if (stripos($l->name, 'pico') === false && stripos($l->name, 'hollywood') === false) { continue; }
+                $stock = []; $none = 0; $sold = []; $soldNone = 0;
+                foreach (DB::table('variation_location_details as v')->join('products as p', 'p.id', '=', 'v.product_id')->where('p.business_id', 1)->whereIn('p.category_id', array_keys($cats))->where('v.location_id', $l->id)->where('v.qty_available', '>', 0)->groupBy('p.artist')->selectRaw('p.artist, SUM(v.qty_available) q')->get() as $r) { $k = $key($r->artist); if ($k === '') { $none += $r->q; } else { $stock[$k] = ($stock[$k] ?? 0) + $r->q; } }
+                foreach (DB::table('transaction_sell_lines as s')->join('transactions as t', 't.id', '=', 's.transaction_id')->join('products as p', 'p.id', '=', 's.product_id')->where('t.business_id', 1)->where('t.type', 'sell')->where('t.status', 'final')->where('t.location_id', $l->id)->where('t.transaction_date', '>=', now()->subYear())->whereIn('p.category_id', array_keys($cats))->groupBy('p.artist')->selectRaw('p.artist, SUM(s.quantity - s.quantity_returned) q')->get() as $r) { $k = $key($r->artist); if ($k === '') { $soldNone += $r->q; } else { $sold[$k] = ($sold[$k] ?? 0) + $r->q; } }
+                echo "== {$l->name}: " . array_sum($stock) . ' CDs in stock with an artist (' . $none . ' without), ' . count($stock) . ' artists; sold 12 mo ' . array_sum($sold) . " ($soldNone without artist)\n";
+                foreach ([1, 2, 3, 4, 5, 8, 10] as $n) { $a = array_filter($stock, function ($q) use ($n) { return $q >= $n; }); echo "  $n+ in stock: " . count($a) . ' artists, ' . array_sum($a) . ' CDs, ' . array_sum(array_intersect_key($sold, $a)) . " of 12-mo sales\n"; }
+                foreach ([2, 3, 4, 6, 12] as $n) { $a = array_filter($sold, function ($q) use ($n) { return $q >= $n; }); echo "  sold $n+ in 12 mo: " . count($a) . ' artists (' . count(array_intersect_key($a, $stock)) . ' in stock now), ' . array_sum($a) . " sales\n"; }
+                foreach ([[3, 3], [3, 4], [4, 6]] as $p) { $a = array_filter($stock, function ($q, $k) use ($p, $sold) { return $q >= $p[0] || ($sold[$k] ?? 0) >= $p[1]; }, ARRAY_FILTER_USE_BOTH); echo "  {$p[0]}+ in stock OR sold {$p[1]}+: " . count($a) . ' artists, ' . array_sum($a) . ' CDs, ' . array_sum(array_intersect_key($sold, $a)) . " sales\n"; }
+                $tabs = DB::table('artist_tabs')->where('store', stripos($l->name, 'pico') !== false ? 'pico' : 'hollywood')->pluck('artist_key')->map($key)->all();
+                $w = 0; $wq = 0; foreach ($stock as $k => $q) { if (in_array($k, $tabs, true)) { $w++; $wq += $sold[$k] ?? 0; } } echo '  tabs ticked in ERP: ' . count($tabs) . ", with CDs in stock $w (sales $wq)\n";
+            }
+            PHP
+            php /tmp/cdtabs_$$.php; rm -f /tmp/cdtabs_$$.php
