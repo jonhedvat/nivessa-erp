@@ -802,6 +802,18 @@ HTML,
 
 <p><strong>What to do:</strong> be super friendly. Ask if they would like to purchase what they are piling up, and offer to hold it at the register. You may ask people to keep totes and bags at the front of the store. When there are 5 or more people in the store, look up from your tasks and make sure customers know you see them.</p>
 
+<h3>Everyday Habits</h3>
+<ul>
+    <li><strong>Greet everyone within 30 seconds</strong> of walking in, or within 10 feet on the floor.</li>
+    <li><strong>Cover the floor.</strong> When it is busy, split up the areas so someone is always out on the floor.</li>
+    <li><strong>Locked cases:</strong> show one item at a time, lock the case between items, and stay with the customer. Keep the keys on you, never in the lock or on the counter.</li>
+    <li><strong>Price stickers:</strong> if a valuable item rings up very low, or the sticker looks peeled or moved, do a polite price check with your store manager.</li>
+    <li><strong>Trade-ins and returns:</strong> check that it is real, the seal is original and everything is inside before giving cash or store credit.</li>
+    <li><strong>Distractions:</strong> notice if one person keeps you busy while another stands near the locked cases or the exit.</li>
+    <li><strong>Opened packages:</strong> watch for people weighing or squeezing blind boxes and packs, and for empty wrappers in the aisles.</li>
+    <li><strong>Go by behavior,</strong> never by how someone looks.</li>
+</ul>
+
 <p>If you witness a theft, post it in <a href="https://nivessarecords.slack.com/archives/C090RGL1K5F" target="_blank">#incident-log</a> on Slack once it is safe. Never chase, grab or block anyone. The <a href="/training/loss-prevention">Loss prevention training</a> covers all of this.</p>
 
 <div class="help-tip">
