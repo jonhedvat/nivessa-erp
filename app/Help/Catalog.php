@@ -174,26 +174,26 @@ HTML,
             ],
             [
                 'slug' => 'receive-ams-shipment',
-                'title' => 'How to Receive an AMS Shipment',
+                'title' => 'How to Receive a Shipment (AMS, Alliance, Redeye and More)',
                 'section' => 'Purchases',
                 'sort' => 1,
                 'summary' => 'Mark a purchase received and print labels for new reissues.',
                 'page_keys' => ['purchase.index', 'purchase.create', 'purchases', 'labels'],
                 'body_html' => <<<'HTML'
-<p>AMS (All Media Supply) ships sealed inventory roughly weekly in brown UPS boxes. The order is already in the ERP — your job is to confirm it arrived, then print labels.</p>
+<p>New product usually comes by UPS, from Alliance, Amazon, AllMediaSupply (AMS), Redeye Worldwide, Secretly Distribution or Vinyl Future. The order is usually already in the ERP. Your job is to confirm it arrived, then print labels. If you cannot find the order, tell your store manager. The <a href="/training/inbound-shipments">Inbound shipments training</a> covers all of this.</p>
 
 <h3>Mark the purchase received</h3>
 <ol>
   <li>Go to <strong>Purchases &rarr; List Purchases</strong>.</li>
-  <li>Find the matching AMS order by date.</li>
+  <li>Find the matching order by supplier and date. If you do not see it, check the Date Range at the top.</li>
   <li>Open the row and confirm the items match what's in the box. If something's missing or wrong, note it before changing status.</li>
   <li>Change status to <strong>Received</strong>. This updates stock counts.</li>
 </ol>
 
 <h3>Print barcode labels</h3>
 <ol>
-  <li>Go to <strong>Purchases &rarr; Print Labels</strong>.</li>
-  <li>Scan each record into the print list. If a dropdown appears (multiple matches), cross-reference the AMS price and pick the right one.</li>
+  <li>Go to <strong>Products &rarr; Print Labels</strong>.</li>
+  <li>Scan each record into the print list, about 30 to 40 at a time. If a dropdown appears (multiple matches), cross-reference the price on the order and pick the right one.</li>
   <li>Before printing, swap the Zebra paper from 4×6 to 2×1: open Zebra Utilities &rarr; Configure Printer Settings &rarr; width 2, height 1 &rarr; Finish.</li>
   <li>Click <strong>Preview</strong>, then print the PDF.</li>
 </ol>
